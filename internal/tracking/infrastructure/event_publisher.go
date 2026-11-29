@@ -112,3 +112,11 @@ func (p *EventPublisher) PublishRoadMatched(ctx context.Context, event domain.Ro
 		},
 	})
 }
+
+func (p *EventPublisher) PublishDeviceHeartbeat(ctx context.Context, heartbeat domain.DeviceHeartbeat) error {
+	return p.bus.Publish(ctx, "tm."+heartbeat.TenantID+".device.heartbeat.received", eventbus.EventEnvelope{
+		ID: heartbeat.EventID, TenantID: heartbeat.TenantID, Version: 1,
+		Type: "device.heartbeat.received", OccurredAt: heartbeat.ReceivedAt,
+		Data: map[string]any{"device_id": heartbeat.DeviceID, "imei": heartbeat.IMEI, "protocol": heartbeat.Protocol},
+	})
+}

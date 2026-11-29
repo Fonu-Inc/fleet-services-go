@@ -37,9 +37,11 @@ type IngestLocationCommand struct {
 	Alarm           string
 	// NoFix marks a report without a valid GPS fix (e.g. Traccar valid:false):
 	// telemetry is kept but the vehicle's location is not moved.
-	NoFix    bool
-	Protocol string
-	FixTime  string
+	NoFix bool
+	// VendorReceivedAt is Traccar serverTime, independent of the GPS fix clock.
+	VendorReceivedAt string
+	Protocol         string
+	FixTime          string
 	// VendorPositionID, when set by a vendor adapter (e.g. Traccar's
 	// position.id), lets Execute detect and skip a re-delivered fix — a
 	// forwarding webhook retry after a timeout or non-2xx response — without
@@ -202,6 +204,18 @@ func (u *IngestLocationUseCase) Execute(
 	}
 
 	if command.NoFix {
+		if publisher, ok := u.publisher.(deviceHeartbeatPublisher); ok && resolved.known != nil && command.VendorReceivedAt != "" {
+			receivedAt, err := time.Parse(time.RFC3339, command.VendorReceivedAt)
+			if err == nil {
+				heartbeat := domain.DeviceHeartbeat{
+					EventID: u.idGenerator.New("evt"), TenantID: tenantID, DeviceID: deviceID,
+					IMEI: command.IMEI, Protocol: command.Protocol, ReceivedAt: receivedAt,
+				}
+				if err := publisher.PublishDeviceHeartbeat(ctx, heartbeat); err != nil {
+					return IngestLocationResult{}, fmt.Errorf("publish device heartbeat: %w: %w", ErrIngestUnavailable, err)
+				}
+			}
+		}
 		u.saveSample(ctx, command, tenantID, vehicleID, deviceID, parsedFix, u.clock.Now(), "")
 		return IngestLocationResult{Skipped: true, SkipReason: "no_gps_fix"}, nil
 	}
@@ -344,6 +358,10 @@ func (u *IngestLocationUseCase) saveSample(ctx context.Context, command IngestLo
 
 // locationUpdateBeginner starts a publish and returns an ack wait so Redis I/O
 // can overlap the JetStream PubAck. Optional — fakes only implement Publish.
+type deviceHeartbeatPublisher interface {
+	PublishDeviceHeartbeat(context.Context, domain.DeviceHeartbeat) error
+}
+
 type locationUpdateBeginner interface {
 	BeginLocationUpdate(ctx context.Context, event domain.LocationUpdate) (ack func() error, err error)
 }

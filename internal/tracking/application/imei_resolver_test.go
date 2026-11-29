@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/truckmoov/services-go/internal/tracking/domain"
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	"github.com/truckmoov/services-go/pkg/logger"
 )
@@ -79,10 +80,20 @@ func TestIngestLocation_ResolvesIMEIToVehicle(t *testing.T) {
 	}
 }
 
+type heartbeatTrackingPublisher struct {
+	fakeTrackingPublisher
+	heartbeats []domain.DeviceHeartbeat
+}
+
+func (p *heartbeatTrackingPublisher) PublishDeviceHeartbeat(_ context.Context, heartbeat domain.DeviceHeartbeat) error {
+	p.heartbeats = append(p.heartbeats, heartbeat)
+	return nil
+}
+
 func TestIngestLocation_NoFixKeepsTelemetryButNotLocation(t *testing.T) {
 	resolver := newFakeIMEIResolver()
 	_ = resolver.Upsert(DeviceIdentity{IMEI: "359779090012345", TenantID: "tenant-9", VehicleUUID: "vehicle-uuid-9", DeviceID: "device-uuid-9"})
-	publisher := &fakeTrackingPublisher{}
+	publisher := &heartbeatTrackingPublisher{}
 	repository := &fakeLatestLocationRepository{}
 	store := &fakeTelemetryStore{}
 	useCase := NewIngestLocationUseCase(publisher, repository,
@@ -91,13 +102,18 @@ func TestIngestLocation_NoFixKeepsTelemetryButNotLocation(t *testing.T) {
 		TelemetryConfig{}, resolver, store)
 
 	result, err := useCase.Execute(context.Background(), IngestLocationCommand{
-		IMEI: "359779090012345", Latitude: 6.5, Longitude: 3.4, Alarm: "door", NoFix: true,
+		IMEI: "359779090012345", Latitude: 6.5, Longitude: 3.4, Alarm: "door", NoFix: true, VendorReceivedAt: "2026-02-02T10:59:58Z", Protocol: "gt06",
 	})
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
 	if !result.Skipped || result.SkipReason != "no_gps_fix" {
 		t.Fatalf("expected no_gps_fix skip, got %+v", result)
+	}
+	if len(publisher.heartbeats) != 1 || publisher.heartbeats[0].DeviceID != "device-uuid-9" ||
+		publisher.heartbeats[0].TenantID != "tenant-9" || publisher.heartbeats[0].IMEI != "359779090012345" ||
+		publisher.heartbeats[0].ReceivedAt.Format(time.RFC3339) != "2026-02-02T10:59:58Z" {
+		t.Fatalf("expected a scoped heartbeat with gateway timestamp, got %+v", publisher.heartbeats)
 	}
 	if repository.entry.VehicleID != "" {
 		t.Fatalf("no-fix report must not move the vehicle, got %+v", repository.entry)

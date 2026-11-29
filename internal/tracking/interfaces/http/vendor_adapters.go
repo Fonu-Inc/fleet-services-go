@@ -131,6 +131,8 @@ type traccarPayload struct {
 		Course     float64        `json:"course"`
 		Valid      *bool          `json:"valid"`
 		DeviceTime string         `json:"deviceTime"`
+		ServerTime string         `json:"serverTime"`
+		Outdated   bool           `json:"outdated"`
 		FixTime    string         `json:"fixTime"`
 		Attributes map[string]any `json:"attributes"`
 	} `json:"position"`
@@ -175,7 +177,8 @@ func (traccarAdapter) decode(r *http.Request) (application.IngestLocationCommand
 		OdometerM:        attrFloat(attrs, "odometer", "totalDistance"),
 		ICCID:            attrString(attrs, "iccid"),
 		Alarm:            attrString(attrs, "alarm"),
-		NoFix:            p.Position.Valid != nil && !*p.Position.Valid,
+		NoFix:            p.Position.Outdated || (p.Position.Valid != nil && !*p.Position.Valid),
+		VendorReceivedAt: p.Position.ServerTime,
 		FixTime:          fixTime,
 		Protocol:         p.Position.Protocol,
 		VendorPositionID: vendorPositionID,
