@@ -76,8 +76,15 @@ func (w *Warmup) Ready() bool {
 	return w.done || !w.clock.Now().Before(w.deadline)
 }
 
-// identitySeeder writes fleet's identities into the cache. The first tenant to
-// hold an IMEI keeps it, and a held device keeps its suspended flag.
+// Same physical Fleet record moving out of platform stock, not a tenant-to-tenant takeover.
+func stockAllocation(current, next DeviceIdentity) bool {
+	return current.TenantID == "system" && next.TenantID != "" && next.TenantID != "system" &&
+		current.VehicleUUID == "" && current.DeviceID != "" && current.DeviceID == next.DeviceID &&
+		current.IMEI == next.IMEI
+}
+
+// identitySeeder writes authoritative Fleet identities into the cache. A tenant's
+// device cannot be overwritten by another tenant, and a held device stays held.
 type identitySeeder struct {
 	cache   IMEIResolver
 	gate    *IngestGate
@@ -99,7 +106,7 @@ func (s identitySeeder) seed(identity DeviceIdentity) error {
 		identity.Suspended = s.gate.DeviceSuspended(identity.IMEI)
 		return s.cache.Upsert(identity)
 	}
-	if existing.TenantID != identity.TenantID {
+	if existing.TenantID != identity.TenantID && !stockAllocation(*existing, identity) {
 		s.metrics.Conflict()
 		s.log.Warn("device_identity_imei_conflict", "imei", identity.IMEI, "fleet_tenant", identity.TenantID, "cached_tenant", existing.TenantID)
 		return nil

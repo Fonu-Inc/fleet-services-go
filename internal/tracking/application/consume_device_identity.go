@@ -14,6 +14,7 @@ type ConsumeDeviceIdentityUseCase struct {
 	resolver IMEIResolver
 	log      *slog.Logger
 	quiet    *Quarantine
+	source   IdentitySource
 }
 
 func NewConsumeDeviceIdentityUseCase(resolver IMEIResolver, log *slog.Logger) *ConsumeDeviceIdentityUseCase {
@@ -25,18 +26,12 @@ func (u *ConsumeDeviceIdentityUseCase) WithQuarantine(quarantine *Quarantine) *C
 	return u
 }
 
-// ownedByAnotherTenant reports the tenant that already holds the IMEI in the
-// cache when it is not the event's tenant. The first holder keeps the IMEI until
-// it is decommissioned or deleted.
-func (u *ConsumeDeviceIdentityUseCase) ownedByAnotherTenant(imei, tenantID string) (string, error) {
-	existing, err := u.resolver.Resolve(imei)
-	if err != nil || existing == nil || existing.TenantID == tenantID {
-		return "", err
-	}
-	return existing.TenantID, nil
+func (u *ConsumeDeviceIdentityUseCase) WithIdentitySource(source IdentitySource) *ConsumeDeviceIdentityUseCase {
+	u.source = source
+	return u
 }
 
-func (u *ConsumeDeviceIdentityUseCase) Handle(_ context.Context, envelope eventbus.EventEnvelope) error {
+func (u *ConsumeDeviceIdentityUseCase) Handle(ctx context.Context, envelope eventbus.EventEnvelope) error {
 	imei, _ := envelope.Data["imei"].(string)
 	imei = strings.TrimSpace(imei)
 	if imei == "" {
@@ -44,16 +39,31 @@ func (u *ConsumeDeviceIdentityUseCase) Handle(_ context.Context, envelope eventb
 		return nil
 	}
 
-	owner, err := u.ownedByAnotherTenant(imei, envelope.TenantID)
+	action, _ := envelope.Data["action"].(string)
+	deviceID, _ := envelope.Data["device_id"].(string)
+	existing, err := u.resolver.Resolve(imei)
 	if err != nil {
 		return err
 	}
-	if owner != "" {
-		u.log.Warn("device_identity_imei_conflict", "imei", imei, "event_tenant", envelope.TenantID, "cached_tenant", owner)
+	if existing != nil && existing.TenantID != envelope.TenantID {
+		candidate := DeviceIdentity{IMEI: imei, TenantID: envelope.TenantID, DeviceID: strings.TrimSpace(deviceID)}
+		if u.source != nil && action != "deleted" && action != "decommissioned" && stockAllocation(*existing, candidate) {
+			// The event prompts a refresh; only a current, authenticated Fleet
+			// lookup can authorize a change to the cached owner.
+			confirmed, lookupErr := u.source.Lookup(ctx, imei)
+			if lookupErr != nil {
+				return lookupErr
+			}
+			if confirmed != nil && confirmed.TenantID == candidate.TenantID && stockAllocation(*existing, *confirmed) {
+				confirmed.Suspended = existing.Suspended || confirmed.Suspended
+				u.quiet.Clear(ctx, imei)
+				return u.resolver.Upsert(*confirmed)
+			}
+		}
+		u.log.Warn("device_identity_imei_conflict", "imei", imei, "event_tenant", envelope.TenantID, "cached_tenant", existing.TenantID)
 		return nil
 	}
 
-	action, _ := envelope.Data["action"].(string)
 	switch action {
 	case "decommissioned", "deleted":
 		return u.resolver.Evict(imei)
@@ -61,7 +71,6 @@ func (u *ConsumeDeviceIdentityUseCase) Handle(_ context.Context, envelope eventb
 		u.quiet.Clear(context.Background(), imei)
 		// vehicle_id may be null/absent (device registered but unassigned) — that
 		// is fine, ingest falls back to IMEI keying until a vehicle is attached.
-		deviceID, _ := envelope.Data["device_id"].(string)
 		vehicleID, _ := envelope.Data["vehicle_id"].(string)
 		suspended, _ := envelope.Data["suspended"].(bool)
 		return u.resolver.Upsert(DeviceIdentity{

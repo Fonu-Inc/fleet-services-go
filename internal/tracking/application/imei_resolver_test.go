@@ -378,3 +378,31 @@ func TestConsumeDeviceIdentity_UpsertAndEvict(t *testing.T) {
 		t.Fatalf("expected eviction, still cached: %#v", got)
 	}
 }
+
+func TestConsumeDeviceIdentity_StockAllocationRequiresFleetConfirmation(t *testing.T) {
+	const imei = "359779090011111"
+	for _, tenant := range []string{"customer", "different-customer"} {
+		t.Run(tenant, func(t *testing.T) {
+			resolver := newFakeIMEIResolver()
+			_ = resolver.Upsert(DeviceIdentity{IMEI: imei, TenantID: "system", DeviceID: "stock-1"})
+			source := &fakeIdentitySource{known: map[string]DeviceIdentity{
+				imei: {IMEI: imei, TenantID: tenant, DeviceID: "stock-1"},
+			}}
+			consumer := NewConsumeDeviceIdentityUseCase(resolver, logger.New("test")).WithIdentitySource(source)
+			event := eventbus.EventEnvelope{TenantID: "customer", Data: map[string]any{
+				"imei": imei, "device_id": "stock-1", "action": "updated",
+			}}
+			if err := consumer.Handle(context.Background(), event); err != nil {
+				t.Fatal(err)
+			}
+			want := "system"
+			if tenant == "customer" {
+				want = tenant
+			}
+			got, _ := resolver.Resolve(imei)
+			if got == nil || got.TenantID != want || source.lookups != 1 {
+				t.Fatalf("expected tenant %q and one Fleet lookup; got %+v and %d", want, got, source.lookups)
+			}
+		})
+	}
+}

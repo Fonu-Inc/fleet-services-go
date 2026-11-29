@@ -132,7 +132,7 @@ func main() {
 	quarantine := application.NewQuarantine(quarantineStore, clock).
 		WithAlerter(infrastructure.NewQuarantineAlerter(bus, log)).WithLogger(log)
 	go quarantine.Run(ctx)
-	consumeDeviceIdentity := application.NewConsumeDeviceIdentityUseCase(identityResolver.EventSide(), log).WithQuarantine(quarantine)
+	consumeDeviceIdentity := application.NewConsumeDeviceIdentityUseCase(identityResolver.EventSide(), log).WithQuarantine(quarantine).WithIdentitySource(identitySource)
 	if _, subErr := bus.Subscribe(ctx, "tm.*.device.identity.changed", "tracking-device-identity", eventbus.Verified(consumeDeviceIdentity.Handle, cfg.EventSigningSecret, eventbus.VerifyOptions{AcceptUnsigned: cfg.EventAcceptUnsigned}, log)); subErr != nil {
 		log.Warn("device_identity_subscribe_failed", "error", subErr.Error())
 	}
