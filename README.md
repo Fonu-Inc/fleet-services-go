@@ -152,9 +152,9 @@ Dispatch job state is now backed by Postgres instead of per-process memory, whil
 
 ## Database migrations
 - Every service applies its own schema migrations at startup, from SQL files embedded in the binary at `pkg/db/migrations/<service>/`; the tracking service does the same against its TimescaleDB database.
-- Migrations run after the Postgres ping and before the repositories' `EnsureSchema` calls, under a Postgres advisory lock, so the two replicas of a service cannot apply one twice.
+- Migrations and the repositories' `EnsureSchema` calls run as one step under a Postgres advisory lock, so the two replicas of a service cannot apply the same DDL at once. A replica waits up to `DB_MIGRATE_LOCK_TIMEOUT` (default `5m`, Go duration, must be positive) and logs `waiting_for_migration_lock` while it waits.
 - A migration failure is fatal for dispatch and notification; tracking logs it and continues without telemetry history.
-- `DB_MIGRATE_ON_START=false` skips the migration run only; the `EnsureSchema` safety net still runs and can still apply its own DDL. Migrations need `DB_MAX_OPEN_CONNS` of at least 2, because the runner pins one connection for the lock and needs another for the SQL. See `docs/db/MIGRATIONS.md` for how to add one, the rules, and the staging schema check.
+- `DB_MIGRATE_ON_START=false` skips the migration run and its lock; the `EnsureSchema` safety net still runs but without race protection. Migrations need `DB_MAX_OPEN_CONNS` of at least 2, because the runner pins one connection for the lock and needs another for the SQL. Give the Kubernetes startup probe a budget larger than `DB_MIGRATE_LOCK_TIMEOUT` plus the expected migration time. See `docs/db/MIGRATIONS.md` for the startupProbe snippet, table-ownership preflight, how to add a migration, the rules, and the staging checklist.
 - `make test-db` runs the migration integration tests against throwaway Postgres and TimescaleDB containers.
 
 ## Dispatch storage

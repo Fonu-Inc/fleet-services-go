@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -965,5 +966,340 @@ WHERE hypertable_name = 'telemetry_samples'
 	}
 	if !strings.Contains(noExtErr.Error(), "timescaledb") {
 		t.Errorf("missing-extension error does not mention timescaledb: %v", noExtErr)
+	}
+}
+
+// TestTimescaleCompressedHypertable is the live-database case: compression is
+// already on with an operator's own settings, and a chunk is already
+// compressed. The baseline must not try to change compression settings, which
+// TimescaleDB refuses once chunks are compressed, and must not lose the
+// compressed chunk.
+func TestTimescaleCompressedHypertable(t *testing.T) {
+	base := envDSN(t, timescaleDSNEnv)
+	ctx, cancel := testContext(t)
+	defer cancel()
+
+	db := openDB(t, newScratchDatabase(t, base, ""))
+	mustExec(ctx, t, db, `CREATE EXTENSION IF NOT EXISTS timescaledb`)
+
+	// The schema a running deployment already has: hypertable, compression and
+	// policies, created by the Go safety net.
+	ensureTrackingSchema(ctx, t, db)
+	mustExec(ctx, t, db, `
+ALTER TABLE telemetry_samples SET (
+  timescaledb.compress_segmentby = 'device_id',
+  timescaledb.compress_orderby = 'observed_at ASC'
+)`)
+	mustExec(ctx, t, db, `
+INSERT INTO telemetry_samples (tenant_id, device_id, observed_at, latitude, longitude)
+SELECT 'tenant-a', 'device-1', now() - INTERVAL '30 days' + (n || ' minutes')::interval, 6.5, 3.4
+FROM generate_series(1, 5) AS n`)
+	mustExec(ctx, t, db, `SELECT compress_chunk(c) FROM show_chunks('telemetry_samples') c`)
+
+	var compressedBefore int
+	if err := db.QueryRowContext(ctx, `
+SELECT count(*) FROM timescaledb_information.chunks
+WHERE hypertable_name = 'telemetry_samples' AND is_compressed`).Scan(&compressedBefore); err != nil {
+		t.Fatalf("count compressed chunks: %v", err)
+	}
+	if compressedBefore == 0 {
+		t.Fatal("no chunk was compressed; the test would not exercise a live compressed hypertable")
+	}
+
+	mustMigrate(ctx, t, db, "tracking", migrations.Tracking(), migrate.LockIDTimescale)
+
+	if got := ledgerVersions(ctx, t, db, "schema_migrations_tracking"); fmt.Sprint(got) != fmt.Sprint([]int64{0, 1}) {
+		t.Errorf("tracking ledger = %v, want [0 1]", got)
+	}
+
+	var compressionEnabled bool
+	if err := db.QueryRowContext(ctx, `
+SELECT compression_enabled FROM timescaledb_information.hypertables
+WHERE hypertable_name = 'telemetry_samples'`).Scan(&compressionEnabled); err != nil {
+		t.Fatalf("read compression_enabled: %v", err)
+	}
+	if !compressionEnabled {
+		t.Error("compression was turned off by the migration")
+	}
+
+	var segmentBy, orderBy string
+	if err := db.QueryRowContext(ctx, `
+SELECT COALESCE(string_agg(attname, ',' ORDER BY segmentby_column_index)
+                    FILTER (WHERE segmentby_column_index IS NOT NULL), ''),
+       COALESCE(string_agg(attname || CASE WHEN orderby_asc THEN ' ASC' ELSE ' DESC' END,
+                          ',' ORDER BY orderby_column_index)
+                    FILTER (WHERE orderby_column_index IS NOT NULL), '')
+FROM timescaledb_information.compression_settings
+WHERE hypertable_name = 'telemetry_samples'`).Scan(&segmentBy, &orderBy); err != nil {
+		t.Fatalf("read compression settings: %v", err)
+	}
+	if segmentBy != "device_id" {
+		t.Errorf("compress_segmentby = %q, want the operator's device_id left alone", segmentBy)
+	}
+	if orderBy != "observed_at ASC" {
+		t.Errorf("compress_orderby = %q, want the operator's observed_at ASC left alone", orderBy)
+	}
+
+	var compressedAfter int
+	if err := db.QueryRowContext(ctx, `
+SELECT count(*) FROM timescaledb_information.chunks
+WHERE hypertable_name = 'telemetry_samples' AND is_compressed`).Scan(&compressedAfter); err != nil {
+		t.Fatalf("count compressed chunks after migrating: %v", err)
+	}
+	if compressedAfter != compressedBefore {
+		t.Errorf("compressed chunks changed from %d to %d", compressedBefore, compressedAfter)
+	}
+}
+
+// TestOwnershipPreflight is the admin-owned table case. Ownership is checked
+// before the first migration, so nothing is written and the error names the
+// table and the fix. Once the table is reassigned, the same run succeeds.
+func TestOwnershipPreflight(t *testing.T) {
+	base := envDSN(t, pgDSNEnv)
+	ctx, cancel := testContext(t)
+	defer cancel()
+
+	role := scratchName(t) + "_app"
+	dsn := newScratchDatabase(t, base, role)
+	admin := openDB(t, dsn)
+	// The current shape, created by the other (admin) role, so the migration
+	// only has to alter it after ownership is fixed.
+	mustExec(ctx, t, admin, `
+CREATE TABLE dispatch_jobs (
+    tenant_id TEXT NOT NULL,
+    id TEXT NOT NULL,
+    reference TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    priority TEXT NOT NULL,
+    pickup_address TEXT NOT NULL,
+    dropoff_address TEXT NOT NULL,
+    cargo_type TEXT NOT NULL DEFAULT '',
+    cargo_description TEXT NOT NULL DEFAULT '',
+    assigned_driver_id TEXT NOT NULL DEFAULT '',
+    assigned_driver_phone TEXT NOT NULL DEFAULT '',
+    assigned_vehicle_id TEXT NOT NULL DEFAULT '',
+    created_by TEXT NULL,
+    deadline TIMESTAMPTZ NULL,
+    delivered_at TIMESTAMPTZ NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    payload JSONB NOT NULL,
+    late_alerted BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (tenant_id, id)
+)`)
+
+	appDSN, err := dsnFor(dsn, databaseName(t, dsn), role, "test")
+	if err != nil {
+		t.Fatalf("build app dsn: %v", err)
+	}
+	app := openDB(t, appDSN)
+
+	err = migrate.Up(ctx, app, "dispatch", migrations.Dispatch(), migrate.Options{
+		LockID: migrate.LockIDSharedPostgres,
+		Logger: testLogger(t),
+	})
+	if err == nil {
+		t.Fatal("migrations ran while dispatch_jobs was owned by another role")
+	}
+	for _, want := range []string{"dispatch_jobs", "OWNER TO", role} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("preflight error does not contain %q: %v", want, err)
+		}
+	}
+
+	// It failed before the first migration, not part-way through one.
+	var ledgerExists bool
+	if err := app.QueryRowContext(ctx,
+		`SELECT to_regclass('public.schema_migrations_dispatch') IS NOT NULL`).Scan(&ledgerExists); err != nil {
+		t.Fatalf("check ledger table: %v", err)
+	}
+	if ledgerExists {
+		t.Error("preflight failure still created the migration ledger")
+	}
+
+	// The fix the error describes makes the same run pass.
+	mustExec(ctx, t, admin, fmt.Sprintf("ALTER TABLE dispatch_jobs OWNER TO %s", quoteIdent(role)))
+	mustMigrate(ctx, t, app, "dispatch", migrations.Dispatch(), migrate.LockIDSharedPostgres)
+	if owner := tableOwner(ctx, t, app, "dispatch_jobs"); owner != role {
+		t.Errorf("dispatch_jobs owner = %q, want %q", owner, role)
+	}
+}
+
+// TestDeliveredAtBadTimestamps pins the safe cast: impossible dates and junk do
+// not fail the migration, and the row is left exactly as it was, like
+// collectDeliveredBackfill skipping an entry it cannot decode.
+func TestDeliveredAtBadTimestamps(t *testing.T) {
+	base := envDSN(t, pgDSNEnv)
+	ctx, cancel := testContext(t)
+	defer cancel()
+
+	db := openDB(t, newScratchDatabase(t, base, ""))
+	ensureDispatchSchema(ctx, t, db)
+
+	seed := func(id, occurredAt string) {
+		t.Helper()
+		payload := fmt.Sprintf(
+			`{"id":%q,"priority":"high","timeline":[{"id":"e1","type":"job_status_updated","summary":"delivered","occurred_at":%q,"metadata":{"to_status":"delivered"}}]}`,
+			id, occurredAt)
+		mustExec(ctx, t, db, `
+INSERT INTO dispatch_jobs (tenant_id, id, reference, status, priority, pickup_address, dropoff_address,
+    cargo_type, cargo_description, assigned_driver_id, assigned_driver_phone, assigned_vehicle_id, created_by,
+    deadline, delivered_at, created_at, updated_at, payload, late_alerted)
+VALUES ('tenant-a', $1, 'REF-' || $1, 'delivered', 'high', 'Ikeja', 'Lekki', '', '', '', '', '', '', NULL, NULL,
+        '2025-12-01T00:00:00Z', '2025-12-02T00:00:00Z', $2::jsonb, FALSE)`, id, payload)
+	}
+
+	bad := map[string]string{
+		"job-impossible":  "2026-13-45T25:61:61Z",
+		"job-short-month": "2026-02-30T10:00:00Z",
+		"job-garbage":     "not-a-date",
+	}
+	for id, occurredAt := range bad {
+		seed(id, occurredAt)
+	}
+	seed("job-valid", "2026-01-02T03:04:05Z")
+
+	payloadsBefore := map[string]string{}
+	for id := range bad {
+		var payload string
+		if err := db.QueryRowContext(ctx, `SELECT payload::text FROM dispatch_jobs WHERE tenant_id = 'tenant-a' AND id = $1`, id).Scan(&payload); err != nil {
+			t.Fatalf("read %s before: %v", id, err)
+		}
+		payloadsBefore[id] = payload
+	}
+
+	mustMigrate(ctx, t, db, "dispatch", migrations.Dispatch(), migrate.LockIDSharedPostgres)
+
+	for id := range bad {
+		var deliveredAt sql.NullTime
+		var payload string
+		if err := db.QueryRowContext(ctx,
+			`SELECT delivered_at, payload::text FROM dispatch_jobs WHERE tenant_id = 'tenant-a' AND id = $1`, id).
+			Scan(&deliveredAt, &payload); err != nil {
+			t.Fatalf("read %s after: %v", id, err)
+		}
+		if deliveredAt.Valid {
+			t.Errorf("%s was stamped with %v despite an unusable occurred_at", id, deliveredAt.Time)
+		}
+		if payload != payloadsBefore[id] {
+			t.Errorf("%s payload changed:\n before: %s\n after:  %s", id, payloadsBefore[id], payload)
+		}
+	}
+
+	var deliveredAt, payloadDeliveredAt string
+	if err := db.QueryRowContext(ctx, `
+SELECT to_char(delivered_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'),
+       COALESCE(payload->>'delivered_at', '')
+FROM dispatch_jobs WHERE tenant_id = 'tenant-a' AND id = 'job-valid'`).Scan(&deliveredAt, &payloadDeliveredAt); err != nil {
+		t.Fatalf("read valid row: %v", err)
+	}
+	if deliveredAt != "2026-01-02T03:04:05Z" {
+		t.Errorf("valid row delivered_at = %q, want 2026-01-02T03:04:05Z", deliveredAt)
+	}
+	if payloadDeliveredAt != "2026-01-02T03:04:05Z" {
+		t.Errorf("valid row payload.delivered_at = %q, want 2026-01-02T03:04:05Z", payloadDeliveredAt)
+	}
+
+	if got := ledgerVersions(ctx, t, db, "schema_migrations_dispatch"); fmt.Sprint(got) != fmt.Sprint([]int64{0, 1, 2}) {
+		t.Errorf("dispatch ledger = %v, want [0 1 2]", got)
+	}
+}
+
+// TestConcurrentStartupCallback is the full startup sequence (migrations then
+// EnsureSchema in a callback): concurrent replicas all succeed, and the
+// callbacks never overlap because they run under the same lock.
+func TestConcurrentStartupCallback(t *testing.T) {
+	base := envDSN(t, pgDSNEnv)
+	ctx, cancel := testContext(t)
+	defer cancel()
+
+	db := openDB(t, newScratchDatabase(t, base, ""))
+
+	const callers = 4
+	var wg sync.WaitGroup
+	errs := make([]error, callers)
+	var active, peak int32
+	start := make(chan struct{})
+	for i := 0; i < callers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			<-start
+			errs[i] = migrate.UpWithCallback(ctx, db, "dispatch", migrations.Dispatch(), migrate.Options{
+				LockID: migrate.LockIDSharedPostgres,
+				Logger: testLogger(t),
+			}, func(context.Context) error {
+				current := atomic.AddInt32(&active, 1)
+				for {
+					observed := atomic.LoadInt32(&peak)
+					if current <= observed || atomic.CompareAndSwapInt32(&peak, observed, current) {
+						break
+					}
+				}
+				time.Sleep(50 * time.Millisecond)
+				atomic.AddInt32(&active, -1)
+				if current > 1 {
+					return fmt.Errorf("%d startup callbacks ran at once", current)
+				}
+				return nil
+			})
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	for i, err := range errs {
+		if err != nil {
+			t.Errorf("caller %d failed: %v", i, err)
+		}
+	}
+	if got := atomic.LoadInt32(&peak); got != 1 {
+		t.Errorf("%d callbacks ran at once; the startup steps must be serialised", got)
+	}
+	if got := ledgerVersions(ctx, t, db, "schema_migrations_dispatch"); fmt.Sprint(got) != fmt.Sprint([]int64{0, 1, 2}) {
+		t.Errorf("dispatch ledger = %v, want each version once", got)
+	}
+}
+
+// TestLockWaitSucceedsAfterRelease covers the other side of the wait: the
+// holder releases before the timeout, so the replica proceeds instead of
+// failing.
+func TestLockWaitSucceedsAfterRelease(t *testing.T) {
+	base := envDSN(t, pgDSNEnv)
+	ctx, cancel := testContext(t)
+	defer cancel()
+
+	dsn := newScratchDatabase(t, base, "")
+	holderDB := openDB(t, dsn)
+	waiterDB := openDB(t, dsn)
+
+	holder, err := holderDB.Conn(ctx)
+	if err != nil {
+		t.Fatalf("pin holder connection: %v", err)
+	}
+	defer func() { _ = holder.Close() }()
+	if _, err := holder.ExecContext(ctx, "SELECT pg_advisory_lock($1)", migrate.LockIDSharedPostgres); err != nil {
+		t.Fatalf("hold advisory lock: %v", err)
+	}
+	released := make(chan struct{})
+	go func() {
+		defer close(released)
+		time.Sleep(300 * time.Millisecond)
+		if _, err := holder.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1)", migrate.LockIDSharedPostgres); err != nil {
+			t.Logf("release advisory lock: %v", err)
+		}
+	}()
+
+	err = migrate.Up(ctx, waiterDB, "dispatch", migrations.Dispatch(), migrate.Options{
+		LockID:      migrate.LockIDSharedPostgres,
+		LockTimeout: 10 * time.Second,
+		Logger:      testLogger(t),
+	})
+	<-released
+	if err != nil {
+		t.Fatalf("migrations failed although the lock holder released before the timeout: %v", err)
+	}
+	if got := ledgerVersions(ctx, t, waiterDB, "schema_migrations_dispatch"); fmt.Sprint(got) != fmt.Sprint([]int64{0, 1, 2}) {
+		t.Errorf("dispatch ledger = %v, want [0 1 2]", got)
 	}
 }
