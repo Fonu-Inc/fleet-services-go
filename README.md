@@ -150,6 +150,13 @@ Dispatch job state is now backed by Postgres instead of per-process memory, whil
 - `POST /dispatch/jobs/{job_id}/notes` add dispatcher note.
 - `POST /dispatch/jobs/status` legacy compatibility endpoint for direct status event publishing.
 
+## Database migrations
+- Every service applies its own schema migrations at startup, from SQL files embedded in the binary at `pkg/db/migrations/<service>/`; the tracking service does the same against its TimescaleDB database.
+- Migrations run after the Postgres ping and before the repositories' `EnsureSchema` calls, under a Postgres advisory lock, so the two replicas of a service cannot apply one twice.
+- A migration failure is fatal for dispatch and notification; tracking logs it and continues without telemetry history.
+- `DB_MIGRATE_ON_START=false` skips the migration run only; the `EnsureSchema` safety net still runs and can still apply its own DDL. Migrations need `DB_MAX_OPEN_CONNS` of at least 2, because the runner pins one connection for the lock and needs another for the SQL. See `docs/db/MIGRATIONS.md` for how to add one, the rules, and the staging schema check.
+- `make test-db` runs the migration integration tests against throwaway Postgres and TimescaleDB containers.
+
 ## Dispatch storage
 - Dispatch jobs are stored in Postgres table `dispatch_jobs`.
 - The repository keeps the full job aggregate in `payload JSONB` and surfaces indexed workflow columns (`status`, `priority`, `assigned_driver_id`, `assigned_vehicle_id`, timestamps) for relational querying.
