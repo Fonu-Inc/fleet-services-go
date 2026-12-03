@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"database/sql"
 	"log/slog"
 	"time"
 
@@ -17,27 +16,23 @@ const (
 )
 
 type deadLetterWiring struct {
-	bus      eventbus.EventBus
-	verified func(eventbus.Handler) eventbus.Handler
-	log      *slog.Logger
-	db       *sql.DB
-	claims   application.EventClaimStore
-	clock    application.Clock
-	ids      application.IDGenerator
+	bus        eventbus.EventBus
+	verified   func(eventbus.Handler) eventbus.Handler
+	log        *slog.Logger
+	repository *infrastructure.PostgresDeadLetterRepository
+	claims     application.EventClaimStore
+	clock      application.Clock
+	ids        application.IDGenerator
 }
 
 // wireDeadLetters stores every event the bus gave up on, so staff can see and
-// replay them past the stream's seven day retention. It returns nil when the
-// table cannot be created, which turns the staff routes off rather than
-// failing the service.
+// replay them past the stream's seven day retention. Its table is created by
+// the startup step that runs under the migration lock; callers pass nil when
+// that failed, which turns the staff routes off rather than failing the
+// service.
 func wireDeadLetters(ctx context.Context, wiring deadLetterWiring) *application.DeadLetters {
-	repository := infrastructure.NewPostgresDeadLetterRepository(wiring.db)
-	if err := repository.EnsureSchema(ctx); err != nil {
-		wiring.log.Error("dead_letter_schema_failed", "error", err)
-		return nil
-	}
 	deadLetters := application.NewDeadLetters(
-		repository,
+		wiring.repository,
 		wiring.bus,
 		infrastructure.NewPlatformAlertPublisher(wiring.bus, wiring.clock, wiring.ids),
 		wiring.claims,
