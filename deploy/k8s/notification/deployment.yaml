@@ -31,6 +31,13 @@ spec:
             - secretRef:
                 name: truckmoov-notification-secrets
                 optional: true
+          startupProbe:
+            httpGet:
+              path: /notify/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 48
           readinessProbe:
             httpGet:
               path: /notify/health
