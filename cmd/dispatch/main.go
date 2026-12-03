@@ -18,6 +18,8 @@ import (
 	"github.com/truckmoov/services-go/pkg/alert"
 	"github.com/truckmoov/services-go/pkg/config"
 	dbpool "github.com/truckmoov/services-go/pkg/db"
+	"github.com/truckmoov/services-go/pkg/db/migrate"
+	"github.com/truckmoov/services-go/pkg/db/migrations"
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 	"github.com/truckmoov/services-go/pkg/identity"
@@ -79,6 +81,20 @@ func main() {
 	if err := postgresDB.PingContext(ctx); err != nil {
 		log.Error("postgres_ping_failed", "error", err.Error())
 		os.Exit(1)
+	}
+
+	// Schema migrations run before the first EnsureSchema below. A failure here
+	// is fatal: the code that follows expects the schema it migrates to.
+	if cfg.MigrateOnStart {
+		if err := migrate.Up(ctx, postgresDB, "dispatch", migrations.Dispatch(), migrate.Options{
+			LockID: migrate.LockIDSharedPostgres,
+			Logger: log,
+		}); err != nil {
+			log.Error("dispatch_migrations_failed", "error", err.Error())
+			os.Exit(1)
+		}
+	} else {
+		log.Warn("migrations_disabled", "setting", "DB_MIGRATE_ON_START")
 	}
 
 	jobStatusPublisher := infrastructure.NewJobStatusEventPublisher(bus)

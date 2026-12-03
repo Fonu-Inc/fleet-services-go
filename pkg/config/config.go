@@ -50,13 +50,17 @@ type Config struct {
 	// derived from it) — safe to log at startup so two services' logs can
 	// be diffed to confirm they're on the same secret generation, without
 	// ever deriving anything from the secret material itself.
-	JWTKeyID          string
-	PostgresHost      string
-	PostgresPort      string
-	PostgresUser      string
-	PostgresPassword  string
-	PostgresDB        string
-	PostgresSSLMode   string
+	JWTKeyID         string
+	PostgresHost     string
+	PostgresPort     string
+	PostgresUser     string
+	PostgresPassword string
+	PostgresDB       string
+	PostgresSSLMode  string
+	// MigrateOnStart applies the embedded schema migrations at startup. It is
+	// on in every deployed environment; turning it off is the escape hatch for
+	// a bad migration (boot on the previous image without touching the schema).
+	MigrateOnStart    bool
 	TimescaleHost     string
 	TimescalePort     string
 	TimescaleUser     string
@@ -165,6 +169,7 @@ func Load(serviceName, defaultPort string) Config {
 		PostgresPassword:             getEnv("POSTGRES_PASSWORD", "truckmoov"),
 		PostgresDB:                   getEnv("POSTGRES_DB", "truckmoov"),
 		PostgresSSLMode:              getEnv("POSTGRES_SSLMODE", "disable"),
+		MigrateOnStart:               getEnvBoolStrict("DB_MIGRATE_ON_START", true),
 		TimescaleHost:                getEnv("TIMESCALE_HOST", "localhost"),
 		TimescalePort:                getEnv("TIMESCALE_PORT", "5433"),
 		TimescaleUser:                getEnv("TIMESCALE_USER", "truckmoov"),

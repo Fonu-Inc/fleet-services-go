@@ -20,6 +20,8 @@ import (
 	"github.com/truckmoov/services-go/pkg/alert"
 	"github.com/truckmoov/services-go/pkg/config"
 	dbpool "github.com/truckmoov/services-go/pkg/db"
+	"github.com/truckmoov/services-go/pkg/db/migrate"
+	"github.com/truckmoov/services-go/pkg/db/migrations"
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 	"github.com/truckmoov/services-go/pkg/identity"
@@ -109,6 +111,19 @@ func main() {
 		if pingErr := timescaleDB.PingContext(ctx); pingErr != nil {
 			log.Warn("timescale_ping_failed", "error", pingErr.Error())
 		} else {
+			// Migrations run before EnsureSchema. Timescale stays best-effort,
+			// so a failure is loud but does not stop the service: the live path
+			// works without history.
+			if cfg.MigrateOnStart {
+				if migErr := migrate.Up(ctx, timescaleDB, "tracking", migrations.Tracking(), migrate.Options{
+					LockID: migrate.LockIDTimescale,
+					Logger: log,
+				}); migErr != nil {
+					log.Error("tracking_migrations_failed", "error", migErr.Error())
+				}
+			} else {
+				log.Warn("migrations_disabled", "setting", "DB_MIGRATE_ON_START")
+			}
 			repo := infrastructure.NewTimescaleTelemetryRepository(timescaleDB, log, 90)
 			if schemaErr := repo.EnsureSchema(ctx); schemaErr != nil {
 				log.Warn("timescale_schema_failed", "error", schemaErr.Error())

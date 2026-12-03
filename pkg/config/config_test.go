@@ -44,6 +44,18 @@ func TestIsProduction(t *testing.T) {
 	}
 }
 
+func TestLoadMigrateOnStart(t *testing.T) {
+	t.Setenv("DB_MIGRATE_ON_START", "")
+	if !Load("DISPATCH", "3005").MigrateOnStart {
+		t.Fatal("migrations must run at startup when DB_MIGRATE_ON_START is unset")
+	}
+
+	t.Setenv("DB_MIGRATE_ON_START", "false")
+	if Load("DISPATCH", "3005").MigrateOnStart {
+		t.Fatal("DB_MIGRATE_ON_START=false must disable migrations")
+	}
+}
+
 func TestLoadNormalizesEnvironment(t *testing.T) {
 	t.Setenv("APP_ENV", "  PRODUCTION ")
 	cfg := Load("DISPATCH", "3005")

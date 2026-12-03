@@ -18,6 +18,8 @@ import (
 	"github.com/truckmoov/services-go/pkg/alert"
 	"github.com/truckmoov/services-go/pkg/config"
 	dbpool "github.com/truckmoov/services-go/pkg/db"
+	"github.com/truckmoov/services-go/pkg/db/migrate"
+	"github.com/truckmoov/services-go/pkg/db/migrations"
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 	"github.com/truckmoov/services-go/pkg/identity"
@@ -69,6 +71,21 @@ func main() {
 	if err := postgresDB.PingContext(ctx); err != nil {
 		log.Error("postgres_ping_failed", "error", err.Error())
 		os.Exit(1)
+	}
+
+	// Schema migrations run before the first EnsureSchema below; both replicas
+	// share one advisory lock, so they cannot apply a version twice. A failure
+	// is fatal: the repositories that follow assume the migrated schema.
+	if cfg.MigrateOnStart {
+		if err := migrate.Up(ctx, postgresDB, "notification", migrations.Notification(), migrate.Options{
+			LockID: migrate.LockIDSharedPostgres,
+			Logger: log,
+		}); err != nil {
+			log.Error("notification_migrations_failed", "error", err.Error())
+			os.Exit(1)
+		}
+	} else {
+		log.Warn("migrations_disabled", "setting", "DB_MIGRATE_ON_START")
 	}
 
 	bus, err := eventbus.New(ctx, cfg.NATSURL, cfg.NATSStream, eventbus.Credentials{User: cfg.NATSUser, Password: cfg.NATSPassword}, log, eventbus.WithSigningSecret(cfg.EventSigningSecret))
