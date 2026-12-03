@@ -93,10 +93,54 @@ SELECT add_retention_policy('telemetry_samples', make_interval(days => 90), if_n
 
 -- Compress cold chunks so history/aggregate reads hit less disk while ingest
 -- keeps writing uncompressed recent chunks.
-ALTER TABLE telemetry_samples SET (
-  timescaledb.compress,
-  timescaledb.compress_segmentby = 'tenant_id,device_id',
-  timescaledb.compress_orderby = 'observed_at DESC'
-);
+--
+-- This is conditional on purpose: TimescaleDB refuses to change compression
+-- settings once the hypertable has compressed chunks, and the migration runs
+-- on databases that have been compressing for months. Skipping instead of
+-- altering keeps a live database from failing (and rolling back) the whole
+-- baseline. When compression is already on, an operator's settings are kept;
+-- the policy call below is still made with if_not_exists, so re-running this
+-- file neither duplicates the policy nor changes the chunk strategy.
+-- +goose StatementBegin
+DO $$
+DECLARE
+    compression_on BOOLEAN;
+    current_segmentby TEXT;
+    current_orderby TEXT;
+BEGIN
+    SELECT compression_enabled INTO compression_on
+    FROM timescaledb_information.hypertables
+    WHERE hypertable_name = 'telemetry_samples';
+
+    IF COALESCE(compression_on, FALSE) THEN
+        SELECT COALESCE(string_agg(attname, ',' ORDER BY segmentby_column_index), '')
+        INTO current_segmentby
+        FROM timescaledb_information.compression_settings
+        WHERE hypertable_name = 'telemetry_samples'
+          AND segmentby_column_index IS NOT NULL;
+
+        SELECT COALESCE(string_agg(attname || CASE WHEN orderby_asc THEN ' ASC' ELSE ' DESC' END,
+                                  ',' ORDER BY orderby_column_index), '')
+        INTO current_orderby
+        FROM timescaledb_information.compression_settings
+        WHERE hypertable_name = 'telemetry_samples'
+          AND orderby_column_index IS NOT NULL;
+
+        IF current_segmentby = 'tenant_id,device_id' AND current_orderby = 'observed_at DESC' THEN
+            RAISE NOTICE 'telemetry_samples already compresses with tenant_id,device_id / observed_at DESC; settings unchanged';
+        ELSE
+            RAISE NOTICE 'telemetry_samples already compresses with segmentby=%, orderby=%; settings unchanged (this migration would have used tenant_id,device_id / observed_at DESC)',
+                current_segmentby, current_orderby;
+        END IF;
+    ELSE
+        ALTER TABLE telemetry_samples SET (
+            timescaledb.compress,
+            timescaledb.compress_segmentby = 'tenant_id,device_id',
+            timescaledb.compress_orderby = 'observed_at DESC'
+        );
+    END IF;
+END
+$$;
+-- +goose StatementEnd
 
 SELECT add_compression_policy('telemetry_samples', INTERVAL '7 days', if_not_exists => TRUE);
