@@ -20,6 +20,8 @@ import (
 	"github.com/truckmoov/services-go/pkg/alert"
 	"github.com/truckmoov/services-go/pkg/config"
 	dbpool "github.com/truckmoov/services-go/pkg/db"
+	"github.com/truckmoov/services-go/pkg/db/migrate"
+	"github.com/truckmoov/services-go/pkg/db/migrations"
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 	"github.com/truckmoov/services-go/pkg/identity"
@@ -110,14 +112,46 @@ func main() {
 			log.Warn("timescale_ping_failed", "error", pingErr.Error())
 		} else {
 			repo := infrastructure.NewTimescaleTelemetryRepository(timescaleDB, log, 90)
-			if schemaErr := repo.EnsureSchema(ctx); schemaErr != nil {
-				log.Warn("timescale_schema_failed", "error", schemaErr.Error())
+			quarantineRepository := infrastructure.NewPostgresQuarantineRepository(timescaleDB)
+			repoReady := false
+			// Migrations and EnsureSchema run under the same advisory lock, so
+			// two replicas cannot apply the schema at once. Timescale stays
+			// best-effort: a failure is loud but does not stop the service, and
+			// the live path works without history.
+			ensureSchema := func(ctx context.Context) error {
+				if schemaErr := repo.EnsureSchema(ctx); schemaErr != nil {
+					log.Warn("timescale_schema_failed", "error", schemaErr.Error())
+				} else {
+					repoReady = true
+				}
+				if schemaErr := quarantineRepository.EnsureSchema(ctx); schemaErr != nil {
+					log.Warn("quarantine_schema_failed", "error", schemaErr.Error(), "detail", "unknown devices are listed from memory only")
+				} else {
+					quarantineStore = quarantineRepository
+				}
+				return nil
+			}
+			if cfg.MigrateOnStart {
+				if migErr := migrate.UpWithCallback(ctx, timescaleDB, "tracking", migrations.Tracking(), migrate.Options{
+					LockID:      migrate.LockIDTimescale,
+					LockTimeout: cfg.MigrateLockTimeout,
+					Logger:      log,
+				}, ensureSchema); migErr != nil {
+					log.Error("tracking_migrations_failed", "error", migErr.Error())
+					// History stays best-effort: a failed run never reached the callback, so fall back to the unlocked EnsureSchema.
+					if !repoReady {
+						_ = ensureSchema(ctx)
+					}
+				}
 			} else {
+				log.Warn("migrations_disabled", "setting", "DB_MIGRATE_ON_START", "race_protection", "off")
+				_ = ensureSchema(ctx)
+			}
+			if repoReady {
 				telemetryStore = infrastructure.NewAsyncTelemetryStore(repo, cfg.TelemetryAsyncInflight, log)
 				tripStats = application.NewTripStatsUseCase(repo, clock)
 				log.Info("telemetry_store_ready")
 			}
-			quarantineStore = buildQuarantineStore(ctx, timescaleDB, quarantineStore, log)
 		}
 	}
 
@@ -295,15 +329,6 @@ func subscribeTenantSuspension(bus eventbus.EventBus, consumer *application.Cons
 	if _, err := broadcaster.SubscribeEveryInstance("tm.*.tenant.reinstated", eventbus.Verified(consumer.HandleReinstated, secret, opts, log)); err != nil {
 		log.Warn("tenant_reinstated_subscribe_failed", "error", err.Error())
 	}
-}
-
-func buildQuarantineStore(ctx context.Context, db *sql.DB, fallback application.QuarantineStore, log *slog.Logger) application.QuarantineStore {
-	repo := infrastructure.NewPostgresQuarantineRepository(db)
-	if err := repo.EnsureSchema(ctx); err != nil {
-		log.Warn("quarantine_schema_failed", "error", err.Error(), "detail", "unknown devices are listed from memory only")
-		return fallback
-	}
-	return repo
 }
 
 func warnIfIngestUnguarded(cfg config.Config, openIngest bool, log *slog.Logger) {

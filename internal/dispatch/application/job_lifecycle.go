@@ -13,6 +13,7 @@ import (
 
 var (
 	ErrJobNotFound      = domain.ErrJobNotFound
+	ErrJobChanged       = domain.ErrJobChanged
 	ErrJobAlreadyExists = errors.New("job already exists")
 )
 
@@ -394,6 +395,8 @@ func (u *JobLifecycleUseCase) AssignJob(ctx context.Context, command AssignJobCo
 	if err := u.repository.Save(updatedJob); err != nil {
 		return domain.Job{}, fmt.Errorf("save assigned job: %w", err)
 	}
+	// instructDriver may save again, so it needs the version just stored.
+	updatedJob.Version++
 	return u.announceAssignment(ctx, job, updatedJob, command.Reason), nil
 }
 

@@ -29,6 +29,13 @@ spec:
             - secretRef:
                 name: truckmoov-dispatch-secrets
                 optional: true
+          startupProbe:
+            httpGet:
+              path: /dispatch/health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 48
           readinessProbe:
             httpGet:
               path: /dispatch/health

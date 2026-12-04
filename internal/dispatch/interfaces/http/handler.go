@@ -1286,7 +1286,8 @@ func (h *Handler) sendWhatsAppInstruction(w http.ResponseWriter, r *http.Request
 			errors.Is(err, application.ErrJobInstructionAssignedPhoneRequired),
 			errors.Is(err, application.ErrJobInstructionDriverMismatch),
 			errors.Is(err, application.ErrJobInstructionRecipientMismatch),
-			errors.Is(err, application.ErrJobInstructionStatusNotSendable):
+			errors.Is(err, application.ErrJobInstructionStatusNotSendable),
+			errors.Is(err, application.ErrJobChanged):
 			httpx.WriteError(w, http.StatusConflict, err.Error())
 		default:
 			httpx.WriteError(w, http.StatusBadGateway, err.Error())
@@ -1524,6 +1525,10 @@ func respondLifecycleError(w http.ResponseWriter, err error) {
 	}
 	if err == application.ErrJobNotFound {
 		httpx.WriteError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if errors.Is(err, application.ErrJobChanged) {
+		httpx.WriteError(w, http.StatusConflict, err.Error())
 		return
 	}
 	if err == application.ErrDriverStatusRequestNotFound {

@@ -117,7 +117,11 @@ func (u *ConsumeJobOfferNotificationUseCase) sendOffer(ctx context.Context, enve
 	content := jobOfferContent(envelope, channel)
 	key := strings.Join([]string{"job_offer", envelope.ID, recipient, channel}, "|")
 	_, err := sendOnce(ctx, u.claims, key, func() error {
-		_, sendErr := u.send.Execute(ctx, SendMessageCommand{TenantID: envelope.TenantID, Channel: channel, Recipient: recipient, Content: content, NotificationType: "job_offer"})
+		_, sendErr := u.send.Execute(ctx, SendMessageCommand{
+			TenantID: envelope.TenantID, Channel: channel, Recipient: recipient, Content: content, NotificationType: "job_offer",
+			// Stable per event, channel and recipient, so a redelivery reuses the charge reference instead of charging again.
+			MessageID: stableMessageID(envelope.ID + "-" + channel + "-" + recipient),
+		})
 		return sendErr
 	})
 	if err != nil && isTerminalChargeRefusal(err) {

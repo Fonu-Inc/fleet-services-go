@@ -188,7 +188,8 @@ func respondJobOfferError(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, application.ErrNotYourOffer), errors.Is(err, application.ErrSubDispatchRelationshipNotActive):
 		httpx.WriteError(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, application.ErrOverActiveJobCap), errors.Is(err, application.ErrPendingOfferExists):
+	case errors.Is(err, application.ErrOverActiveJobCap), errors.Is(err, application.ErrPendingOfferExists),
+		errors.Is(err, application.ErrJobOfferChanged):
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	default:
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())

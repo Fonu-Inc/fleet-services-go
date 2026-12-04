@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/truckmoov/services-go/pkg/identity"
 )
@@ -14,6 +15,12 @@ import (
 // defaultJWTSecret is the placeholder secret used for local/dev runs. It is
 // rejected at startup in production (see Config.Validate).
 const defaultJWTSecret = "replace-me"
+
+// DefaultMigrateLockTimeout is how long a replica waits for another replica's
+// migration run. It matches migrate.DefaultLockTimeout; the startup wait is
+// long because dispatch and notification share one lock and a data migration
+// can take a while on a large table.
+const DefaultMigrateLockTimeout = 5 * time.Minute
 
 type Config struct {
 	ServiceName string
@@ -50,23 +57,35 @@ type Config struct {
 	// derived from it) — safe to log at startup so two services' logs can
 	// be diffed to confirm they're on the same secret generation, without
 	// ever deriving anything from the secret material itself.
-	JWTKeyID          string
-	PostgresHost      string
-	PostgresPort      string
-	PostgresUser      string
-	PostgresPassword  string
-	PostgresDB        string
-	PostgresSSLMode   string
-	TimescaleHost     string
-	TimescalePort     string
-	TimescaleUser     string
-	TimescalePassword string
-	TimescaleDB       string
-	TimescaleSSLMode  string
-	RedisAddr         string
-	RedisPassword     string
-	RedisDB           string
-	CORSOrigins       []string
+	JWTKeyID         string
+	PostgresHost     string
+	PostgresPort     string
+	PostgresUser     string
+	PostgresPassword string
+	PostgresDB       string
+	PostgresSSLMode  string
+	// MigrateOnStart applies the embedded schema migrations at startup. It is
+	// on in every deployed environment; turning it off is the escape hatch for
+	// a bad migration (boot on the previous image without touching the schema).
+	// Off also means no advisory lock, so the EnsureSchema DDL is no longer
+	// protected against a second replica running it at the same time.
+	MigrateOnStart bool
+	// MigrateLockTimeout bounds the wait for another replica's migration run
+	// (and the EnsureSchema call that runs under the same lock).
+	MigrateLockTimeout time.Duration
+	// migrateLockTimeoutErr records an invalid DB_MIGRATE_LOCK_TIMEOUT so
+	// Validate can fail startup with the setting's name.
+	migrateLockTimeoutErr error
+	TimescaleHost         string
+	TimescalePort         string
+	TimescaleUser         string
+	TimescalePassword     string
+	TimescaleDB           string
+	TimescaleSSLMode      string
+	RedisAddr             string
+	RedisPassword         string
+	RedisDB               string
+	CORSOrigins           []string
 	// CORSEnabled is false in every deployed environment: Kong answers CORS
 	// there, and two layers both setting Access-Control-Allow-Origin makes a
 	// browser reject the response for carrying two values.
@@ -142,6 +161,7 @@ type Config struct {
 }
 
 func Load(serviceName, defaultPort string) Config {
+	migrateLockTimeout, migrateLockTimeoutErr := getEnvDuration("DB_MIGRATE_LOCK_TIMEOUT", DefaultMigrateLockTimeout)
 	return Config{
 		ServiceName:                  serviceName,
 		Environment:                  normalizeEnv(getFirstEnv([]string{"APP_ENV", "ENV", "GO_ENV"}, "development")),
@@ -165,6 +185,9 @@ func Load(serviceName, defaultPort string) Config {
 		PostgresPassword:             getEnv("POSTGRES_PASSWORD", "truckmoov"),
 		PostgresDB:                   getEnv("POSTGRES_DB", "truckmoov"),
 		PostgresSSLMode:              getEnv("POSTGRES_SSLMODE", "disable"),
+		MigrateOnStart:               getEnvBoolStrict("DB_MIGRATE_ON_START", true),
+		MigrateLockTimeout:           migrateLockTimeout,
+		migrateLockTimeoutErr:        migrateLockTimeoutErr,
 		TimescaleHost:                getEnv("TIMESCALE_HOST", "localhost"),
 		TimescalePort:                getEnv("TIMESCALE_PORT", "5433"),
 		TimescaleUser:                getEnv("TIMESCALE_USER", "truckmoov"),
@@ -261,7 +284,29 @@ func (c Config) Validate() error {
 	if c.IsProduction() && c.UsingDefaultJWTSecret() {
 		return fmt.Errorf("JWT_SECRET must be set to a non-default value in production (APP_ENV=%s)", c.Environment)
 	}
+	if c.migrateLockTimeoutErr != nil {
+		return c.migrateLockTimeoutErr
+	}
 	return nil
+}
+
+// getEnvDuration parses a Go duration setting. An unset value falls back; a
+// value that cannot be parsed, or that is zero or negative, is returned as an
+// error so Validate rejects it instead of the runner silently substituting the
+// default.
+func getEnvDuration(key string, fallback time.Duration) (time.Duration, error) {
+	value := strings.TrimSpace(os.Getenv(key))
+	if value == "" {
+		return fallback, nil
+	}
+	parsed, err := time.ParseDuration(value)
+	if err != nil {
+		return fallback, fmt.Errorf("%s must be a Go duration such as 5m: %w", key, err)
+	}
+	if parsed <= 0 {
+		return fallback, fmt.Errorf("%s must be greater than zero, got %q", key, value)
+	}
+	return parsed, nil
 }
 
 func getEnvFloat(key string, fallback float64) float64 {

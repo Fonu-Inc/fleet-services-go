@@ -18,6 +18,8 @@ import (
 	"github.com/truckmoov/services-go/pkg/alert"
 	"github.com/truckmoov/services-go/pkg/config"
 	dbpool "github.com/truckmoov/services-go/pkg/db"
+	"github.com/truckmoov/services-go/pkg/db/migrate"
+	"github.com/truckmoov/services-go/pkg/db/migrations"
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 	"github.com/truckmoov/services-go/pkg/identity"
@@ -81,6 +83,62 @@ func main() {
 		os.Exit(1)
 	}
 
+	// These repositories are used throughout the wiring below. Creating them is
+	// cheap and does not touch the database; their EnsureSchema calls are
+	// collected so migrations and the safety net run as one startup step under
+	// the migration lock.
+	jobRepository := infrastructure.NewPostgresJobRepository(postgresDB)
+	jobOfferRepository := infrastructure.NewPostgresJobOfferRepository(postgresDB)
+	aggregatorRelationshipRepository := infrastructure.NewPostgresAggregatorRelationshipRepository(postgresDB)
+	operatorRatingRepository := infrastructure.NewPostgresOperatorRatingRepository(postgresDB)
+	settlementRepository := infrastructure.NewPostgresSettlementRepository(postgresDB)
+	aggregatorActivityRepository := infrastructure.NewPostgresAggregatorActivityRepository(postgresDB)
+
+	// The first EnsureSchema is fatal: the code below expects its tables. The
+	// rest are logged and the service continues, as they always were.
+	ensureSchema := func(ctx context.Context) error {
+		if err := jobRepository.EnsureSchema(ctx); err != nil {
+			log.Error("dispatch_schema_init_failed", "error", err.Error())
+			return err
+		}
+		bestEffort := []struct {
+			event  string
+			schema func(context.Context) error
+		}{
+			{"job_offer_schema_failed", jobOfferRepository.EnsureSchema},
+			{"aggregator_relationship_schema_failed", aggregatorRelationshipRepository.EnsureSchema},
+			{"operator_rating_schema_failed", operatorRatingRepository.EnsureSchema},
+			{"settlement_schema_failed", settlementRepository.EnsureSchema},
+			{"aggregator_activity_schema_failed", aggregatorActivityRepository.EnsureSchema},
+		}
+		for _, step := range bestEffort {
+			if err := step.schema(ctx); err != nil {
+				log.Error(step.event, "error", err)
+			}
+		}
+		return nil
+	}
+
+	// Schema migrations and EnsureSchema run under the same advisory lock, so
+	// two replicas starting together cannot apply DDL to the same tables at the
+	// same time. A migration failure is fatal: the code that follows expects the
+	// schema it migrates to.
+	if cfg.MigrateOnStart {
+		if err := migrate.UpWithCallback(ctx, postgresDB, "dispatch", migrations.Dispatch(), migrate.Options{
+			LockID:      migrate.LockIDSharedPostgres,
+			LockTimeout: cfg.MigrateLockTimeout,
+			Logger:      log,
+		}, ensureSchema); err != nil {
+			log.Error("dispatch_migrations_failed", "error", err.Error())
+			os.Exit(1)
+		}
+	} else {
+		log.Warn("migrations_disabled", "setting", "DB_MIGRATE_ON_START", "race_protection", "off")
+		if err := ensureSchema(ctx); err != nil {
+			os.Exit(1)
+		}
+	}
+
 	jobStatusPublisher := infrastructure.NewJobStatusEventPublisher(bus)
 	publishJobStatusUseCase := application.NewPublishJobStatusChangedUseCase(
 		jobStatusPublisher,
@@ -88,11 +146,6 @@ func main() {
 		infrastructure.TimeIDGenerator{},
 		cfg.DefaultTenant,
 	)
-	jobRepository := infrastructure.NewPostgresJobRepository(postgresDB)
-	if err := jobRepository.EnsureSchema(ctx); err != nil {
-		log.Error("dispatch_schema_init_failed", "error", err.Error())
-		os.Exit(1)
-	}
 	driverInstructionNotifier := infrastructure.NewDriverInstructionNotifier(bus)
 	jobLifecycleUseCase := application.NewJobLifecycleUseCase(
 		jobRepository,
@@ -191,18 +244,10 @@ func main() {
 	fleetClient := infrastructure.NewFleetClient(cfg.FleetServiceURL, serviceCaller, nil)
 	jobLifecycleUseCase = jobLifecycleUseCase.WithFleetDirectory(fleetClient)
 
-	jobOfferRepository := infrastructure.NewPostgresJobOfferRepository(postgresDB)
-	if err := jobOfferRepository.EnsureSchema(ctx); err != nil {
-		log.Error("job_offer_schema_failed", "error", err)
-	}
 	entitlementsReader := infrastructure.NewAuthEntitlementsReader(cfg.AuthServiceURL, serviceCaller, nil)
 	jobOfferPublisher := infrastructure.NewJobOfferEventPublisher(bus)
 	activeJobCounter := jobRepository.CountActive
 
-	aggregatorRelationshipRepository := infrastructure.NewPostgresAggregatorRelationshipRepository(postgresDB)
-	if err := aggregatorRelationshipRepository.EnsureSchema(ctx); err != nil {
-		log.Error("aggregator_relationship_schema_failed", "error", err)
-	}
 	createJobOfferUseCase := application.NewCreateJobOfferUseCase(
 		jobOfferRepository, jobRepository, aggregatorRelationshipRepository, jobOfferPublisher,
 		infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{},
@@ -234,18 +279,6 @@ func main() {
 		}
 	}()
 
-	operatorRatingRepository := infrastructure.NewPostgresOperatorRatingRepository(postgresDB)
-	if err := operatorRatingRepository.EnsureSchema(ctx); err != nil {
-		log.Error("operator_rating_schema_failed", "error", err)
-	}
-	settlementRepository := infrastructure.NewPostgresSettlementRepository(postgresDB)
-	if err := settlementRepository.EnsureSchema(ctx); err != nil {
-		log.Error("settlement_schema_failed", "error", err)
-	}
-	aggregatorActivityRepository := infrastructure.NewPostgresAggregatorActivityRepository(postgresDB)
-	if err := aggregatorActivityRepository.EnsureSchema(ctx); err != nil {
-		log.Error("aggregator_activity_schema_failed", "error", err)
-	}
 	fleetCountsReader := infrastructure.NewFleetCountsReader(cfg.FleetServiceURL, serviceCaller, nil)
 	complianceStatusReader := infrastructure.NewComplianceStatusReader(cfg.FleetServiceURL, serviceCaller, nil)
 
@@ -269,16 +302,21 @@ func main() {
 		infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{},
 	)
 	go func() {
-		ticker := time.NewTicker(24 * time.Hour)
+		closeSettlements := func() {
+			if closed, err := weeklySettlementCloseUseCase.Execute(ctx); err != nil {
+				log.Error("settlement_close_failed", "error", err)
+			} else if closed > 0 {
+				log.Info("settlements_closed", "count", closed)
+			}
+		}
+		// At start and hourly, so a restart never pushes the close back a day; closing twice is a no-op.
+		closeSettlements()
+		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
-				if closed, err := weeklySettlementCloseUseCase.Execute(ctx); err != nil {
-					log.Error("settlement_close_failed", "error", err)
-				} else if closed > 0 {
-					log.Info("settlements_closed", "count", closed)
-				}
+				closeSettlements()
 			case <-ctx.Done():
 				return
 			}

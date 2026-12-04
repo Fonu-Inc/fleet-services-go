@@ -18,6 +18,8 @@ import (
 	"github.com/truckmoov/services-go/pkg/alert"
 	"github.com/truckmoov/services-go/pkg/config"
 	dbpool "github.com/truckmoov/services-go/pkg/db"
+	"github.com/truckmoov/services-go/pkg/db/migrate"
+	"github.com/truckmoov/services-go/pkg/db/migrations"
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 	"github.com/truckmoov/services-go/pkg/identity"
@@ -71,6 +73,92 @@ func main() {
 		os.Exit(1)
 	}
 
+	// These repositories are used throughout the wiring below. Creating them is
+	// cheap and does not touch the database; their EnsureSchema calls are
+	// collected so migrations and the safety net run as one startup step under
+	// the migration lock.
+	conversationRepository := infrastructure.NewPostgresWhatsAppConversationRepository(postgresDB)
+	whatsAppAccountRepository := infrastructure.NewPostgresWhatsAppAccountRepository(postgresDB)
+	pushDeviceRepository := infrastructure.NewPostgresPushDeviceRepository(postgresDB)
+	deliveryLogRepository := infrastructure.NewPostgresDeliveryLogRepository(postgresDB)
+	preferencesRepository := infrastructure.NewPostgresNotificationPreferencesRepository(postgresDB)
+	instructionOutcomes := infrastructure.NewPostgresInstructionOutcomeRepository(postgresDB)
+	campaignRepository := infrastructure.NewPostgresCampaignRepository(postgresDB)
+	suppressionRepository := infrastructure.NewPostgresSuppressionRepository(postgresDB)
+	smsTemplateRepository := infrastructure.NewPostgresSMSTemplateRepository(postgresDB)
+	voiceRepository := infrastructure.NewPostgresVoiceRepository(postgresDB)
+	deadLetterRepository := infrastructure.NewPostgresDeadLetterRepository(postgresDB)
+
+	// The first two EnsureSchema calls are fatal; the rest are logged and the
+	// service continues without that feature, as before. The instruction
+	// outcomes repository is cleared on failure because its wiring treats nil
+	// as unavailable.
+	ensureSchema := func(ctx context.Context) error {
+		fatal := []struct {
+			event  string
+			schema func(context.Context) error
+		}{
+			{"conversation_schema_failed", conversationRepository.EnsureSchema},
+			{"whatsapp_account_schema_failed", whatsAppAccountRepository.EnsureSchema},
+		}
+		for _, step := range fatal {
+			if err := step.schema(ctx); err != nil {
+				log.Error(step.event, "error", err.Error())
+				return err
+			}
+		}
+		bestEffort := []struct {
+			event  string
+			schema func(context.Context) error
+		}{
+			{"push_devices_schema_failed", pushDeviceRepository.EnsureSchema},
+			{"delivery_log_schema_failed", deliveryLogRepository.EnsureSchema},
+			{"notification_preferences_schema_failed", preferencesRepository.EnsureSchema},
+			{"campaign_schema_failed", campaignRepository.EnsureSchema},
+			{"campaign_suppression_schema_failed", suppressionRepository.EnsureSchema},
+			{"sms_template_schema_failed", smsTemplateRepository.EnsureSchema},
+			{"voice_schema_failed", voiceRepository.EnsureSchema},
+		}
+		for _, step := range bestEffort {
+			if err := step.schema(ctx); err != nil {
+				log.Error(step.event, "error", err)
+			}
+		}
+		if err := instructionOutcomes.EnsureSchema(ctx); err != nil {
+			log.Error("instruction_outcome_schema_failed", "error", err)
+			instructionOutcomes = nil
+		}
+		if deadLetterRepository != nil {
+			// A failed dead-letter schema is best-effort: the staff routes are
+			// turned off, the service is not.
+			if err := deadLetterRepository.EnsureSchema(ctx); err != nil {
+				log.Error("dead_letter_schema_failed", "error", err)
+				deadLetterRepository = nil
+			}
+		}
+		return nil
+	}
+
+	// Schema migrations and EnsureSchema run under the same advisory lock, so
+	// two replicas starting together cannot apply DDL to the same tables at the
+	// same time. A migration failure is fatal: the repositories that follow
+	// assume the migrated schema.
+	if cfg.MigrateOnStart {
+		if err := migrate.UpWithCallback(ctx, postgresDB, "notification", migrations.Notification(), migrate.Options{
+			LockID:      migrate.LockIDSharedPostgres,
+			LockTimeout: cfg.MigrateLockTimeout,
+			Logger:      log,
+		}, ensureSchema); err != nil {
+			log.Error("notification_migrations_failed", "error", err.Error())
+			os.Exit(1)
+		}
+	} else {
+		log.Warn("migrations_disabled", "setting", "DB_MIGRATE_ON_START", "race_protection", "off")
+		if err := ensureSchema(ctx); err != nil {
+			os.Exit(1)
+		}
+	}
+
 	bus, err := eventbus.New(ctx, cfg.NATSURL, cfg.NATSStream, eventbus.Credentials{User: cfg.NATSUser, Password: cfg.NATSPassword}, log, eventbus.WithSigningSecret(cfg.EventSigningSecret))
 	if err != nil {
 		log.Error("eventbus_init_failed", "error", err.Error())
@@ -83,16 +171,6 @@ func main() {
 
 	redisClient := redisstore.NewStore(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
 	outboxRepository := infrastructure.NewRedisOutboxRepository(redisClient)
-	conversationRepository := infrastructure.NewPostgresWhatsAppConversationRepository(postgresDB)
-	if err := conversationRepository.EnsureSchema(ctx); err != nil {
-		log.Error("conversation_schema_failed", "error", err.Error())
-		os.Exit(1)
-	}
-	whatsAppAccountRepository := infrastructure.NewPostgresWhatsAppAccountRepository(postgresDB)
-	if err := whatsAppAccountRepository.EnsureSchema(ctx); err != nil {
-		log.Error("whatsapp_account_schema_failed", "error", err.Error())
-		os.Exit(1)
-	}
 
 	var tokenCipher *infrastructure.AESTokenCipher
 	if strings.TrimSpace(cfg.WhatsAppAccountEncryptionKey) != "" {
@@ -145,10 +223,6 @@ func main() {
 	if strings.TrimSpace(cfg.SMTPHost) == "" || strings.TrimSpace(cfg.SMTPFromAddress) == "" {
 		log.Warn("email_provider_unconfigured", "message", "set SMTP_HOST, SMTP_PORT, and SMTP_FROM_ADDRESS before enabling email delivery")
 	}
-	pushDeviceRepository := infrastructure.NewPostgresPushDeviceRepository(postgresDB)
-	if err := pushDeviceRepository.EnsureSchema(ctx); err != nil {
-		log.Error("push_devices_schema_failed", "error", err)
-	}
 	pushProvider, err := infrastructure.NewFCMPushProvider("", cfg.FCMProjectID, cfg.FCMServiceAccountJSON, pushDeviceRepository, infrastructure.NewRedisEventClaims(redisClient), nil)
 	if err != nil {
 		log.Error("push_provider_invalid", "error", err.Error())
@@ -168,10 +242,6 @@ func main() {
 		log.Warn("sms_receipts_unconfigured", "message", "set DOTGO_WEBHOOK_SECRET to validate Dotgo delivery receipts; auth must also set DOTGO_CALLBACK_URL to this service's /notify/sms/webhook")
 	}
 	deliveryPublisher := infrastructure.NewDeliveryEventPublisher(bus)
-	deliveryLogRepository := infrastructure.NewPostgresDeliveryLogRepository(postgresDB)
-	if err := deliveryLogRepository.EnsureSchema(ctx); err != nil {
-		log.Error("delivery_log_schema_failed", "error", err)
-	}
 	clock := infrastructure.SystemClock{}
 	idGenerator := infrastructure.TimeIDGenerator{}
 
@@ -217,7 +287,7 @@ func main() {
 		clock,
 		idGenerator,
 		cfg.DefaultTenant,
-	)
+	).WithCharger(usageCharger)
 	sendJobInstructionUseCase := application.NewSendJobInstructionUseCase(
 		outboxRepository,
 		conversationRepository,
@@ -227,7 +297,7 @@ func main() {
 		clock,
 		idGenerator,
 		cfg.DefaultTenant,
-	).WithDeliveryLog(deliveryLogRepository)
+	).WithDeliveryLog(deliveryLogRepository).WithCharger(usageCharger)
 	sendWhatsAppTextMessageUseCase := application.NewSendWhatsAppTextMessageUseCase(
 		outboxRepository,
 		conversationRepository,
@@ -260,7 +330,7 @@ func main() {
 		activityPublisher,
 		clock,
 		idGenerator,
-	)
+	).WithCharger(usageCharger)
 
 	if cfg.EventSigningSecret == "" {
 		log.Error("event_signing_secret_unset", "message", "set EVENT_SIGNING_SECRET; every notification.send event will be rejected until then")
@@ -271,10 +341,6 @@ func main() {
 	}
 	eventClaims := infrastructure.NewRedisEventClaims(redisClient)
 	tenantContacts := infrastructure.NewAuthTenantContactReader(cfg.AuthServiceURL, serviceCaller, nil)
-	preferencesRepository := infrastructure.NewPostgresNotificationPreferencesRepository(postgresDB)
-	if err := preferencesRepository.EnsureSchema(ctx); err != nil {
-		log.Error("notification_preferences_schema_failed", "error", err)
-	}
 	notificationPreferences := application.NewNotificationPreferencesUseCase(preferencesRepository, clock)
 	consumeJobOfferNotificationUseCase := application.NewConsumeJobOfferNotificationUseCase(sendMessageUseCase, eventClaims, log).
 		WithContacts(tenantContacts).
@@ -314,11 +380,6 @@ func main() {
 		))
 	}
 
-	instructionOutcomes := infrastructure.NewPostgresInstructionOutcomeRepository(postgresDB)
-	if err := instructionOutcomes.EnsureSchema(ctx); err != nil {
-		log.Error("instruction_outcome_schema_failed", "error", err)
-		instructionOutcomes = nil
-	}
 	wireDriverJobInstruction(ctx, driverJobInstructionWiring{
 		bus:      bus,
 		verified: verified,
@@ -341,15 +402,6 @@ func main() {
 
 	listDeliveryLogUseCase := application.NewListDeliveryLogUseCase(deliveryLogRepository)
 
-	campaignRepository := infrastructure.NewPostgresCampaignRepository(postgresDB)
-	if err := campaignRepository.EnsureSchema(ctx); err != nil {
-		log.Error("campaign_schema_failed", "error", err)
-	}
-	suppressionRepository := infrastructure.NewPostgresSuppressionRepository(postgresDB)
-	if err := suppressionRepository.EnsureSchema(ctx); err != nil {
-		log.Error("campaign_suppression_schema_failed", "error", err)
-	}
-
 	createCampaignUseCase := application.NewCreateCampaignUseCase(
 		campaignRepository,
 		suppressionRepository,
@@ -367,14 +419,6 @@ func main() {
 		usageCharger,
 		clock,
 	).WithPauseNotifier(application.NewEmailCampaignPauseNotifier(sendMessageUseCase, tenantContacts, log))
-	smsTemplateRepository := infrastructure.NewPostgresSMSTemplateRepository(postgresDB)
-	if err := smsTemplateRepository.EnsureSchema(ctx); err != nil {
-		log.Error("sms_template_schema_failed", "error", err)
-	}
-	voiceRepository := infrastructure.NewPostgresVoiceRepository(postgresDB)
-	if err := voiceRepository.EnsureSchema(ctx); err != nil {
-		log.Error("voice_schema_failed", "error", err)
-	}
 	listCampaignsUseCase := application.NewListCampaignsUseCase(campaignRepository)
 	suppressRecipientUseCase := application.NewSuppressRecipientUseCase(suppressionRepository)
 
@@ -439,9 +483,11 @@ func main() {
 	)
 	handler = handler.WithPreferences(notificationPreferences)
 	handler = handler.WithPushDevices(application.NewPushDevicesUseCase(pushDeviceRepository, clock))
-	handler = handler.WithDeadLetters(wireDeadLetters(ctx, deadLetterWiring{
-		bus: bus, verified: verified, log: log, db: postgresDB, claims: eventClaims, clock: clock, ids: idGenerator,
-	}))
+	if deadLetterRepository != nil {
+		handler = handler.WithDeadLetters(wireDeadLetters(ctx, deadLetterWiring{
+			bus: bus, verified: verified, log: log, repository: deadLetterRepository, claims: eventClaims, clock: clock, ids: idGenerator,
+		}))
+	}
 	handler = handler.WithCampaigns(
 		campaignRepository,
 		createCampaignUseCase,

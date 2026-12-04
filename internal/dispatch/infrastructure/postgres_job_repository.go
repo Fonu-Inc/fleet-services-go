@@ -208,7 +208,11 @@ func (r *PostgresJobRepository) MarkLateAlerted(ctx context.Context, tenantID, j
 	return err
 }
 
+// Save writes the job only if the stored copy is still the one it was read
+// from, so two concurrent edits cannot silently overwrite each other.
 func (r *PostgresJobRepository) Save(job domain.Job) error {
+	readVersion := job.Version
+	job.Version++
 	payload, err := json.Marshal(job)
 	if err != nil {
 		return fmt.Errorf("marshal job: %w", err)
@@ -222,7 +226,7 @@ func (r *PostgresJobRepository) Save(job domain.Job) error {
 		deliveredAt = job.DeliveredAt.UTC()
 	}
 
-	_, err = r.db.ExecContext(
+	result, err := r.db.ExecContext(
 		context.Background(),
 		`
 INSERT INTO dispatch_jobs (
@@ -262,6 +266,7 @@ ON CONFLICT (tenant_id, id) DO UPDATE SET
     delivered_at = EXCLUDED.delivered_at,
     updated_at = EXCLUDED.updated_at,
     payload = EXCLUDED.payload
+WHERE COALESCE((dispatch_jobs.payload->>'version')::bigint, 0) = $19
 `,
 		strings.TrimSpace(job.TenantID),
 		strings.TrimSpace(job.ID),
@@ -281,11 +286,16 @@ ON CONFLICT (tenant_id, id) DO UPDATE SET
 		job.CreatedAt.UTC(),
 		job.UpdatedAt.UTC(),
 		payload,
+		readVersion,
 	)
 	if err != nil {
 		return fmt.Errorf("upsert dispatch job: %w", err)
 	}
-
+	if rows, err := result.RowsAffected(); err != nil {
+		return fmt.Errorf("upsert dispatch job: %w", err)
+	} else if rows == 0 {
+		return domain.ErrJobChanged
+	}
 	return nil
 }
 

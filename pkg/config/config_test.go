@@ -1,6 +1,10 @@
 package config
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"time"
+)
 
 func TestValidate(t *testing.T) {
 	cases := []struct {
@@ -41,6 +45,48 @@ func TestIsProduction(t *testing.T) {
 		if (Config{Environment: env}).IsProduction() {
 			t.Errorf("%q should not be production", env)
 		}
+	}
+}
+
+func TestLoadMigrateOnStart(t *testing.T) {
+	t.Setenv("DB_MIGRATE_ON_START", "")
+	if !Load("DISPATCH", "3005").MigrateOnStart {
+		t.Fatal("migrations must run at startup when DB_MIGRATE_ON_START is unset")
+	}
+
+	t.Setenv("DB_MIGRATE_ON_START", "false")
+	if Load("DISPATCH", "3005").MigrateOnStart {
+		t.Fatal("DB_MIGRATE_ON_START=false must disable migrations")
+	}
+}
+
+func TestLoadMigrateLockTimeout(t *testing.T) {
+	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "")
+	cfg := Load("DISPATCH", "3005")
+	if cfg.MigrateLockTimeout != DefaultMigrateLockTimeout {
+		t.Fatalf("default lock timeout = %v, want %v", cfg.MigrateLockTimeout, DefaultMigrateLockTimeout)
+	}
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("default lock timeout must validate: %v", err)
+	}
+
+	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "90s")
+	if cfg := Load("DISPATCH", "3005"); cfg.MigrateLockTimeout != 90*time.Second {
+		t.Fatalf("lock timeout = %v, want 90s", cfg.MigrateLockTimeout)
+	}
+
+	for _, value := range []string{"0s", "-1m", "five minutes", "0"} {
+		t.Run(value, func(t *testing.T) {
+			t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", value)
+			cfg := Load("DISPATCH", "3005")
+			err := cfg.Validate()
+			if err == nil {
+				t.Fatalf("DB_MIGRATE_LOCK_TIMEOUT=%q was accepted", value)
+			}
+			if !strings.Contains(err.Error(), "DB_MIGRATE_LOCK_TIMEOUT") {
+				t.Fatalf("error does not name the setting: %v", err)
+			}
+		})
 	}
 }
 

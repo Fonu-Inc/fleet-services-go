@@ -462,7 +462,9 @@ func respondAggregatorError(w http.ResponseWriter, err error) {
 		errors.Is(err, application.ErrPendingOfferExists),
 		errors.Is(err, application.ErrOperatorHasActiveJobs),
 		errors.Is(err, application.ErrRatingAlreadyExists),
-		errors.Is(err, application.ErrJobNotDelivered):
+		errors.Is(err, application.ErrJobNotDelivered),
+		errors.Is(err, application.ErrSettlementChanged),
+		errors.Is(err, application.ErrJobOfferChanged):
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	default:
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())

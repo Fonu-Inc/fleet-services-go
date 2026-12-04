@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/truckmoov/services-go/internal/dispatch/application"
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 )
 
@@ -68,7 +69,8 @@ func (r *PostgresSettlementRepository) Create(ctx context.Context, settlement do
 	_, err := r.db.ExecContext(ctx, `
         INSERT INTO aggregator_settlements
             (`+settlementColumns+`)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+        ON CONFLICT (aggregator_tenant_id, operator_tenant_id, period_start) DO NOTHING`,
 		settlement.ID, settlement.AggregatorTenantID, settlement.OperatorTenantID, settlement.RelationshipID,
 		settlement.PeriodStart, settlement.PeriodEnd, settlement.GrossEarningsNgn, settlement.FeeRatePctApplied,
 		settlement.AggregatorFeeNgn, settlement.NetPayoutNgn, string(settlement.Status), settlement.PaymentReference,
@@ -144,13 +146,23 @@ func (r *PostgresSettlementRepository) ListByAggregator(ctx context.Context, agg
 	return settlements, total, rows.Err()
 }
 
+// Save pays a pending settlement. Only a pending row is updated, so two
+// payments racing each other cannot both record a reference.
 func (r *PostgresSettlementRepository) Save(ctx context.Context, settlement domain.Settlement) error {
-	_, err := r.db.ExecContext(ctx, `
+	result, err := r.db.ExecContext(ctx, `
         UPDATE aggregator_settlements SET
             status = $1, payment_reference = $2, paid_at = $3, paid_by = $4, updated_at = $5
-        WHERE id = $6`,
+        WHERE id = $6 AND status = $7`,
 		string(settlement.Status), settlement.PaymentReference, settlement.PaidAt, settlement.PaidBy,
-		settlement.UpdatedAt, settlement.ID,
+		settlement.UpdatedAt, settlement.ID, string(domain.SettlementStatusPending),
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if rows, err := result.RowsAffected(); err != nil {
+		return err
+	} else if rows == 0 {
+		return application.ErrSettlementChanged
+	}
+	return nil
 }

@@ -138,7 +138,11 @@ func deliveredWithinDeadline(job domain.Job) bool {
 	return !deliveredAt.After(*job.Deadline)
 }
 
+// deliveredTimestamp prefers the stamped DeliveredAt; the timeline's latest entry moves with later edits.
 func deliveredTimestamp(job domain.Job) *time.Time {
+	if job.DeliveredAt != nil {
+		return job.DeliveredAt
+	}
 	return job.TimelineDeliveredAt()
 }
 
