@@ -126,6 +126,13 @@ type HandleWhatsAppWebhookUseCase struct {
 	// any other and never becomes a waybill.
 	mediaDownloader WhatsAppMediaDownloader
 	waybillClient   WaybillCaptureClient
+	charger         UsageCharger
+}
+
+// WithCharger charges the SMS sent when a job instruction fails on WhatsApp.
+func (u *HandleWhatsAppWebhookUseCase) WithCharger(charger UsageCharger) *HandleWhatsAppWebhookUseCase {
+	u.charger = charger
+	return u
 }
 
 // WithCampaignReceipts routes delivery and read receipts to campaign
@@ -838,7 +845,13 @@ func (u *HandleWhatsAppWebhookUseCase) trySMSFallbackForFailedJobInstruction(ctx
 		return err
 	}
 
-	sent, sendErr := sendViaProvider(ctx, u.messageProvider, outboxMessage.TenantID, "sms", outboxMessage.Recipient, smsBody)
+	var sent domain.MessageSendResult
+	sendErr := chargeOutboxMessage(ctx, u.charger, smsOutbox)
+	if sendErr != nil {
+		sendErr = fmt.Errorf("usage charge failed: %w", sendErr)
+	} else {
+		sent, sendErr = sendViaProvider(ctx, u.messageProvider, outboxMessage.TenantID, "sms", outboxMessage.Recipient, smsBody)
+	}
 	if sendErr != nil {
 		smsOutbox = smsOutbox.MarkFailed(receivedAt)
 	} else {

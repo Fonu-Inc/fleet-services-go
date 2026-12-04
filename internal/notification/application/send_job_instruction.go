@@ -58,6 +58,7 @@ type SendJobInstructionUseCase struct {
 	clock                  Clock
 	idGenerator            IDGenerator
 	defaultTenant          string
+	charger                UsageCharger
 }
 
 var (
@@ -87,6 +88,12 @@ func NewSendJobInstructionUseCase(repository OutboxRepository, conversationRepos
 // delivery log like any other tenant message.
 func (u *SendJobInstructionUseCase) WithDeliveryLog(deliveryLog DeliveryLogRepository) *SendJobInstructionUseCase {
 	u.deliveryLog = deliveryLog
+	return u
+}
+
+// WithCharger charges sends that bring no BeforeSend of their own, such as the HTTP route.
+func (u *SendJobInstructionUseCase) WithCharger(charger UsageCharger) *SendJobInstructionUseCase {
+	u.charger = charger
 	return u
 }
 
@@ -137,15 +144,13 @@ func (u *SendJobInstructionUseCase) Execute(ctx context.Context, command SendJob
 		return domain.OutboxMessage{}, fmt.Errorf("save queued outbox message: %w", err)
 	}
 
-	if command.BeforeSend != nil {
-		if err := command.BeforeSend(ctx); err != nil {
-			message = message.MarkFailed(u.clock.Now())
-			if saveErr := u.repository.Save(message); saveErr != nil {
-				return domain.OutboxMessage{}, fmt.Errorf("save refused outbox message: %w", saveErr)
-			}
-			u.logDelivery(ctx, message, command, prepared.template.Name, err)
-			return message, err
+	if err := u.beforeSend(ctx, command, message); err != nil {
+		message = message.MarkFailed(u.clock.Now())
+		if saveErr := u.repository.Save(message); saveErr != nil {
+			return domain.OutboxMessage{}, fmt.Errorf("save refused outbox message: %w", saveErr)
 		}
+		u.logDelivery(ctx, message, command, prepared.template.Name, err)
+		return message, err
 	}
 
 	result, sendErr := u.messageProvider.SendTemplate(ctx, domain.WhatsAppTemplateMessageRequest{
@@ -257,6 +262,17 @@ func (u *SendJobInstructionUseCase) alreadySent(tenantID string, command SendJob
 	}
 	message, found := u.repository.FindByTenantAndID(tenantID, id)
 	return message, found && message.ProviderMessageID != ""
+}
+
+// beforeSend charges once: the event path brings its own charge, anything else is charged here.
+func (u *SendJobInstructionUseCase) beforeSend(ctx context.Context, command SendJobInstructionCommand, message domain.OutboxMessage) error {
+	if command.BeforeSend != nil {
+		return command.BeforeSend(ctx)
+	}
+	if err := chargeOutboxMessage(ctx, u.charger, message); err != nil {
+		return fmt.Errorf("usage charge failed: %w", err)
+	}
+	return nil
 }
 
 func (u *SendJobInstructionUseCase) logDelivery(ctx context.Context, message domain.OutboxMessage, command SendJobInstructionCommand, templateName string, sendErr error) {

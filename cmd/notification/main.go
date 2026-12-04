@@ -287,7 +287,7 @@ func main() {
 		clock,
 		idGenerator,
 		cfg.DefaultTenant,
-	)
+	).WithCharger(usageCharger)
 	sendJobInstructionUseCase := application.NewSendJobInstructionUseCase(
 		outboxRepository,
 		conversationRepository,
@@ -297,7 +297,7 @@ func main() {
 		clock,
 		idGenerator,
 		cfg.DefaultTenant,
-	).WithDeliveryLog(deliveryLogRepository)
+	).WithDeliveryLog(deliveryLogRepository).WithCharger(usageCharger)
 	sendWhatsAppTextMessageUseCase := application.NewSendWhatsAppTextMessageUseCase(
 		outboxRepository,
 		conversationRepository,
@@ -330,7 +330,7 @@ func main() {
 		activityPublisher,
 		clock,
 		idGenerator,
-	)
+	).WithCharger(usageCharger)
 
 	if cfg.EventSigningSecret == "" {
 		log.Error("event_signing_secret_unset", "message", "set EVENT_SIGNING_SECRET; every notification.send event will be rejected until then")

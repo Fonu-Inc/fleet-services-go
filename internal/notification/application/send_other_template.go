@@ -30,6 +30,7 @@ type SendOtherTemplateUseCase struct {
 	clock                  Clock
 	idGenerator            IDGenerator
 	defaultTenant          string
+	charger                UsageCharger
 }
 
 var (
@@ -43,6 +44,11 @@ var (
 
 func NewSendOtherTemplateUseCase(repository OutboxRepository, conversationRepository WhatsAppConversationRepository, templateProvider WhatsAppTemplateProvider, messageProvider WhatsAppTemplateMessageProvider, eventPublisher DeliveryEventPublisher, clock Clock, idGenerator IDGenerator, defaultTenant string) *SendOtherTemplateUseCase {
 	return &SendOtherTemplateUseCase{repository: repository, conversationRepository: conversationRepository, templateProvider: templateProvider, messageProvider: messageProvider, eventPublisher: eventPublisher, clock: clock, idGenerator: idGenerator, defaultTenant: defaultTenant}
+}
+
+func (u *SendOtherTemplateUseCase) WithCharger(charger UsageCharger) *SendOtherTemplateUseCase {
+	u.charger = charger
+	return u
 }
 
 func (u *SendOtherTemplateUseCase) Execute(ctx context.Context, command SendOtherTemplateCommand) (domain.OutboxMessage, error) {
@@ -103,6 +109,13 @@ func (u *SendOtherTemplateUseCase) Execute(ctx context.Context, command SendOthe
 
 	if err := u.repository.Save(message); err != nil {
 		return domain.OutboxMessage{}, fmt.Errorf("save queued outbox message: %w", err)
+	}
+	if err := chargeOutboxMessage(ctx, u.charger, message); err != nil {
+		message = message.MarkFailed(u.clock.Now())
+		if saveErr := u.repository.Save(message); saveErr != nil {
+			return domain.OutboxMessage{}, fmt.Errorf("save refused outbox message: %w", saveErr)
+		}
+		return message, fmt.Errorf("usage charge failed: %w", err)
 	}
 
 	result, sendErr := u.messageProvider.SendTemplate(ctx, domain.WhatsAppTemplateMessageRequest{
