@@ -302,16 +302,21 @@ func main() {
 		infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{},
 	)
 	go func() {
-		ticker := time.NewTicker(24 * time.Hour)
+		closeSettlements := func() {
+			if closed, err := weeklySettlementCloseUseCase.Execute(ctx); err != nil {
+				log.Error("settlement_close_failed", "error", err)
+			} else if closed > 0 {
+				log.Info("settlements_closed", "count", closed)
+			}
+		}
+		// At start and hourly, so a restart never pushes the close back a day; closing twice is a no-op.
+		closeSettlements()
+		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ticker.C:
-				if closed, err := weeklySettlementCloseUseCase.Execute(ctx); err != nil {
-					log.Error("settlement_close_failed", "error", err)
-				} else if closed > 0 {
-					log.Info("settlements_closed", "count", closed)
-				}
+				closeSettlements()
 			case <-ctx.Done():
 				return
 			}

@@ -12,13 +12,13 @@ import (
 var (
 	ErrSettlementNotFound = errors.New("settlement not found")
 	ErrSettlementNotYours = errors.New("this settlement does not belong to your organisation")
+	ErrSettlementChanged  = errors.New("this settlement has already been paid")
 )
 
 // WeeklySettlementCloseUseCase closes the most recently finished Mon-Sun UTC
 // week for every active relationship, one settlement per aggregator-operator
 // pair, computed from that week's delivered sub-dispatched jobs. Idempotent:
-// a period already closed for a pair is skipped, so a daily tick (simpler and
-// safer than trying to fire exactly once a week off a bare ticker) never
+// a period already closed for a pair is skipped, so the hourly tick never
 // double-creates.
 type WeeklySettlementCloseUseCase struct {
 	relationships AggregatorRelationshipRepository
@@ -67,7 +67,9 @@ func (u *WeeklySettlementCloseUseCase) Execute(ctx context.Context) (int, error)
 		}
 
 		for _, relationship := range relationships {
-			if !relationship.IsActive() {
+			// A pair that ended during the week is still owed for that week.
+			endedBeforePeriod := relationship.EndedAt == nil || relationship.EndedAt.Before(periodStart)
+			if relationship.OperatorTenantID == "" || (!relationship.IsActive() && endedBeforePeriod) {
 				continue
 			}
 
