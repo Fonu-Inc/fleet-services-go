@@ -38,6 +38,8 @@
       "admin.installers.manage",
       "admin.installations.read",
       "admin.installations.manage",
+      "admin.device_partners.read",
+      "admin.device_partners.manage",
       "admin.messaging.read",
       "admin.messaging.manage",
       "admin.dashboard.read",
@@ -80,6 +82,8 @@
       "admin.installers.manage",
       "admin.installations.read",
       "admin.installations.manage",
+      "admin.device_partners.read",
+      "admin.device_partners.manage",
       "admin.messaging.read",
       "admin.messaging.manage",
       "admin.dashboard.read",
@@ -116,12 +120,40 @@
       "admin.installers.read",
       "admin.installers.manage",
       "admin.installations.read",
-      "admin.installations.manage"
+      "admin.installations.manage",
+      "admin.device_partners.read",
+      "admin.device_partners.manage"
     ]
   },
   "INSTALLER": {
     "portal": "installer",
-    "permissions": []
+    "permissions": [
+      "installer.jobs.read",
+      "installer.jobs.manage",
+      "installer.devices.read",
+      "installer.devices.manage",
+      "installer.support.read",
+      "installer.support.manage",
+      "installer.profile.read",
+      "installer.profile.manage"
+    ]
+  },
+  "DEVICE_PARTNER": {
+    "portal": "installer",
+    "permissions": [
+      "installer.jobs.read",
+      "installer.devices.read",
+      "installer.support.read",
+      "installer.support.manage",
+      "installer.profile.read",
+      "installer.profile.manage",
+      "installer.team.read",
+      "installer.team.manage",
+      "installer.models.read",
+      "installer.models.manage",
+      "installer.stock.read",
+      "installer.stock.manage"
+    ]
   },
   "ENTERPRISE_ADMIN": {
     "portal": "tenant",

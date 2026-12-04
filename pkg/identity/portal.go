@@ -21,6 +21,9 @@ const (
 // its own portal, and never platform staff.
 const RoleInstaller = "INSTALLER"
 
+// RoleDevicePartner supplies devices and runs installers, in the installer portal.
+const RoleDevicePartner = "DEVICE_PARTNER"
+
 var systemRoles = map[string]bool{
 	"SUPER_ADMIN":        true,
 	"SYSTEM_ADMIN":       true,
@@ -42,7 +45,7 @@ func IsPlatformActor(role, tenantID string) bool {
 // IsInstallerActor needs both halves too: an installer role inside a
 // customer tenant is not an installer.
 func IsInstallerActor(role, tenantID string) bool {
-	return tenantID == SystemTenantID && role == RoleInstaller
+	return tenantID == SystemTenantID && (role == RoleInstaller || role == RoleDevicePartner)
 }
 
 // PortalFor is the portal a user belongs to.
