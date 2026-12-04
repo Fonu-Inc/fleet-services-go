@@ -138,6 +138,10 @@ func main() {
 					Logger:      log,
 				}, ensureSchema); migErr != nil {
 					log.Error("tracking_migrations_failed", "error", migErr.Error())
+					// History stays best-effort: a failed run never reached the callback, so fall back to the unlocked EnsureSchema.
+					if !repoReady {
+						_ = ensureSchema(ctx)
+					}
 				}
 			} else {
 				log.Warn("migrations_disabled", "setting", "DB_MIGRATE_ON_START", "race_protection", "off")
