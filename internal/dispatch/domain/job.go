@@ -167,6 +167,9 @@ type Job struct {
 	CreatedBy               *string               `json:"created_by"`
 	CreatedAt               time.Time             `json:"created_at"`
 	UpdatedAt               time.Time             `json:"updated_at"`
+	// Version is the stored copy this job was read from. Save refuses a job
+	// whose version is no longer the stored one, then stores Version+1.
+	Version int64 `json:"version,omitempty"`
 }
 
 func NewJob(params Job) (Job, error) {

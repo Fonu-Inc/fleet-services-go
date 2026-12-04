@@ -224,15 +224,25 @@ func (r *PostgresJobOfferRepository) SaveExpired(ctx context.Context, offer doma
 	return r.Save(ctx, offer)
 }
 
+// Save moves a pending offer to its answer. Only a pending row is updated, so
+// a decline or expiry racing an acceptance cannot overwrite it.
 func (r *PostgresJobOfferRepository) Save(ctx context.Context, offer domain.JobOffer) error {
-	_, err := r.db.ExecContext(ctx, `
+	result, err := r.db.ExecContext(ctx, `
         UPDATE job_offers SET
             status = $1, response_note = $2, responded_at = $3, updated_at = $4
-        WHERE id = $5 AND offering_tenant_id = $6 AND target_tenant_id = $7`,
+        WHERE id = $5 AND offering_tenant_id = $6 AND target_tenant_id = $7 AND status = $8`,
 		offer.Status, offer.ResponseNote, offer.RespondedAt, offer.UpdatedAt, offer.ID,
-		offer.OfferingTenantID, offer.TargetTenantID,
+		offer.OfferingTenantID, offer.TargetTenantID, domain.OfferStatusPending,
 	)
-	return err
+	if err != nil {
+		return err
+	}
+	if rows, err := result.RowsAffected(); err != nil {
+		return err
+	} else if rows == 0 {
+		return application.ErrJobOfferChanged
+	}
+	return nil
 }
 
 // Accept is the transactional heart of this screen. Everything the

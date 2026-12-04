@@ -14,6 +14,7 @@ var (
 	ErrNotYourOffer       = errors.New("this offer does not belong to you")
 	ErrOverActiveJobCap   = errors.New("accepting this offer would exceed the active job limit")
 	ErrPendingOfferExists = errors.New("this job already has a pending offer to that operator")
+	ErrJobOfferChanged    = errors.New("this offer was answered or expired in the meantime")
 )
 
 type CreateJobOfferCommand struct {
@@ -349,7 +350,9 @@ func (u *ExpireJobOffersUseCase) Execute(ctx context.Context) (int, error) {
 		if err != nil {
 			continue
 		}
-		if err := u.offers.SaveExpired(ctx, next); err != nil {
+		if err := u.offers.SaveExpired(ctx, next); errors.Is(err, ErrJobOfferChanged) {
+			continue
+		} else if err != nil {
 			return expired, fmt.Errorf("save expired offer: %w", err)
 		}
 		expired++
