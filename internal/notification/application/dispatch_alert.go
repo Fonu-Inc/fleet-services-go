@@ -69,6 +69,7 @@ var knownAlertTypes = map[string]bool{
 	"billing_alerts":      true,
 	"security_alerts":     true,
 	"installation_issues": true,
+	"device_approvals":    true,
 }
 
 // IsKnownAlertType reports whether the platform recognises this alert type.

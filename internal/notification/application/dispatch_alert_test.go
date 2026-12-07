@@ -251,7 +251,7 @@ func TestUnknownAlertTypeIsRefused(t *testing.T) {
 
 func TestKnownAlertTypesAreAccepted(t *testing.T) {
 	for _, alertType := range []string{
-		"new_tenant_signup", "system_errors", "billing_alerts", "security_alerts", "installation_issues",
+		"new_tenant_signup", "system_errors", "billing_alerts", "security_alerts", "installation_issues", "device_approvals",
 	} {
 		if !IsKnownAlertType(alertType) {
 			t.Fatalf("%q should be a known alert type", alertType)
