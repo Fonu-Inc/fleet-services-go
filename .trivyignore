@@ -1,2 +1,3 @@
-# One CVE per line, with why, owner and review-by date, e.g.
-# CVE-2026-12345  # not reachable: x; owner; review 2027-01-31
+# glibc OUTPUT_CHARSET (fixed in 2.41-12+deb13u6). Distroless base-debian13 has no patched
+# image yet; bump the Dockerfiles' base digest when it ships and remove this line.
+CVE-2026-136270 exp:2026-12-31
