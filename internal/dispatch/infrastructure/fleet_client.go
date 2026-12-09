@@ -122,8 +122,9 @@ func driverPath(driverID string) string {
 	return "/fleet/drivers/" + url.PathEscape(strings.TrimSpace(driverID))
 }
 
+// The summary view skips the vehicle's devices, maintenance and Traccar trips, which dispatch never reads.
 func vehiclePath(vehicleID string) string {
-	return "/fleet/vehicles/" + url.PathEscape(strings.TrimSpace(vehicleID))
+	return "/fleet/vehicles/" + url.PathEscape(strings.TrimSpace(vehicleID)) + "?view=summary"
 }
 
 // OwnedVehicleIDs lists the tenant's vehicles whose owner operator is the
