@@ -328,6 +328,28 @@ func (r *PostgresJobRepository) FindByTenant(tenantID string) ([]domain.Job, err
 	return scanJobRows(rows)
 }
 
+func (r *PostgresJobRepository) FindByTenantStatuses(tenantID string, statuses []domain.JobStatus) ([]domain.Job, error) {
+	if len(statuses) == 0 {
+		return []domain.Job{}, nil
+	}
+	args := make([]any, 0, len(statuses)+1)
+	args = append(args, strings.TrimSpace(tenantID))
+	placeholders := make([]string, len(statuses))
+	for i, status := range statuses {
+		args = append(args, string(status))
+		placeholders[i] = fmt.Sprintf("$%d", i+2)
+	}
+	rows, err := r.db.QueryContext(
+		context.Background(),
+		`SELECT payload FROM dispatch_jobs WHERE tenant_id = $1 AND status IN (`+strings.Join(placeholders, ", ")+`) ORDER BY created_at ASC`,
+		args...,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("find jobs by tenant and status: %w", err)
+	}
+	return scanJobRows(rows)
+}
+
 func (r *PostgresJobRepository) FindInProgressByTenant(ctx context.Context, tenantID string) ([]domain.Job, error) {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT payload FROM dispatch_jobs WHERE tenant_id = $1 AND status NOT IN ('created', 'delivered', 'cancelled') ORDER BY created_at ASC`,

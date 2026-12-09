@@ -95,7 +95,8 @@ func (c *FleetClient) exists(ctx context.Context, tenantID, path string) (bool, 
 }
 
 // MaintenanceBlockReason asks fleet whether the tenant's maintenance rules
-// block the vehicle. A 404 means a fleet without the rule, so nothing blocks.
+// block the vehicle. Fleet answers every vehicle id, so any failure, a 404
+// included, is reported rather than read as "no rule".
 func (c *FleetClient) MaintenanceBlockReason(ctx context.Context, tenantID, vehicleID string) (string, error) {
 	var envelope struct {
 		Data struct {
@@ -104,10 +105,6 @@ func (c *FleetClient) MaintenanceBlockReason(ctx context.Context, tenantID, vehi
 		} `json:"data"`
 	}
 	err := c.get(ctx, tenantID, "/fleet/maintenance/dispatch-eligibility/"+url.PathEscape(strings.TrimSpace(vehicleID)), &envelope)
-	var statusErr fleetStatusError
-	if errors.As(err, &statusErr) && statusErr.status == http.StatusNotFound {
-		return "", nil
-	}
 	if err != nil || envelope.Data.Eligible {
 		return "", err
 	}

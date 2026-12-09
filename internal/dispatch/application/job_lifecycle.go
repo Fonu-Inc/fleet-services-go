@@ -690,16 +690,21 @@ func (u *JobLifecycleUseCase) GetJob(_ context.Context, tenantID, jobID string) 
 }
 
 func (u *JobLifecycleUseCase) ListJobs(_ context.Context, tenantID string, filter ListJobsFilter) ([]domain.Job, error) {
-	tenantJobs, err := u.repository.FindByTenant(u.resolveTenant(tenantID))
-	if err != nil {
-		return nil, fmt.Errorf("list jobs: %w", err)
-	}
-	jobs := append([]domain.Job{}, tenantJobs...)
-
 	statusMatcher, err := buildJobStatusMatcher(filter.Status)
 	if err != nil {
 		return nil, err
 	}
+
+	var tenantJobs []domain.Job
+	if finder, ok := u.repository.(jobStatusFinder); ok && statusMatcher != nil {
+		tenantJobs, err = finder.FindByTenantStatuses(u.resolveTenant(tenantID), matchingJobStatuses(statusMatcher))
+	} else {
+		tenantJobs, err = u.repository.FindByTenant(u.resolveTenant(tenantID))
+	}
+	if err != nil {
+		return nil, fmt.Errorf("list jobs: %w", err)
+	}
+	jobs := append([]domain.Job{}, tenantJobs...)
 
 	query := strings.ToLower(strings.TrimSpace(filter.Query))
 	driverID := strings.TrimSpace(filter.DriverID)
@@ -744,6 +749,31 @@ func (u *JobLifecycleUseCase) ListJobs(_ context.Context, tenantID string, filte
 		return filtered[i].CreatedAt.After(filtered[j].CreatedAt)
 	})
 	return filtered, nil
+}
+
+// jobStatusFinder lets a status-filtered list skip loading every other job.
+type jobStatusFinder interface {
+	FindByTenantStatuses(tenantID string, statuses []domain.JobStatus) ([]domain.Job, error)
+}
+
+var allJobStatuses = []domain.JobStatus{
+	domain.StatusCreated,
+	domain.StatusAssigned,
+	domain.StatusEnRoute,
+	domain.StatusArrived,
+	domain.StatusLoaded,
+	domain.StatusDelivered,
+	domain.StatusCancelled,
+}
+
+func matchingJobStatuses(match func(domain.JobStatus) bool) []domain.JobStatus {
+	statuses := make([]domain.JobStatus, 0, len(allJobStatuses))
+	for _, status := range allJobStatuses {
+		if match(status) {
+			statuses = append(statuses, status)
+		}
+	}
+	return statuses
 }
 
 // jobDeadlineOnDate reports whether the job's deadline falls on the given
