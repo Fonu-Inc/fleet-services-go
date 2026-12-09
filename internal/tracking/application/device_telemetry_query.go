@@ -74,6 +74,18 @@ func NewDeviceTelemetryQueryUseCase(store TelemetryStore, clock Clock, statusTim
 	return &DeviceTelemetryQueryUseCase{store: store, clock: clock, statusTimeoutSeconds: statusTimeoutSeconds, simResolver: simResolver}
 }
 
+// VehicleOf is the vehicle the device last reported for; found is false when it never reported.
+func (u *DeviceTelemetryQueryUseCase) VehicleOf(ctx context.Context, tenantID, deviceID string) (string, bool, error) {
+	if u.store == nil {
+		return "", false, nil
+	}
+	latest, ok, err := u.store.LatestSample(ctx, tenantID, deviceID)
+	if err != nil || !ok {
+		return "", false, err
+	}
+	return latest.VehicleID, true, nil
+}
+
 func (u *DeviceTelemetryQueryUseCase) Overview(ctx context.Context, tenantID, deviceID string) (DeviceOverview, error) {
 	view := DeviceOverview{DeviceID: deviceID, Health: string(DeviceHealthUnknown)}
 	if u.simResolver != nil {

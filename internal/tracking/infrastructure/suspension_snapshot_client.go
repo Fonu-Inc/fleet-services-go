@@ -105,11 +105,15 @@ func (c *SuspensionSnapshotClient) loadDevices(ctx context.Context) (map[string]
 }
 
 func (c serviceGetter) get(ctx context.Context, endpoint, callee string, out any) error {
+	return c.getActing(ctx, endpoint, callee, identity.ActingFor{}, out)
+}
+
+func (c serviceGetter) getActing(ctx context.Context, endpoint, callee string, acting identity.ActingFor, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return err
 	}
-	if !c.caller.Authorize(req, callee, identity.ActingFor{}) {
+	if !c.caller.Authorize(req, callee, acting) {
 		return fmt.Errorf("cannot identify this service to %s", callee)
 	}
 	resp, err := c.client.Do(req)

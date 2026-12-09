@@ -58,6 +58,7 @@ type Handler struct {
 	quarantine                  *application.Quarantine
 	allowOpenIngest             bool
 	missingIMEI                 atomic.Int64
+	scopeReader                 vehicleScopeReader
 }
 
 func (h *Handler) WithQuarantine(quarantine *application.Quarantine) *Handler {
@@ -265,6 +266,15 @@ func (h *Handler) listVehicles(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	if scope := h.vehicleScope(r, tenantID); scope != nil {
+		owned := make([]application.LatestLocation, 0, len(scope))
+		for _, location := range locations {
+			if scope[location.VehicleID] {
+				owned = append(owned, location)
+			}
+		}
+		locations = owned
+	}
 	httpx.WriteOK(w, http.StatusOK, locations)
 }
 
@@ -322,6 +332,11 @@ func (h *Handler) vehicleHistory(w http.ResponseWriter, r *http.Request, vehicle
 		return
 	}
 	if rejectClientTenantQuery(w, r) {
+		return
+	}
+
+	if scope := h.vehicleScope(r, tenantID); scope != nil && !scope[vehicleID] {
+		httpx.NotFound(w, r)
 		return
 	}
 
@@ -405,6 +420,17 @@ func (h *Handler) deviceResource(w http.ResponseWriter, r *http.Request) {
 
 	deviceID, tab := parts[0], parts[1]
 	ctx := r.Context()
+	if scope := h.vehicleScope(r, tenantID); scope != nil {
+		vehicleID, found, err := h.deviceTelemetryQueryUseCase.VehicleOf(ctx, tenantID, deviceID)
+		if err != nil {
+			httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		if !found || !scope[vehicleID] {
+			httpx.NotFound(w, r)
+			return
+		}
+	}
 
 	var (
 		payload any

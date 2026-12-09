@@ -108,6 +108,8 @@ func NewIngestLocationUseCase(
 	}
 }
 
+const maxFixClockSkew = 10 * time.Minute
+
 func (u *IngestLocationUseCase) WithGate(gate *IngestGate) *IngestLocationUseCase {
 	u.gate = gate
 	return u
@@ -219,12 +221,23 @@ func (u *IngestLocationUseCase) Execute(
 		u.saveSample(ctx, command, tenantID, vehicleID, deviceID, parsedFix, u.clock.Now(), "")
 		return IngestLocationResult{Skipped: true, SkipReason: "no_gps_fix"}, nil
 	}
+	// A fix dated ahead of now (a GPS week rollover, a bad RTC) would win every
+	// newest-wins comparison downstream and freeze the vehicle, so it is dropped.
+	if parsedFix.After(u.clock.Now().Add(maxFixClockSkew)) {
+		return IngestLocationResult{Skipped: true, SkipReason: "future_fix"}, nil
+	}
 
 	lastKey := tenantID + "|" + vehicleID
 	needPrev := command.VendorPositionID != "" || u.telemetry.MaxSpeedKPH > 0
 	var prev *LatestLocation
 	if needPrev {
 		prev, _ = u.locationStore.Get(tenantID, vehicleID)
+		// One saved before future fixes were dropped must not hold back real ones.
+		if prev != nil {
+			if prevFix, err := time.Parse(time.RFC3339, prev.FixTimeRFC); err == nil && prevFix.After(u.clock.Now().Add(maxFixClockSkew)) {
+				prev = nil
+			}
+		}
 	} else if last, ok := u.lastFix.Load(lastKey); ok {
 		// Hot path: skip Redis GET; pod-local stamp catches obvious OOO under flood.
 		if lastTime, ok := last.(time.Time); ok && !parsedFix.After(lastTime) {

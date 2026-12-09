@@ -234,7 +234,8 @@ func main() {
 	openIngest := os.Getenv("ALLOW_UNAUTHENTICATED_INGEST") == "true"
 	warnIfIngestUnguarded(cfg, openIngest, log)
 	handler := trackinghttp.NewHandler(ingestLocationUseCase, publishAlertUseCase, trackingQueryUseCase, deviceTelemetryQueryUseCase, cfg.GPSAPIKey, userTokens, activityPublisher).
-		WithGate(gate).WithMessageRate(messageRate).WithQuarantine(quarantine).WithTripStats(tripStats).WithOpenIngest(openIngest && !cfg.IsProduction())
+		WithGate(gate).WithMessageRate(messageRate).WithQuarantine(quarantine).WithTripStats(tripStats).WithOpenIngest(openIngest && !cfg.IsProduction()).
+		WithVehicleScope(infrastructure.NewFleetLiveScopeClient(cfg.FleetServiceURL, serviceCaller))
 	accessClient := identity.NewAccessClient(cfg.AuthServiceURL, serviceCaller)
 	if broadcaster, ok := bus.(eventbus.Broadcaster); ok {
 		if _, subErr := broadcaster.SubscribeEveryInstance(identity.AccessChangedSubject, func(_ context.Context, e eventbus.EventEnvelope) error {

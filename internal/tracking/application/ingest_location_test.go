@@ -257,3 +257,26 @@ func TestIngestLocation_HistoryFailureDoesNotFailIngest(t *testing.T) {
 		t.Fatalf("expected a published fix despite history failure, got %#v, %v", result, err)
 	}
 }
+
+func TestIngestLocation_DropsFixFromTheFuture(t *testing.T) {
+	resolver := newFakeIMEIResolver()
+	_ = resolver.Upsert(DeviceIdentity{IMEI: "359779090012345", TenantID: "tenant-9", VehicleUUID: "vehicle-uuid-9", DeviceID: "device-uuid-9"})
+	repository := &fakeLatestLocationRepository{}
+	useCase := NewIngestLocationUseCase(&fakeTrackingPublisher{}, repository,
+		fixedTrackingClock{now: time.Date(2026, 2, 2, 11, 0, 0, 0, time.UTC)},
+		fixedTrackingIDGenerator{value: "evt-1"}, "default", &fakeLocationHistoryRepository{},
+		TelemetryConfig{}, resolver, &fakeTelemetryStore{})
+
+	result, err := useCase.Execute(context.Background(), IngestLocationCommand{
+		IMEI: "359779090012345", Latitude: 6.5, Longitude: 3.4, FixTime: "2045-02-02T11:00:00Z",
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if !result.Skipped || result.SkipReason != "future_fix" {
+		t.Fatalf("expected future_fix skip, got %+v", result)
+	}
+	if repository.entry.VehicleID != "" || len(repository.byKey) != 0 {
+		t.Fatalf("a future fix must not become the latest position")
+	}
+}

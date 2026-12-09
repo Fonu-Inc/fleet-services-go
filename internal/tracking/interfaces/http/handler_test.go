@@ -368,3 +368,40 @@ func TestHandler_VehicleHistoryWithNoPointsIsAnEmptyArray(t *testing.T) {
 		t.Fatalf("expected history [], got %s", payload.History)
 	}
 }
+
+type fakeVehicleScope struct{ ids []string }
+
+func (f fakeVehicleScope) VehicleScope(context.Context, string, string) ([]string, bool, error) {
+	return f.ids, false, nil
+}
+
+func TestHandler_OwnerOperatorSeesOnlyOwnedVehicles(t *testing.T) {
+	handler, _ := buildTrackingTestHandler()
+	handler.WithVehicleScope(fakeVehicleScope{ids: []string{"vehicle-other"}})
+	mux := http.NewServeMux()
+	handler.RegisterRoutes(httpx.NewRoutes(mux, false, nil, nil))
+	server := httpx.WithAuthContext(mux, identity.SharedSecretVerifier("replace-me"))
+
+	req := httptest.NewRequest(http.MethodPost, "/tracking/ingest", bytes.NewBufferString(`{"imei":"imei-1","lat":6.5,"lng":3.4}`))
+	req.Header.Set("Content-Type", "application/json")
+	mux.ServeHTTP(httptest.NewRecorder(), req)
+
+	token := "Bearer " + makeTrackingBearerToken("replace-me", "tenant-1", "OWNER_OPERATOR")
+	listReq := httptest.NewRequest(http.MethodGet, "/tracking/vehicles", nil)
+	listReq.Header.Set("Authorization", token)
+	listRes := httptest.NewRecorder()
+	server.ServeHTTP(listRes, listReq)
+	var vehicles []map[string]any
+	decodeData(t, listRes.Body.Bytes(), &vehicles)
+	if len(vehicles) != 0 {
+		t.Fatalf("owner operator saw a vehicle they do not own: %#v", vehicles)
+	}
+
+	historyReq := httptest.NewRequest(http.MethodGet, "/tracking/vehicles/vehicle-1/history", nil)
+	historyReq.Header.Set("Authorization", token)
+	historyRes := httptest.NewRecorder()
+	server.ServeHTTP(historyRes, historyReq)
+	if historyRes.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for another owner's history, got %d", historyRes.Code)
+	}
+}
