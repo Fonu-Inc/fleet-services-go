@@ -53,7 +53,10 @@ var opsRoles = map[string]bool{
 	"DISPATCHER":         true,
 }
 
-const ownerOperatorRole = "OWNER_OPERATOR"
+const (
+	ownerOperatorRole             = "OWNER_OPERATOR"
+	ownerOperatorOrganisationType = "owner_operator"
+)
 
 type pushAudience int
 
@@ -265,7 +268,7 @@ func (f *PushFanout) wants(ctx context.Context, event pushEvent, recipient PushR
 		return false
 	}
 	if event.audience == audienceMessaging {
-		return holdsMessaging(recipient.Role, event.tenantID)
+		return !limitedOwnerOperator(recipient) && holdsMessaging(recipient.Role, event.tenantID)
 	}
 	if opsRoles[recipient.Role] {
 		return true
@@ -350,6 +353,13 @@ func (f *PushFanout) pushWithLimits(ctx context.Context, event pushEvent, userID
 func preferenceOn(recipient PushRecipient, key string) bool {
 	on, set := recipient.Preferences[key]
 	return !set || on
+}
+
+// limitedOwnerOperator is an owner operator seated in someone else's
+// organisation; an unknown organisation type counts as one.
+func limitedOwnerOperator(recipient PushRecipient) bool {
+	return strings.EqualFold(strings.TrimSpace(recipient.Role), ownerOperatorRole) &&
+		recipient.OrganizationType != ownerOperatorOrganisationType
 }
 
 func holdsMessaging(role, tenantID string) bool {

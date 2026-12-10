@@ -236,7 +236,12 @@ func TestOwnerOperatorOnlyHearsAboutVehiclesInScope(t *testing.T) {
 }
 
 func TestConversationPushGoesToMessagingRoles(t *testing.T) {
-	h := newPushHarness([]PushRecipient{{ID: "fin", Role: "FINANCE_VIEWER"}, {ID: "oo", Role: "OWNER_OPERATOR"}, dispatcher("d")}, stubScope{})
+	h := newPushHarness([]PushRecipient{
+		{ID: "fin", Role: "FINANCE_VIEWER"},
+		{ID: "oo", Role: "OWNER_OPERATOR", OrganizationType: "owner_operator"},
+		{ID: "guest", Role: "OWNER_OPERATOR", OrganizationType: "enterprise"},
+		dispatcher("d"),
+	}, stubScope{})
 	_ = h.fanout.HandleActivity(context.Background(), envelope("e1", "activity.logged", map[string]any{
 		"action": "whatsapp.message.received", "metadata": map[string]any{"conversation_id": "c1"},
 	}))
@@ -245,7 +250,7 @@ func TestConversationPushGoesToMessagingRoles(t *testing.T) {
 		got[push.userID] = true
 	}
 	if len(got) != 2 || !got["oo"] || !got["d"] {
-		t.Fatalf("want owner operator and dispatcher only, got %v", got)
+		t.Fatalf("want the organisation's owner operator and dispatcher only, got %v", got)
 	}
 }
 
