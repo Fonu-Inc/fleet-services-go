@@ -233,6 +233,40 @@ func (r *TimescaleTelemetryRepository) VehicleTrack(ctx context.Context, tenantI
 	return points, rows.Err()
 }
 
+// trailBucketSeconds thins a map trail to one point per bucket per vehicle.
+const trailBucketSeconds = 30
+
+// VehicleTracks reads several vehicles' positions since a moment, oldest first,
+// one point per 30 seconds so an hour of many vehicles stays a small payload.
+func (r *TimescaleTelemetryRepository) VehicleTracks(ctx context.Context, tenantID string, vehicleIDs []string, since time.Time) (map[string][]application.TrackPoint, error) {
+	tracks := make(map[string][]application.TrackPoint, len(vehicleIDs))
+	if len(vehicleIDs) == 0 {
+		return tracks, nil
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT ON (vehicle_id, floor(extract(epoch FROM observed_at) / $4))
+		        vehicle_id, observed_at, latitude, longitude
+		 FROM telemetry_samples
+		 WHERE tenant_id = $1 AND vehicle_id = ANY($2) AND observed_at >= $3 AND NOT no_fix
+		 ORDER BY vehicle_id, floor(extract(epoch FROM observed_at) / $4), observed_at`,
+		tenantID, vehicleIDs, since, trailBucketSeconds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	for rows.Next() {
+		var vehicleID string
+		var p application.TrackPoint
+		if err := rows.Scan(&vehicleID, &p.At, &p.Latitude, &p.Longitude); err != nil {
+			return nil, err
+		}
+		tracks[vehicleID] = append(tracks[vehicleID], p)
+	}
+	return tracks, rows.Err()
+}
+
 func (r *TimescaleTelemetryRepository) Aggregates(ctx context.Context, tenantID, deviceID string, since, until time.Time) (application.TelemetryAggregates, error) {
 	var count int
 	var span sql.NullFloat64 // seconds between first and last sample in window

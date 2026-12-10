@@ -102,6 +102,7 @@ func main() {
 	// telemetry history is simply disabled until it recovers.
 	var telemetryStore application.TelemetryStore
 	var tripStats *application.TripStatsUseCase
+	var recordedTracks application.VehicleTracksReader
 	var quarantineStore application.QuarantineStore = infrastructure.NewInMemoryQuarantineRepository()
 	if timescaleDB, openErr := sql.Open("pgx", cfg.TimescaleDSN()); openErr != nil {
 		log.Warn("timescale_open_failed", "error", openErr.Error())
@@ -150,6 +151,7 @@ func main() {
 			if repoReady {
 				telemetryStore = infrastructure.NewAsyncTelemetryStore(repo, cfg.TelemetryAsyncInflight, log)
 				tripStats = application.NewTripStatsUseCase(repo, clock)
+				recordedTracks = repo
 				log.Info("telemetry_store_ready")
 			}
 		}
@@ -218,6 +220,9 @@ func main() {
 		historyStore,
 		cfg.DefaultTenant,
 	)
+	if recordedTracks != nil {
+		trackingQueryUseCase.UseRecordedTracks(recordedTracks)
+	}
 
 	// Left nil when Timescale is unavailable so the device-detail endpoints return
 	// 503 (telemetry not configured) instead of masquerading empty 200s as no-data.

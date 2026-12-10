@@ -533,7 +533,7 @@ func trackingOpenAPISpec() map[string]any {
 				"post": map[string]any{
 					"tags":        []string{"tracking"},
 					"summary":     "Route trails for several vehicles",
-					"description": "Each vehicle's stored points observed at or after since, newest first. At most 500 vehicles; the store keeps the latest 200 points per vehicle. An owner operator's vehicles outside their scope are left out.",
+					"description": "Each vehicle's recorded points observed at or after since, newest first, one per 30 seconds. At most 500 vehicles. Falls back to the live trail (latest 200 points) when telemetry history is unavailable. An owner operator's vehicles outside their scope are left out.",
 					"operationId": "batchVehicleHistory",
 					"security":    bearerSecurity,
 					"requestBody": map[string]any{
