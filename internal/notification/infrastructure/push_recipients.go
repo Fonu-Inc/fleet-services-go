@@ -68,6 +68,7 @@ func (r *AuthPushRecipientReader) Recipients(ctx context.Context, tenantID strin
 			Role             string          `json:"role"`
 			OrganizationType string          `json:"organizationType"`
 			Preferences      map[string]bool `json:"preferences"`
+			PhoneNumber      string          `json:"phoneNumber"`
 		} `json:"data"`
 	}
 	if err := getInternal(ctx, r.httpClient, r.caller, "auth", tenantID, r.baseURL+"/auth/internal/notification-recipients", &payload); err != nil {
@@ -77,6 +78,7 @@ func (r *AuthPushRecipientReader) Recipients(ctx context.Context, tenantID strin
 	for _, user := range payload.Data {
 		recipients = append(recipients, application.PushRecipient{
 			ID: user.ID, Role: user.Role, OrganizationType: user.OrganizationType, Preferences: user.Preferences,
+			PhoneNumber: user.PhoneNumber,
 		})
 	}
 

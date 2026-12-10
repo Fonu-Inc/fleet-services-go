@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -21,6 +22,8 @@ type PushRecipient struct {
 	OrganizationType string
 	// Missing keys mean auth's default, which is on for every key used here.
 	Preferences map[string]bool
+	// PhoneNumber is the user's own profile number, empty when they have none.
+	PhoneNumber string
 }
 
 type PushRecipientReader interface {
@@ -123,7 +126,7 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 	if zone := dataString(envelope, "zoneName"); zone != "" {
 		title += " · " + zone
 	}
-	return f.deliver(ctx, pushEvent{
+	event := pushEvent{
 		tenantID:    envelope.TenantID,
 		eventID:     envelope.ID,
 		actorID:     actorID(envelope),
@@ -138,7 +141,61 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 			ID:       id,
 			Category: "alerts",
 		},
-	})
+	}
+	pushErr := f.deliver(ctx, event)
+	if severityRank[severity] < severityRank["high"] {
+		return pushErr
+	}
+	return errors.Join(pushErr, f.deliverSMS(ctx, event, severity))
+}
+
+// deliverSMS texts a high or critical alert to the people in its audience who
+// switched SMS alerts on and have a number on their profile. It is charged to
+// the tenant's wallet like every other SMS.
+func (f *PushFanout) deliverSMS(ctx context.Context, event pushEvent, severity string) error {
+	recipients, err := f.recipients.Recipients(ctx, event.tenantID)
+	if err != nil {
+		return fmt.Errorf("read sms recipients: %w", err)
+	}
+	body := truncate(fmt.Sprintf("FleetPro %s alert: %s. Open FleetPro for details.", severity, event.message.Title), 160)
+	var failures int
+	for _, recipient := range recipients {
+		phone := strings.TrimSpace(recipient.PhoneNumber)
+		if phone == "" || !recipient.Preferences["smsAlerts"] || !preferenceOn(recipient, event.preference) {
+			continue
+		}
+		if !f.inAudience(ctx, event, recipient) {
+			continue
+		}
+		messageID := "sms_alert_" + strings.ReplaceAll(event.eventID+"_"+recipient.ID, "|", "_")
+		key := strings.Join([]string{"sms_alert", event.eventID, recipient.ID}, "|")
+		if _, sendErr := sendOnce(ctx, f.claims, key, func() error {
+			coalesce := "sms-coalesce|" + recipient.ID + "|" + event.coalesceKey
+			first, claimErr := f.claims.Claim(ctx, coalesce, f.limits.CoalesceWindow)
+			if claimErr != nil || !first {
+				return claimErr
+			}
+			_, sendErr := f.send.Execute(ctx, SendMessageCommand{
+				TenantID:         event.tenantID,
+				Channel:          "sms",
+				Recipient:        phone,
+				Content:          body,
+				NotificationType: "alert_sms",
+				MessageID:        messageID,
+			})
+			if sendErr != nil {
+				_ = f.claims.Release(ctx, coalesce)
+			}
+			return sendErr
+		}); sendErr != nil {
+			failures++
+			f.log.Warn("alert_sms_failed", "event_id", event.eventID, "error", sendErr)
+		}
+	}
+	if failures > 0 {
+		return fmt.Errorf("alert sms %s: %d recipient(s) failed", event.eventID, failures)
+	}
+	return nil
 }
 
 var jobStatusTitles = map[string]string{
@@ -268,6 +325,12 @@ func (f *PushFanout) wants(ctx context.Context, event pushEvent, recipient PushR
 	if !preferenceOn(recipient, "pushAlerts") || !preferenceOn(recipient, event.preference) {
 		return false
 	}
+	return f.inAudience(ctx, event, recipient)
+}
+
+// inAudience is whether the event is the recipient's to hear about at all,
+// whatever the channel.
+func (f *PushFanout) inAudience(ctx context.Context, event pushEvent, recipient PushRecipient) bool {
 	if event.audience == audienceMessaging {
 		return !limitedOwnerOperator(recipient) && holdsMessaging(recipient.Role, event.tenantID)
 	}

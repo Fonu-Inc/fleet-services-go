@@ -20,10 +20,15 @@ type sentPush struct {
 
 type recordingPushProvider struct {
 	sent []sentPush
+	sms  []string
 	err  error
 }
 
 func (p *recordingPushProvider) Send(_ context.Context, tenantID, channel, recipient, content string) (string, error) {
+	if channel == "sms" {
+		p.sms = append(p.sms, recipient)
+		return domain.StatusSent, nil
+	}
 	if channel != domain.ChannelPush {
 		return domain.StatusFailed, errors.New("wrong channel " + channel)
 	}
@@ -355,5 +360,26 @@ func TestPushCarriesAStableDeliveryID(t *testing.T) {
 	_ = h.fanout.HandleAlert(context.Background(), alertEnvelope("e1", "road_speeding", "high", "veh-1"))
 	if len(h.provider.sent) != 1 || h.provider.sent[0].message.DeliveryID != "push_e1_u1" {
 		t.Fatalf("want a delivery id tied to the event and user, got %+v", h.provider.sent)
+	}
+}
+
+func TestHighAlertsAreTextedToOptedInUsersWithANumber(t *testing.T) {
+	optedIn := PushRecipient{ID: "u1", Role: "DISPATCHER", PhoneNumber: "+2348000000001", Preferences: map[string]bool{"smsAlerts": true}}
+	noNumber := PushRecipient{ID: "u2", Role: "DISPATCHER", Preferences: map[string]bool{"smsAlerts": true}}
+	optedOut := PushRecipient{ID: "u3", Role: "DISPATCHER", PhoneNumber: "+2348000000003"}
+	fuelOff := PushRecipient{ID: "u4", Role: "DISPATCHER", PhoneNumber: "+2348000000004", Preferences: map[string]bool{"smsAlerts": true, "fuelAlerts": false}}
+	h := newPushHarness([]PushRecipient{optedIn, noNumber, optedOut, fuelOff}, stubScope{})
+
+	if err := h.fanout.HandleAlert(context.Background(), alertEnvelope("e1", "fuel_drop", "high", "veh-1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.fanout.HandleAlert(context.Background(), alertEnvelope("e1", "fuel_drop", "high", "veh-1")); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.fanout.HandleAlert(context.Background(), alertEnvelope("e2", "road_speeding", "medium", "veh-1")); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.provider.sms) != 1 || h.provider.sms[0] != "+2348000000001" {
+		t.Fatalf("want one text to u1, got %v", h.provider.sms)
 	}
 }
