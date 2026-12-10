@@ -269,6 +269,7 @@ type Handler struct {
 	activityPublisher         *activitylog.Publisher
 	fleetClient               *infrastructure.FleetClient
 	ownedVehicles             ownedVehicleLister
+	ownedDrivers              ownedDriverLister
 	createJobOfferUseCase     *application.CreateJobOfferUseCase
 	acceptJobOfferUseCase     *application.AcceptJobOfferUseCase
 	declineJobOfferUseCase    *application.DeclineJobOfferUseCase
@@ -373,6 +374,7 @@ func NewHandler(
 	}
 	if fleetClient != nil {
 		handler.ownedVehicles = fleetClient
+		handler.ownedDrivers = fleetClient
 	}
 	return handler
 }
@@ -1024,6 +1026,10 @@ func (h *Handler) assignJob(w http.ResponseWriter, r *http.Request, jobID string
 	}
 	if !allowsNamedVehicle(scope, req.VehicleID) {
 		httpx.WriteError(w, http.StatusNotFound, "vehicle not found")
+		return
+	}
+	if !h.allowsNamedDriver(r, req.DriverID) {
+		httpx.WriteError(w, http.StatusNotFound, "driver not found")
 		return
 	}
 

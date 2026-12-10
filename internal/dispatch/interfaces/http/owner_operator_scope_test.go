@@ -24,17 +24,22 @@ import (
 
 type fakeOwnedVehicles struct {
 	byOperator map[string][]string
+	drivers    map[string][]string
 	err        error
+}
+
+func (f fakeOwnedVehicles) OwnedVehicleDriverIDs(_ context.Context, _, ownerOperatorID string) ([]string, error) {
+	return f.drivers[ownerOperatorID], f.err
 }
 
 func (f fakeOwnedVehicles) OwnedVehicleIDs(_ context.Context, _, ownerOperatorID string) ([]string, error) {
 	return f.byOperator[ownerOperatorID], f.err
 }
 
-var twoOperatorsVehicles = fakeOwnedVehicles{byOperator: map[string][]string{
-	"oo-a": {"v-a", "v-a2"},
-	"oo-b": {"v-b"},
-}}
+var twoOperatorsVehicles = fakeOwnedVehicles{
+	byOperator: map[string][]string{"oo-a": {"v-a", "v-a2"}, "oo-b": {"v-b"}},
+	drivers:    map[string][]string{"oo-a": {"d-1"}, "oo-b": {"d-2"}},
+}
 
 func scopedDispatchServer(t *testing.T, owned ownedVehicleLister, wrap func(http.Handler) http.Handler) http.Handler {
 	t.Helper()
@@ -58,6 +63,9 @@ func scopedDispatchServer(t *testing.T, owned ownedVehicleLister, wrap func(http
 	handler := NewHandler(publish, lifecycle, application.NewRoutingUseCase(repository, clock, "default"), nil, nil, nil).
 		WithActiveJobsMap(application.NewActiveJobsMapUseCase(repository, clock, "default", 0, nil))
 	handler.ownedVehicles = owned
+	if drivers, ok := owned.(ownedDriverLister); ok {
+		handler.ownedDrivers = drivers
+	}
 
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(httpx.NewRoutes(mux, false, nil, nil))
@@ -159,6 +167,11 @@ func TestAnOwnerOperatorCanAssignOnlyTheirOwnVehicles(t *testing.T) {
 	res := dispatchRequestWithHeaders(t, server, http.MethodPost, "/dispatch/jobs/j-a/assign", `{"driver_id":"d-1","vehicle_id":"v-b"}`, auth)
 	if res.Code != http.StatusNotFound || !strings.Contains(res.Body.String(), "vehicle not found") {
 		t.Fatalf("foreign vehicle: expected 404 vehicle not found, got %d %s", res.Code, res.Body.String())
+	}
+
+	res = dispatchRequestWithHeaders(t, server, http.MethodPost, "/dispatch/jobs/j-a/assign", `{"driver_id":"d-2","vehicle_id":"v-a2"}`, auth)
+	if res.Code != http.StatusNotFound || !strings.Contains(res.Body.String(), "driver not found") {
+		t.Fatalf("foreign driver: expected 404 driver not found, got %d %s", res.Code, res.Body.String())
 	}
 
 	res = dispatchRequestWithHeaders(t, server, http.MethodPost, "/dispatch/jobs/j-a/assign", `{"driver_id":"d-1","vehicle_id":"v-a2"}`, auth)

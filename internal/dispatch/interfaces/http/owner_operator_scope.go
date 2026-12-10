@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/truckmoov/services-go/internal/dispatch/application"
@@ -17,6 +18,10 @@ const (
 
 type ownedVehicleLister interface {
 	OwnedVehicleIDs(ctx context.Context, tenantID, ownerOperatorID string) ([]string, error)
+}
+
+type ownedDriverLister interface {
+	OwnedVehicleDriverIDs(ctx context.Context, tenantID, ownerOperatorID string) ([]string, error)
 }
 
 // limitedOwnerOperatorID is the owner operator whose vehicles and own jobs the
@@ -78,6 +83,26 @@ func (h *Handler) jobsVisible(r *http.Request, scope *application.JobScope, jobI
 func allowsNamedVehicle(scope *application.JobScope, vehicleID string) bool {
 	vehicleID = strings.TrimSpace(vehicleID)
 	return vehicleID == "" || scope.AllowsVehicle(vehicleID)
+}
+
+// allowsNamedDriver is whether a limited owner operator may name the driver:
+// only one assigned to a vehicle they own. A failed lookup refuses.
+func (h *Handler) allowsNamedDriver(r *http.Request, driverID string) bool {
+	ownerOperatorID, limited := limitedOwnerOperatorID(r)
+	driverID = strings.TrimSpace(driverID)
+	if !limited || driverID == "" {
+		return true
+	}
+	if h.ownedDrivers == nil {
+		return false
+	}
+	tenantID := httpx.TenantIDFromRequest(r)
+	ids, err := h.ownedDrivers.OwnedVehicleDriverIDs(r.Context(), tenantID, ownerOperatorID)
+	if err != nil {
+		log.Printf("dispatch: owned drivers lookup failed for owner_operator_id=%s tenant_id=%s: %v", ownerOperatorID, tenantID, err)
+		return false
+	}
+	return slices.Contains(ids, driverID)
 }
 
 func writeJobNotFound(w http.ResponseWriter) {
