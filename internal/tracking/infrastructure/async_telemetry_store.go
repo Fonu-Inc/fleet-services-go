@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync"
 	"time"
@@ -87,4 +88,20 @@ func (a *AsyncTelemetryStore) Aggregates(ctx context.Context, tenantID, deviceID
 
 func (a *AsyncTelemetryStore) FirmwareHistory(ctx context.Context, tenantID, deviceID string) ([]application.FirmwareReport, error) {
 	return a.inner.FirmwareHistory(ctx, tenantID, deviceID)
+}
+
+func (a *AsyncTelemetryStore) BucketedHistory(ctx context.Context, tenantID, deviceID string, since time.Time, bucket time.Duration) ([]application.TelemetrySample, error) {
+	inner, ok := a.inner.(application.BucketedTelemetryStore)
+	if !ok {
+		return nil, errors.ErrUnsupported
+	}
+	return inner.BucketedHistory(ctx, tenantID, deviceID, since, bucket)
+}
+
+func (a *AsyncTelemetryStore) LastReconnect(ctx context.Context, tenantID, deviceID string, since time.Time, gap time.Duration) (time.Time, bool, error) {
+	inner, ok := a.inner.(application.ReconnectStore)
+	if !ok {
+		return time.Time{}, false, errors.ErrUnsupported
+	}
+	return inner.LastReconnect(ctx, tenantID, deviceID, since, gap)
 }

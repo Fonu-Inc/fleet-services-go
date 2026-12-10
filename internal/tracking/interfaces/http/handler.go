@@ -523,7 +523,7 @@ func (h *Handler) deviceResource(w http.ResponseWriter, r *http.Request) {
 	case "connectivity":
 		payload, err = h.deviceTelemetryQueryUseCase.Connectivity(ctx, tenantID, deviceID)
 	case "telemetry":
-		payload, err = h.deviceTelemetryQueryUseCase.Telemetry(ctx, tenantID, deviceID, parseLimit(r.URL.Query().Get("limit")))
+		payload, err = h.deviceTelemetryQueryUseCase.Telemetry(ctx, tenantID, deviceID, parseLimit(r.URL.Query().Get("limit")), time.Duration(parseLimit(r.URL.Query().Get("bucket")))*time.Second)
 	case "firmware":
 		payload, err = h.deviceTelemetryQueryUseCase.Firmware(ctx, tenantID, deviceID)
 	default:

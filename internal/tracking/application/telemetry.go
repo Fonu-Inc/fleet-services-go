@@ -90,3 +90,16 @@ func DeriveHealth(lastContact time.Time, now time.Time, statusTimeoutSeconds int
 		return DeviceHealthOffline
 	}
 }
+
+// BucketedTelemetryStore averages signal and battery per time bucket so a long
+// window fits in one response however often the device reports.
+type BucketedTelemetryStore interface {
+	BucketedHistory(ctx context.Context, tenantID, deviceID string, since time.Time, bucket time.Duration) ([]TelemetrySample, error)
+}
+
+// ReconnectStore finds when a device last came back after a silence longer
+// than gap. found is false when it never went silent since `since`; at is
+// then its first report in the window.
+type ReconnectStore interface {
+	LastReconnect(ctx context.Context, tenantID, deviceID string, since time.Time, gap time.Duration) (at time.Time, found bool, err error)
+}

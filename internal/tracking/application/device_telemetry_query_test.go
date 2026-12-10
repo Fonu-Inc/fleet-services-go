@@ -83,6 +83,19 @@ func (f *fakeTelemetryStore) FirmwareHistory(_ context.Context, tenantID, device
 	return out, nil
 }
 
+func (f *fakeTelemetryStore) LastReconnect(ctx context.Context, tenantID, deviceID string, since time.Time, gap time.Duration) (time.Time, bool, error) {
+	history, _ := f.SampleHistory(ctx, tenantID, deviceID, since, 0)
+	for i := 0; i+1 < len(history); i++ {
+		if history[i].ObservedAt.Sub(history[i+1].ObservedAt) > gap {
+			return history[i].ObservedAt, true, nil
+		}
+	}
+	if len(history) == 0 {
+		return time.Time{}, false, nil
+	}
+	return history[len(history)-1].ObservedAt, false, nil
+}
+
 func TestDeriveHealth(t *testing.T) {
 	now := time.Date(2026, 2, 2, 12, 0, 0, 0, time.UTC)
 	cases := []struct {
@@ -209,15 +222,33 @@ func TestDeviceQuery_OverviewAndConnectivity(t *testing.T) {
 	if conn.LastTelemetry != conn.LastContact || conn.LastTelemetry == "" {
 		t.Fatalf("expected last_telemetry == last_contact, got %q vs %q", conn.LastTelemetry, conn.LastContact)
 	}
-	if conn.LastHealthCheck.Result != string(DeviceHealthOnline) || conn.LastHealthCheck.At == "" {
-		t.Fatalf("expected passive health check online, got %+v", conn.LastHealthCheck)
+	if conn.LastHealthCheck.Result != string(DeviceHealthOnline) || conn.LastHealthCheck.At != "2026-02-02T11:55:00Z" || !conn.LastHealthCheck.AtLeast {
+		t.Fatalf("expected online since at least the first report, got %+v", conn.LastHealthCheck)
+	}
+}
+
+func TestDeviceQuery_HealthChangeDates(t *testing.T) {
+	uc, now := seededQueryUseCase()
+	store := uc.store.(*fakeTelemetryStore)
+	_ = store.SaveSample(context.Background(), TelemetrySample{TenantID: "t1", DeviceID: "d2", ObservedAt: now.Add(-60 * time.Minute)})
+	_ = store.SaveSample(context.Background(), TelemetrySample{TenantID: "t1", DeviceID: "d2", ObservedAt: now.Add(-30 * time.Minute)})
+	_ = store.SaveSample(context.Background(), TelemetrySample{TenantID: "t1", DeviceID: "d2", ObservedAt: now.Add(-1 * time.Minute)})
+	_ = store.SaveSample(context.Background(), TelemetrySample{TenantID: "t1", DeviceID: "d3", ObservedAt: now.Add(-15 * time.Minute)})
+
+	reconnected, _ := uc.Connectivity(context.Background(), "t1", "d2")
+	if reconnected.LastHealthCheck.At != now.Add(-1*time.Minute).Format(time.RFC3339) || reconnected.LastHealthCheck.AtLeast {
+		t.Fatalf("expected online since the report after the gap, got %+v", reconnected.LastHealthCheck)
+	}
+	degraded, _ := uc.Connectivity(context.Background(), "t1", "d3")
+	if degraded.LastHealthCheck.Result != string(DeviceHealthDegraded) || degraded.LastHealthCheck.At != now.Add(-5*time.Minute).Format(time.RFC3339) {
+		t.Fatalf("expected degraded since the timeout passed, got %+v", degraded.LastHealthCheck)
 	}
 }
 
 func TestDeviceQuery_TelemetryAndFirmware(t *testing.T) {
 	uc, _ := seededQueryUseCase()
 
-	tel, err := uc.Telemetry(context.Background(), "t1", "d1", 100)
+	tel, err := uc.Telemetry(context.Background(), "t1", "d1", 100, 0)
 	if err != nil {
 		t.Fatalf("telemetry: %v", err)
 	}

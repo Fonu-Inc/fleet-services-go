@@ -290,10 +290,12 @@ func trackingOpenAPISpec() map[string]any {
 							},
 						},
 						"last_health_check": map[string]any{
-							"type": "object",
+							"type":        "object",
+							"description": "When the device entered its current health.",
 							"properties": map[string]any{
-								"at":     map[string]any{"type": "string", "format": "date-time"},
-								"result": map[string]any{"type": "string", "enum": []string{"online", "degraded", "offline", "unknown"}},
+								"at":       map[string]any{"type": "string", "format": "date-time", "description": "Absent when the device never reported."},
+								"result":   map[string]any{"type": "string", "enum": []string{"online", "degraded", "offline", "unknown"}},
+								"at_least": map[string]any{"type": "boolean", "description": "The health has held since before the 7-day look-back, so at is a lower bound."},
 							},
 						},
 					},
@@ -673,7 +675,13 @@ func trackingOpenAPISpec() map[string]any {
 					"summary":     "Device-detail telemetry tab",
 					"operationId": "deviceTelemetry",
 					"security":    bearerSecurity,
-					"parameters":  []any{deviceIDParameter, limitQueryParameter},
+					"parameters": []any{deviceIDParameter, limitQueryParameter, map[string]any{
+						"name":        "bucket",
+						"in":          "query",
+						"required":    false,
+						"description": "Seconds per history bucket (60-3600). When set, history covers the whole 24h as one averaged signal/battery point per bucket and limit is ignored.",
+						"schema":      map[string]any{"type": "integer", "minimum": 0},
+					}},
 					"responses": map[string]any{
 						"200": map[string]any{
 							"description": "Device telemetry with 24h aggregates",

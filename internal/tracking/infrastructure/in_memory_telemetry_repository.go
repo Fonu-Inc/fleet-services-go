@@ -141,3 +141,70 @@ func (r *InMemoryTelemetryRepository) FirmwareHistory(_ context.Context, tenantI
 	})
 	return reports, nil
 }
+
+func (r *InMemoryTelemetryRepository) deviceSamplesSince(tenantID, deviceID string, since time.Time) []application.TelemetrySample {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	matched := make([]application.TelemetrySample, 0)
+	for _, s := range r.samples {
+		if s.TenantID == tenantID && s.DeviceID == deviceID && !s.ObservedAt.Before(since) {
+			matched = append(matched, s)
+		}
+	}
+	sort.Slice(matched, func(i, j int) bool { return matched[i].ObservedAt.Before(matched[j].ObservedAt) })
+	return matched
+}
+
+func (r *InMemoryTelemetryRepository) BucketedHistory(_ context.Context, tenantID, deviceID string, since time.Time, bucket time.Duration) ([]application.TelemetrySample, error) {
+	type acc struct {
+		signal, battery    float64
+		signals, batteries int
+	}
+	byBucket := map[time.Time]*acc{}
+	order := []time.Time{}
+	for _, s := range r.deviceSamplesSince(tenantID, deviceID, since) {
+		key := s.ObservedAt.Truncate(bucket)
+		a, ok := byBucket[key]
+		if !ok {
+			a = &acc{}
+			byBucket[key] = a
+			order = append(order, key)
+		}
+		if s.SignalStrength != nil {
+			a.signal += *s.SignalStrength
+			a.signals++
+		}
+		if s.BatteryLevel != nil {
+			a.battery += *s.BatteryLevel
+			a.batteries++
+		}
+	}
+	out := make([]application.TelemetrySample, 0, len(order))
+	for _, key := range order {
+		a := byBucket[key]
+		s := application.TelemetrySample{TenantID: tenantID, DeviceID: deviceID, ObservedAt: key}
+		if a.signals > 0 {
+			v := a.signal / float64(a.signals)
+			s.SignalStrength = &v
+		}
+		if a.batteries > 0 {
+			v := a.battery / float64(a.batteries)
+			s.BatteryLevel = &v
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+func (r *InMemoryTelemetryRepository) LastReconnect(_ context.Context, tenantID, deviceID string, since time.Time, gap time.Duration) (time.Time, bool, error) {
+	samples := r.deviceSamplesSince(tenantID, deviceID, since)
+	if len(samples) == 0 {
+		return time.Time{}, false, nil
+	}
+	for i := len(samples) - 1; i > 0; i-- {
+		if samples[i].ObservedAt.Sub(samples[i-1].ObservedAt) > gap {
+			return samples[i].ObservedAt, true, nil
+		}
+	}
+	return samples[0].ObservedAt, false, nil
+}
