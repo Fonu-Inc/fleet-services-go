@@ -209,6 +209,10 @@ func (h *Handler) alert(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
+	if !inVehicleScope(h.vehicleScope(r, tenantID), req.VehicleID) {
+		httpx.NotFound(w, r)
+		return
+	}
 
 	result, err := h.publishAlertUseCase.Execute(r.Context(), application.PublishAlertCommand{
 		TenantID:  tenantID,
@@ -379,6 +383,16 @@ func (h *Handler) tripStatsHandler(w http.ResponseWriter, r *http.Request) {
 	if len(req.Trips) > application.MaxTripWindows {
 		httpx.WriteError(w, http.StatusBadRequest, "at most 100 trips per request")
 		return
+	}
+	if scope := h.vehicleScope(r, tenantID); scope != nil {
+		vehicleIDs := make([]string, 0, len(req.Trips))
+		for _, trip := range req.Trips {
+			vehicleIDs = append(vehicleIDs, trip.VehicleID)
+		}
+		if len(vehicleIDs) > 0 && !inVehicleScope(scope, vehicleIDs...) {
+			httpx.NotFound(w, r)
+			return
+		}
 	}
 	stats, err := h.tripStats.Stats(r.Context(), tenantID, req.Trips)
 	if errors.Is(err, application.ErrInvalidTripWindow) {

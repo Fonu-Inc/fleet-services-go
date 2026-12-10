@@ -51,3 +51,20 @@ func (h *Handler) vehicleScope(r *http.Request, tenantID string) map[string]bool
 	}
 	return scope
 }
+
+// inVehicleScope is whether every named vehicle is one the caller may act on.
+// A nil scope is the whole tenant; naming no vehicle is outside a limited one.
+func inVehicleScope(scope map[string]bool, vehicleIDs ...string) bool {
+	if scope == nil {
+		return true
+	}
+	if len(vehicleIDs) == 0 {
+		return false
+	}
+	for _, id := range vehicleIDs {
+		if !scope[id] {
+			return false
+		}
+	}
+	return true
+}
