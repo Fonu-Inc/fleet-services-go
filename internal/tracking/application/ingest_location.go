@@ -269,6 +269,8 @@ func (u *IngestLocationUseCase) Execute(
 		FixTimeRFC: fixTime,
 		Protocol:   command.Protocol,
 		Alarm:      command.Alarm,
+		FuelLevel:  command.FuelLevel,
+		OdometerM:  command.OdometerM,
 	})
 	if err != nil {
 		return IngestLocationResult{}, fmt.Errorf("build location event: %w", err)

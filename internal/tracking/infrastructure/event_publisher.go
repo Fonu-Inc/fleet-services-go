@@ -38,6 +38,12 @@ func (p *EventPublisher) locationEnvelope(event domain.LocationUpdate) eventbus.
 	if event.Alarm != "" {
 		envelope.Data["alarm"] = event.Alarm
 	}
+	if event.FuelLevel != nil {
+		envelope.Data["fuel_level"] = *event.FuelLevel
+	}
+	if event.OdometerM != nil {
+		envelope.Data["odometer_m"] = *event.OdometerM
+	}
 	return envelope
 }
 

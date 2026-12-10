@@ -30,6 +30,9 @@ type LocationUpdate struct {
 	// e.g. "hardBraking"), empty when it sent none. Fleet turns harsh-driving
 	// alarms into violations; only trackers with an accelerometer report them.
 	Alarm string
+	// FuelLevel and OdometerM are passed on only when the device reported them.
+	FuelLevel *float64
+	OdometerM *float64
 }
 
 func NewLocationUpdate(params LocationUpdate) (LocationUpdate, error) {
@@ -67,6 +70,8 @@ func NewLocationUpdate(params LocationUpdate) (LocationUpdate, error) {
 		FixTimeRFC: strings.TrimSpace(params.FixTimeRFC),
 		Protocol:   strings.TrimSpace(params.Protocol),
 		Alarm:      strings.TrimSpace(params.Alarm),
+		FuelLevel:  params.FuelLevel,
+		OdometerM:  params.OdometerM,
 	}, nil
 }
 
