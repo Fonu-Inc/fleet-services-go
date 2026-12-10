@@ -65,7 +65,7 @@ func TestRoadRouter_PreviewAddsAlternativesFromLegAlternates(t *testing.T) {
 		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			body := `{"trip":{"legs":[{"shape":"main","summary":{"length":12,"time":900}}],"summary":{"length":12,"time":900}}}`
 			if strings.Contains(r.URL.RawQuery, "alternates") {
-				body = `{"trip":{"legs":[{"shape":"main"}]},"alternates":[{"trip":{"legs":[{"shape":"other","summary":{"length":14,"time":840}}]}}]}`
+				body = `{"trip":{"legs":[{"shape":"main"}]},"alternates":[{"trip":{"legs":[{"shape":"other","summary":{"length":14,"time":960}}]}}]}`
 			}
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 		}),

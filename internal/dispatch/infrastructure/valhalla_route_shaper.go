@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"sort"
 	"sync"
 
 	"github.com/truckmoov/services-go/internal/dispatch/application"
@@ -76,8 +77,26 @@ func (s *ValhallaRouteShaper) Preview(
 		}(i)
 	}
 	wg.Wait()
-	preview.Alternatives = composeAlternatives(legs, legAlternates, alternatives)
-	return preview, nil
+	return fastestFirst(preview, composeAlternatives(legs, legAlternates, alternatives)), nil
+}
+
+// fastestFirst makes the quickest drive the preview's main route. Valhalla's own pick weighs
+// road class as well as time, so a per-leg alternate can beat it on both time and distance.
+func fastestFirst(preview application.RoutePreview, alternatives []application.RouteOption) application.RoutePreview {
+	options := append([]application.RouteOption{{
+		Shapes:          preview.Shapes,
+		DistanceKm:      preview.DistanceKm,
+		DurationSeconds: preview.DurationSeconds,
+	}}, alternatives...)
+	sort.SliceStable(options, func(i, j int) bool { return options[i].DurationSeconds < options[j].DurationSeconds })
+	preview.Shapes = options[0].Shapes
+	preview.DistanceKm = options[0].DistanceKm
+	preview.DurationSeconds = options[0].DurationSeconds
+	preview.Alternatives = options[1:]
+	if len(preview.Alternatives) == 0 {
+		preview.Alternatives = nil
+	}
+	return preview
 }
 
 // composeAlternatives builds whole routes from per-leg alternates: route k drives leg i

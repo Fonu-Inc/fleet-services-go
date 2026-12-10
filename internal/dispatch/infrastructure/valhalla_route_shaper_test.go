@@ -1,6 +1,10 @@
 package infrastructure
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/truckmoov/services-go/internal/dispatch/application"
+)
 
 func TestComposeAlternatives_MixesLegAlternatesWithTheMainRoute(t *testing.T) {
 	leg := func(shape string, km, seconds float64) ValhallaRouteLeg {
@@ -26,5 +30,19 @@ func TestComposeAlternatives_NoneWhenNoLegHasOne(t *testing.T) {
 	legs := []ValhallaRouteLeg{{Shape: "a"}}
 	if got := composeAlternatives(legs, [][]ValhallaRouteLeg{nil}, 2); got != nil {
 		t.Fatalf("want none, got %+v", got)
+	}
+}
+
+func TestFastestFirst_PromotesAQuickerAlternative(t *testing.T) {
+	preview := application.RoutePreview{Shapes: []string{"main"}, ShapeEncoding: "polyline6", DistanceKm: 764, DurationSeconds: 47400}
+	got := fastestFirst(preview, []application.RouteOption{
+		{Shapes: []string{"short"}, DistanceKm: 735, DurationSeconds: 46740},
+		{Shapes: []string{"long"}, DistanceKm: 768, DurationSeconds: 48540},
+	})
+	if got.Shapes[0] != "short" || got.DistanceKm != 735 || got.ShapeEncoding != "polyline6" {
+		t.Fatalf("main route %+v", got)
+	}
+	if len(got.Alternatives) != 2 || got.Alternatives[0].Shapes[0] != "main" || got.Alternatives[1].Shapes[0] != "long" {
+		t.Fatalf("alternatives %+v", got.Alternatives)
 	}
 }
