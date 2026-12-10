@@ -290,6 +290,7 @@ func (u *IngestLocationUseCase) Execute(
 		SpeedKPH:         locationUpdate.SpeedKPH,
 		Heading:          locationUpdate.Heading,
 		AccuracyM:        locationUpdate.AccuracyM,
+		FuelLevel:        command.FuelLevel,
 		FixTimeRFC:       locationUpdate.FixTimeRFC,
 		ObservedAt:       locationUpdate.OccurredAt,
 		EventID:          locationUpdate.EventID,

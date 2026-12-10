@@ -312,6 +312,10 @@ func (h *Handler) vehiclesResource(w http.ResponseWriter, r *http.Request) {
 	}
 
 	parts := strings.Split(trimmed, "/")
+	if trimmed == "history/batch" {
+		h.vehicleHistoryBatch(w, r)
+		return
+	}
 	if len(parts) == 2 && parts[1] == "history" {
 		h.vehicleHistory(w, r, parts[0])
 		return
@@ -355,6 +359,69 @@ func (h *Handler) vehicleHistory(w http.ResponseWriter, r *http.Request, vehicle
 		"vehicle_id": vehicleID,
 		"history":    history,
 	})
+}
+
+const maxHistoryBatchVehicles = 500
+
+type historyBatchRequest struct {
+	VehicleIDs []string  `json:"vehicle_ids"`
+	Since      time.Time `json:"since"`
+}
+
+// vehicleHistoryBatch serves the map's route trails: every requested vehicle's
+// points since a time, in one call instead of one per vehicle.
+func (h *Handler) vehicleHistoryBatch(w http.ResponseWriter, r *http.Request) {
+	if h.trackingQueryUseCase == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "tracking query is not configured")
+		return
+	}
+	if r.Method != http.MethodPost {
+		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	tenantID, ok := h.resolveTenantID(r)
+	if !ok {
+		httpx.WriteError(w, http.StatusUnauthorized, "authenticated tenant context is required")
+		return
+	}
+	if rejectClientTenantQuery(w, r) {
+		return
+	}
+	var req historyBatchRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "body must be {vehicle_ids: string[], since: RFC 3339 time}")
+		return
+	}
+	if req.Since.IsZero() {
+		httpx.WriteError(w, http.StatusBadRequest, "since is required")
+		return
+	}
+	if len(req.VehicleIDs) > maxHistoryBatchVehicles {
+		httpx.WriteError(w, http.StatusBadRequest, "at most "+strconv.Itoa(maxHistoryBatchVehicles)+" vehicle_ids")
+		return
+	}
+	vehicleIDs := req.VehicleIDs
+	// A vehicle outside an owner operator's scope is left out, as if it had no trail.
+	if scope := h.vehicleScope(r, tenantID); scope != nil {
+		vehicleIDs = make([]string, 0, len(req.VehicleIDs))
+		for _, id := range req.VehicleIDs {
+			if scope[id] {
+				vehicleIDs = append(vehicleIDs, id)
+			}
+		}
+	}
+	trails, err := h.trackingQueryUseCase.VehicleHistorySince(r.Context(), tenantID, vehicleIDs, req.Since)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	items := make([]map[string]any, 0, len(trails))
+	for _, id := range vehicleIDs {
+		if trail, ok := trails[id]; ok {
+			items = append(items, map[string]any{"vehicle_id": id, "history": trail})
+		}
+	}
+	httpx.WriteOK(w, http.StatusOK, map[string]any{"items": items})
 }
 
 type tripStatsRequest struct {

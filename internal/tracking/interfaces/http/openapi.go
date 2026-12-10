@@ -222,6 +222,7 @@ func trackingOpenAPISpec() map[string]any {
 						"speed_kph":   map[string]any{"type": "number", "nullable": true},
 						"heading":     map[string]any{"type": "number", "nullable": true},
 						"accuracy_m":  map[string]any{"type": "number", "nullable": true},
+						"fuel_level":  map[string]any{"type": "number", "nullable": true, "description": "Latest fuel reading the device sent"},
 						"fix_time":    map[string]any{"type": "string", "format": "date-time"},
 						"observed_at": map[string]any{"type": "string", "format": "date-time"},
 						"event_id":    map[string]any{"type": "string"},
@@ -525,6 +526,32 @@ func trackingOpenAPISpec() map[string]any {
 						},
 						"401": map[string]any{"description": "Authenticated tenant context required"},
 						"503": map[string]any{"description": "Tracking query not configured"},
+					},
+				},
+			},
+			"/tracking/vehicles/history/batch": map[string]any{
+				"post": map[string]any{
+					"tags":        []string{"tracking"},
+					"summary":     "Route trails for several vehicles",
+					"description": "Each vehicle's stored points observed at or after since, newest first. At most 500 vehicles; the store keeps the latest 200 points per vehicle. An owner operator's vehicles outside their scope are left out.",
+					"operationId": "batchVehicleHistory",
+					"security":    bearerSecurity,
+					"requestBody": map[string]any{
+						"required": true,
+						"content": map[string]any{
+							"application/json": map[string]any{"schema": map[string]any{
+								"type":     "object",
+								"required": []string{"vehicle_ids", "since"},
+								"properties": map[string]any{
+									"vehicle_ids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 500},
+									"since":       map[string]any{"type": "string", "format": "date-time"},
+								},
+							}},
+						},
+					},
+					"responses": map[string]any{
+						"200": map[string]any{"description": "{items: [{vehicle_id, history: LatestLocation[]}]}"},
+						"400": map[string]any{"description": "Missing since or too many vehicles"},
 					},
 				},
 			},
