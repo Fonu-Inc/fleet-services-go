@@ -165,7 +165,7 @@ func TestBuildRoutePlanFromSolution_IncludesTurnByTurnManeuvers(t *testing.T) {
 			},
 		},
 	}
-	nodeRefs, _, err := buildSolverRequestData(application.RouteLocation{
+	built, err := buildSolverRequestData(application.RouteLocation{
 		Address:   "Ojota",
 		Latitude:  6.5841,
 		Longitude: 3.3792,
@@ -173,6 +173,7 @@ func TestBuildRoutePlanFromSolution_IncludesTurnByTurnManeuvers(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build solver request data: %v", err)
 	}
+	nodeRefs := built.nodes
 
 	resp := &solverv1.PDPSolution{
 		Status: solverv1.SolveStatus_SUCCESS,
@@ -242,4 +243,52 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 	return f(r)
+}
+
+func TestBuildSolverRequestData_RoutesInBetweenStopsInsideTheJob(t *testing.T) {
+	at := func(lat, lng float64) (*float64, *float64) { return &lat, &lng }
+	stop := func(address, kind, group string, lat, lng float64) domain.JobStop {
+		la, lo := at(lat, lng)
+		return domain.JobStop{Address: address, Kind: kind, Group: group, Latitude: la, Longitude: lo}
+	}
+	job := domain.Job{
+		ID:      "job-1",
+		Pickup:  stop("Lagos", "", "", 6.45, 3.36),
+		Dropoff: stop("Abuja", "", "", 9.06, 7.49),
+		Stops: []domain.JobStop{
+			stop("Ibadan", "pickup", "a", 7.38, 3.88),
+			stop("Ogbomosho", "pickup", "b", 8.13, 4.25),
+			stop("Lokoja", "delivery", "a", 7.80, 6.74),
+			stop("Ilorin", "delivery", "b", 8.50, 4.55),
+			stop("Ore", "", "", 6.75, 4.88),
+		},
+	}
+
+	built, err := buildSolverRequestData(application.RouteLocation{Latitude: 6.5, Longitude: 3.3}, []domain.Job{job})
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+
+	if len(built.nodes) != 8 {
+		t.Fatalf("want origin + 7 stops, got %d nodes", len(built.nodes))
+	}
+	addressAt := func(i int32) string { return built.nodes[i].location.Address }
+	var pairs []string
+	for _, j := range built.jobs {
+		pairs = append(pairs, addressAt(j.PickupIndex)+">"+addressAt(j.DeliveryIndex))
+	}
+	if strings.Join(pairs, ",") != "Ibadan>Lokoja,Ogbomosho>Ilorin,Lagos>Abuja" {
+		t.Fatalf("pairs %v", pairs)
+	}
+	if len(built.visits) != 1 || addressAt(built.visits[0].Index) != "Ore" {
+		t.Fatalf("visits %+v", built.visits)
+	}
+	if len(built.precedences) != 10 {
+		t.Fatalf("want every in-between stop after Lagos and before Abuja, got %d precedences", len(built.precedences))
+	}
+	for _, p := range built.precedences {
+		if addressAt(p.BeforeIndex) != "Lagos" && addressAt(p.AfterIndex) != "Abuja" {
+			t.Fatalf("unexpected precedence %s>%s", addressAt(p.BeforeIndex), addressAt(p.AfterIndex))
+		}
+	}
 }

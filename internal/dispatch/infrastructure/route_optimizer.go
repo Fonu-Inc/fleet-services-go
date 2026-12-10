@@ -16,6 +16,7 @@ import (
 
 const defaultAverageSpeedKPH = 35.0
 const defaultLegAlternates = 2
+const unshiftedRouteHorizon = 7 * 24 * time.Hour
 
 var errRouteSolverNoSolution = errors.New("route solver returned no feasible solution")
 
@@ -54,10 +55,11 @@ func (o *SolverRouteOptimizer) OptimizeRoute(
 	}
 
 	departure := cmd.DepartureTime.UTC()
-	nodeRefs, solverJobs, err := buildSolverRequestData(start, cmd.Jobs)
+	built, err := buildSolverRequestData(start, cmd.Jobs)
 	if err != nil {
 		return application.RoutePlan{}, err
 	}
+	nodeRefs := built.nodes
 	if o.valhallaClient == nil {
 		return application.RoutePlan{}, errors.New("valhalla client is not configured")
 	}
@@ -69,14 +71,20 @@ func (o *SolverRouteOptimizer) OptimizeRoute(
 	req := &solverv1.PDPRequest{
 		DurationMatrix: matrix,
 		MatrixSize:     int32(len(nodeRefs)),
-		Jobs:           solverJobs,
+		Jobs:           built.jobs,
+		Visits:         built.visits,
+		Precedences:    built.precedences,
 	}
 	if capacity, ok := vehicleCapacity(cmd.Vehicle); ok {
 		req.VehicleCapacity = &capacity
 	}
-	if maxDuration, ok := maxRouteDuration(departure, cmd.DriverShift); ok {
-		req.MaxRouteDuration = &maxDuration
+	maxDuration, ok := maxRouteDuration(departure, cmd.DriverShift)
+	if !ok {
+		// The solver's own default is one 8-hour working day, which rules out any long-haul
+		// trip; with no shift given, plan up to a week and let deadlines speak for themselves.
+		maxDuration = int64(unshiftedRouteHorizon.Seconds())
 	}
+	req.MaxRouteDuration = &maxDuration
 
 	resp, err := o.client.SolvePDP(o.withAuth(ctx), req)
 	if err != nil {
@@ -92,52 +100,106 @@ type SolverNodeRef struct {
 	stopType string
 }
 
-func buildSolverRequestData(
-	origin application.RouteLocation,
-	jobs []domain.Job,
-) ([]SolverNodeRef, []*solverv1.Job, error) {
-	nodeRefs := []SolverNodeRef{{
-		location: origin,
-		stopType: "origin",
-	}}
-	solverJobs := make([]*solverv1.Job, 0, len(jobs))
+// solverRequest is what one optimise call sends the solver, plus the node each matrix index stands for.
+type solverRequest struct {
+	nodes       []SolverNodeRef
+	jobs        []*solverv1.Job
+	visits      []*solverv1.Visit
+	precedences []*solverv1.Precedence
+}
+
+func (r *solverRequest) add(location application.RouteLocation, jobID, stopType string) int32 {
+	r.nodes = append(r.nodes, SolverNodeRef{location: location, jobID: jobID, stopType: stopType})
+	return int32(len(r.nodes) - 1)
+}
+
+// buildSolverRequestData lays out one node per stop. A job's main pickup and delivery are a
+// solver pair; its in-between stops ride between them, a pickup and delivery sharing a group
+// as their own pair and anything else as a plain visit.
+func buildSolverRequestData(origin application.RouteLocation, jobs []domain.Job) (solverRequest, error) {
+	req := solverRequest{nodes: []SolverNodeRef{{location: origin, stopType: "origin"}}}
 
 	for _, job := range jobs {
 		pickup, err := stopToLocation("pickup", job.Pickup)
 		if err != nil {
-			return nil, nil, fmt.Errorf("job %s pickup: %w", job.ID, err)
+			return solverRequest{}, fmt.Errorf("job %s pickup: %w", job.ID, err)
 		}
 		dropoff, err := stopToLocation("dropoff", job.Dropoff)
 		if err != nil {
-			return nil, nil, fmt.Errorf("job %s dropoff: %w", job.ID, err)
+			return solverRequest{}, fmt.Errorf("job %s dropoff: %w", job.ID, err)
+		}
+		stops := make([]application.RouteLocation, len(job.Stops))
+		for i, stop := range job.Stops {
+			if stops[i], err = stopToLocation("stop", stop); err != nil {
+				return solverRequest{}, fmt.Errorf("job %s stop %d: %w", job.ID, i+1, err)
+			}
 		}
 
-		pickupIndex := int32(len(nodeRefs))
-		nodeRefs = append(nodeRefs, SolverNodeRef{
-			location: pickup,
-			jobID:    job.ID,
-			stopType: "pickup",
-		})
-
-		deliveryIndex := int32(len(nodeRefs))
-		nodeRefs = append(nodeRefs, SolverNodeRef{
-			location: dropoff,
-			jobID:    job.ID,
-			stopType: "dropoff",
-		})
-
-		solverJob := &solverv1.Job{
-			Id:            job.ID,
-			PickupIndex:   pickupIndex,
-			DeliveryIndex: deliveryIndex,
+		pickupIndex := req.add(pickup, job.ID, "pickup")
+		middle := make([]int32, 0, len(job.Stops))
+		for i, pair := range stopPairs(job.Stops) {
+			if pair[1] < 0 {
+				index := req.add(stops[pair[0]], job.ID, "stop")
+				req.visits = append(req.visits, &solverv1.Visit{Id: job.ID, Index: index})
+				middle = append(middle, index)
+				continue
+			}
+			from := req.add(stops[pair[0]], job.ID, "stop_pickup")
+			to := req.add(stops[pair[1]], job.ID, "stop_delivery")
+			req.jobs = append(req.jobs, &solverv1.Job{Id: fmt.Sprintf("%s#%d", job.ID, i), PickupIndex: from, DeliveryIndex: to})
+			middle = append(middle, from, to)
 		}
+		deliveryIndex := req.add(dropoff, job.ID, "dropoff")
+
+		solverJob := &solverv1.Job{Id: job.ID, PickupIndex: pickupIndex, DeliveryIndex: deliveryIndex}
 		if demand, ok := jobDemand(job); ok {
 			solverJob.Demand = &demand
 		}
-		solverJobs = append(solverJobs, solverJob)
+		req.jobs = append(req.jobs, solverJob)
+		for _, index := range middle {
+			req.precedences = append(req.precedences,
+				&solverv1.Precedence{BeforeIndex: pickupIndex, AfterIndex: index},
+				&solverv1.Precedence{BeforeIndex: index, AfterIndex: deliveryIndex},
+			)
+		}
 	}
 
-	return nodeRefs, solverJobs, nil
+	return req, nil
+}
+
+// stopPairs groups in-between stops by position: [pickup, delivery] for a group holding exactly
+// one of each, [i, -1] for every other stop, in the order the stops were entered.
+func stopPairs(stops []domain.JobStop) [][2]int {
+	type members struct{ pickups, deliveries []int }
+	groups := map[string]*members{}
+	for i, stop := range stops {
+		if stop.Group == "" {
+			continue
+		}
+		m := groups[stop.Group]
+		if m == nil {
+			m = &members{}
+			groups[stop.Group] = m
+		}
+		switch stop.Kind {
+		case domain.StopKindPickup:
+			m.pickups = append(m.pickups, i)
+		case domain.StopKindDelivery:
+			m.deliveries = append(m.deliveries, i)
+		}
+	}
+	pairs := make([][2]int, 0, len(stops))
+	for i, stop := range stops {
+		m := groups[stop.Group]
+		paired := stop.Group != "" && m != nil && len(m.pickups) == 1 && len(m.deliveries) == 1
+		switch {
+		case !paired:
+			pairs = append(pairs, [2]int{i, -1})
+		case m.pickups[0] == i:
+			pairs = append(pairs, [2]int{i, m.deliveries[0]})
+		}
+	}
+	return pairs
 }
 
 func buildRoutePlanFromSolution(

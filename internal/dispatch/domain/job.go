@@ -42,7 +42,16 @@ type JobStop struct {
 	Date         string   `json:"date,omitempty"`
 	TimeFrom     string   `json:"time_from,omitempty"`
 	TimeTo       string   `json:"time_to,omitempty"`
+	// Kind and Group describe an in-between stop: "pickup" or "delivery" (empty for a plain
+	// drop-by), and the id that pairs a pickup with its delivery, which must come after it.
+	Kind  string `json:"kind,omitempty"`
+	Group string `json:"group,omitempty"`
 }
+
+const (
+	StopKindPickup   = "pickup"
+	StopKindDelivery = "delivery"
+)
 
 type JobDimensions struct {
 	LengthCm float64 `json:"length_cm,omitempty"`
@@ -990,7 +999,18 @@ func normalizeStop(stop JobStop) JobStop {
 		Date:         strings.TrimSpace(stop.Date),
 		TimeFrom:     strings.TrimSpace(stop.TimeFrom),
 		TimeTo:       strings.TrimSpace(stop.TimeTo),
+		Kind:         normalizeStopKind(stop.Kind),
+		Group:        strings.TrimSpace(stop.Group),
 	}
+}
+
+// normalizeStopKind keeps only the kinds routing understands; anything else is a plain stop.
+func normalizeStopKind(kind string) string {
+	switch kind = strings.ToLower(strings.TrimSpace(kind)); kind {
+	case StopKindPickup, StopKindDelivery:
+		return kind
+	}
+	return ""
 }
 
 func normalizeCargoDetails(details JobCargoDetails) JobCargoDetails {

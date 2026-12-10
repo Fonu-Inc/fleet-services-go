@@ -39,6 +39,8 @@ type stopRequest struct {
 	Date         string   `json:"date,omitempty"`
 	TimeFrom     string   `json:"time_from,omitempty"`
 	TimeTo       string   `json:"time_to,omitempty"`
+	Kind         string   `json:"kind,omitempty"`
+	Group        string   `json:"group,omitempty"`
 }
 
 type timeWindowRequest struct {
@@ -1639,6 +1641,8 @@ func (s stopRequest) toDomain() domain.JobStop {
 		Date:         s.Date,
 		TimeFrom:     s.TimeFrom,
 		TimeTo:       s.TimeTo,
+		Kind:         s.Kind,
+		Group:        s.Group,
 	}
 }
 

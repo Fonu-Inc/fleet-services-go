@@ -888,6 +888,15 @@ func dispatchOpenAPISpec() map[string]any {
 						"date":          map[string]any{"type": "string", "description": "Planned date at this stop, YYYY-MM-DD."},
 						"time_from":     map[string]any{"type": "string", "description": "Window start, HH:MM."},
 						"time_to":       map[string]any{"type": "string", "description": "Window end, HH:MM."},
+						"kind": map[string]any{
+							"type":        "string",
+							"enum":        []string{"pickup", "delivery"},
+							"description": "In-between stops only: a pickup or a delivery. Absent for a plain drop-by; other values are dropped.",
+						},
+						"group": map[string]any{
+							"type":        "string",
+							"description": "In-between stops only: pairs one pickup with one delivery, which route optimisation keeps after it.",
+						},
 					},
 					"required": []string{"address"},
 				},
