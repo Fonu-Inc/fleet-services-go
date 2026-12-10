@@ -275,12 +275,31 @@ func (u *RoutingUseCase) planRoute(
 	}, nil
 }
 
+// fleetVehicleClass maps the body types the web job form offers ("Box Truck",
+// "Low Loader", ...) onto the truck/van/trailer classes fleet vehicles carry.
+func fleetVehicleClass(raw string) string {
+	value := strings.TrimSpace(strings.ToLower(raw))
+	switch value {
+	case "", "truck", "van", "trailer":
+		return value
+	case "trailer truck", "low loader":
+		return "trailer"
+	}
+	if strings.Contains(value, "van") {
+		return "van"
+	}
+	if strings.Contains(value, "trailer") {
+		return "trailer"
+	}
+	return "truck"
+}
+
 func collectFeasibilityIssues(jobs []domain.Job, vehicle RouteVehicleProfile, departure time.Time, driverShift DriverShift) []string {
 	reasons := make([]string, 0)
-	vehicleType := strings.TrimSpace(strings.ToLower(vehicle.VehicleType))
+	vehicleType := fleetVehicleClass(vehicle.VehicleType)
 
 	for _, job := range jobs {
-		requiredType := strings.TrimSpace(strings.ToLower(job.RequiredVehicleType))
+		requiredType := fleetVehicleClass(job.RequiredVehicleType)
 		if requiredType != "" && vehicleType != "" && requiredType != vehicleType {
 			reasons = append(reasons, fmt.Sprintf("job %s requires vehicle type %s", job.ID, job.RequiredVehicleType))
 		}

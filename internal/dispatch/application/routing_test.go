@@ -161,7 +161,7 @@ func TestRoutingUseCase_InfeasibilityReasons_VehicleTypeMismatch(t *testing.T) {
 		ID:                  "job-3",
 		TenantID:            "tenant-c",
 		Priority:            domain.PriorityNormal,
-		RequiredVehicleType: "refrigerated",
+		RequiredVehicleType: "Low Loader",
 		Pickup:              domain.JobStop{Address: "A", Latitude: lat(6.45), Longitude: lat(3.35)},
 		Dropoff:             domain.JobStop{Address: "B", Latitude: lat(6.44), Longitude: lat(3.48)},
 	}
@@ -171,7 +171,7 @@ func TestRoutingUseCase_InfeasibilityReasons_VehicleTypeMismatch(t *testing.T) {
 		TenantID: "tenant-c",
 		JobIDs:   []string{"job-3"},
 		Origin:   RouteLocation{Latitude: 6.50, Longitude: 3.30},
-		Vehicle:  RouteVehicleProfile{VehicleType: "flatbed"},
+		Vehicle:  RouteVehicleProfile{VehicleType: "truck"},
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -181,6 +181,15 @@ func TestRoutingUseCase_InfeasibilityReasons_VehicleTypeMismatch(t *testing.T) {
 	}
 	if len(plan.InfeasibilityReasons) == 0 {
 		t.Fatalf("expected infeasibility reasons")
+	}
+}
+
+func TestFleetVehicleClass(t *testing.T) {
+	cases := map[string]string{"Box Truck": "truck", "Refrigerated Truck": "truck", "Tanker": "truck", "Van": "van", "Low Loader": "trailer", "Trailer": "trailer", "": ""}
+	for in, want := range cases {
+		if got := fleetVehicleClass(in); got != want {
+			t.Fatalf("fleetVehicleClass(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
