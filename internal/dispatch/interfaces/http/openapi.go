@@ -240,6 +240,8 @@ func dispatchOpenAPISpec() map[string]any {
 						{"name": "amount_from", "in": "query", "description": "Minimum quoted amount (NGN)", "schema": map[string]any{"type": "number"}},
 						{"name": "amount_to", "in": "query", "description": "Maximum quoted amount (NGN)", "schema": map[string]any{"type": "number"}},
 						{"name": "deadline", "in": "query", "description": "Only jobs whose deadline falls on this date (YYYY-MM-DD)", "schema": map[string]any{"type": "string", "format": "date"}},
+						{"name": "created_from", "in": "query", "description": "Only jobs created at or after this RFC 3339 time", "schema": map[string]any{"type": "string", "format": "date-time"}},
+						{"name": "created_to", "in": "query", "description": "Only jobs created before this RFC 3339 time", "schema": map[string]any{"type": "string", "format": "date-time"}},
 						{"name": "page", "in": "query", "description": "1-based page number", "schema": map[string]any{"type": "integer", "minimum": 1, "default": 1}},
 						{"name": "limit", "in": "query", "description": "Page size", "schema": map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "default": 20}},
 					},

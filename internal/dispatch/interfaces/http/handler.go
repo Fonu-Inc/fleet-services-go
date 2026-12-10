@@ -718,6 +718,16 @@ func (h *Handler) listJobs(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	createdFrom, err := parseOptionalTime(q.Get("created_from"))
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "created_from must be an RFC 3339 time")
+		return
+	}
+	createdTo, err := parseOptionalTime(q.Get("created_to"))
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "created_to must be an RFC 3339 time")
+		return
+	}
 	filter := application.ListJobsFilter{
 		Status:       q.Get("status"),
 		Query:        q.Get("query"),
@@ -726,6 +736,8 @@ func (h *Handler) listJobs(w http.ResponseWriter, r *http.Request) {
 		AmountFrom:   parseOptionalFloat(q.Get("amount_from")),
 		AmountTo:     parseOptionalFloat(q.Get("amount_to")),
 		Deadline:     parseOptionalDate(q.Get("deadline")),
+		CreatedFrom:  createdFrom,
+		CreatedTo:    createdTo,
 		WeightFromKg: parseOptionalFloat(q.Get("weight_from")),
 		WeightToKg:   parseOptionalFloat(q.Get("weight_to")),
 		Scope:        h.jobScopeFor(r),
@@ -790,6 +802,18 @@ func parseOptionalFloat(raw string) *float64 {
 
 // parseOptionalDate parses a calendar date (YYYY-MM-DD, or a full RFC3339
 // timestamp) into midnight UTC of that day, or nil when absent/unparseable.
+func parseOptionalTime(raw string) (*time.Time, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return nil, err
+	}
+	return &t, nil
+}
+
 func parseOptionalDate(raw string) *time.Time {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {

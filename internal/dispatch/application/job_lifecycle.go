@@ -165,7 +165,10 @@ type ListJobsFilter struct {
 	AmountFrom   *float64
 	AmountTo     *float64
 	Deadline     *time.Time
-	Scope        *JobScope
+	// CreatedFrom is inclusive, CreatedTo exclusive; nil means unbounded.
+	CreatedFrom *time.Time
+	CreatedTo   *time.Time
+	Scope       *JobScope
 }
 
 var (
@@ -740,6 +743,12 @@ func (u *JobLifecycleUseCase) ListJobs(_ context.Context, tenantID string, filte
 			continue
 		}
 		if filter.Deadline != nil && !jobDeadlineOnDate(job, *filter.Deadline) {
+			continue
+		}
+		if filter.CreatedFrom != nil && job.CreatedAt.Before(*filter.CreatedFrom) {
+			continue
+		}
+		if filter.CreatedTo != nil && !job.CreatedAt.Before(*filter.CreatedTo) {
 			continue
 		}
 		filtered = append(filtered, job)
