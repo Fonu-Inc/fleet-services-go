@@ -1468,7 +1468,7 @@ func (h *Handler) updateStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if scope := h.jobScopeFor(r); !h.jobsVisible(r, scope, req.JobID) || !allowsNamedVehicle(scope, req.VehicleID) {
+	if scope := h.jobScopeFor(r); !h.jobsVisible(r, scope, req.JobID) || !allowsNamedVehicle(scope, req.VehicleID) || !h.allowsNamedDriver(r, req.DriverID) {
 		writeJobNotFound(w)
 		return
 	}
