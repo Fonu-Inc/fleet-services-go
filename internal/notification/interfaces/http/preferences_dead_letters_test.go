@@ -242,3 +242,14 @@ func TestDeadLetterRoutesAreNotConfiguredWithoutTheUseCase(t *testing.T) {
 		t.Fatalf("expected 503, got %d", got)
 	}
 }
+
+func TestPreferencesAreHiddenFromALimitedOwnerOperator(t *testing.T) {
+	server := preferencesServer(t)
+	for _, method := range []string{http.MethodGet, http.MethodPut} {
+		recorder := httptest.NewRecorder()
+		server.ServeHTTP(recorder, makeNotificationAuthRequestWithRole(method, "/notify/preferences", []byte(`{"email":true}`), "tenant-a", "OWNER_OPERATOR"))
+		if recorder.Code != http.StatusNotFound {
+			t.Fatalf("%s: expected 404, got %d", method, recorder.Code)
+		}
+	}
+}

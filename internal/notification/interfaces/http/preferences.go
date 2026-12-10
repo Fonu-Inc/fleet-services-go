@@ -33,14 +33,14 @@ func (h *Handler) notificationPreferences(w http.ResponseWriter, r *http.Request
 		httpx.WriteError(w, http.StatusServiceUnavailable, "notification preferences are not configured")
 		return
 	}
+	if callerIsLimitedOwnerOperator(r) {
+		httpx.NotFound(w, r)
+		return
+	}
 	switch r.Method {
 	case http.MethodGet:
 		h.getNotificationPreferences(w, r, tenantID)
 	case http.MethodPut:
-		if callerIsLimitedOwnerOperator(r) {
-			httpx.NotFound(w, r)
-			return
-		}
 		h.putNotificationPreferences(w, r, tenantID)
 	default:
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
