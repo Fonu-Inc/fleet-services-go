@@ -380,6 +380,7 @@ func main() {
 		))
 	}
 
+	fleetDrivers := infrastructure.NewFleetDriverLookupClient(cfg.FleetServiceURL, serviceCaller, nil)
 	wireDriverJobInstruction(ctx, driverJobInstructionWiring{
 		bus:      bus,
 		verified: verified,
@@ -390,9 +391,9 @@ func main() {
 			Template:      sendJobInstructionUseCase,
 			Conversations: conversationRepository,
 			Recorder:      application.NewInstructionConversationRecorder(conversationRepository, clock, idGenerator),
-			Accounts:      whatsAppAccountRepository,
+			Contacts:      fleetDrivers,
 			Outbox:        outboxRepository,
-			Drivers:       infrastructure.NewFleetDriverLookupClient(cfg.FleetServiceURL, serviceCaller, nil),
+			Drivers:       fleetDrivers,
 			Charger:       usageCharger,
 			Reporter:      infrastructure.NewDispatchDriverInstructionReporter(cfg.DispatchServiceURL, serviceCaller, nil),
 			Claims:        eventClaims,

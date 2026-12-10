@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 
 	"github.com/truckmoov/services-go/internal/notification/domain"
 	"github.com/truckmoov/services-go/pkg/eventbus"
@@ -20,7 +21,24 @@ const (
 	InstructionOutcomeNotSent = "not_sent"
 
 	defaultInstructionDriverName = "Driver"
+
+	instructionChannelWhatsApp = "whatsapp"
+	instructionChannelSMS      = "sms"
+	instructionChannelEmail    = "email"
 )
+
+// DriverContact is how fleet says a driver can be reached.
+type DriverContact struct {
+	Phone            string
+	WhatsAppNumber   string
+	SMSNumber        string
+	Email            string
+	PreferredChannel string
+}
+
+type DriverContactLookup interface {
+	DriverContact(ctx context.Context, tenantID, driverID string) (DriverContact, bool, error)
+}
 
 // DriverInstructionReport is what happened to one driver instruction.
 type DriverInstructionReport struct {
@@ -64,7 +82,7 @@ type ConsumeDriverJobInstructionUseCase struct {
 	template      instructionTemplateSender
 	conversations instructionConversationFinder
 	recorder      instructionConversationRecorder
-	accounts      instructionAccountFinder
+	contacts      DriverContactLookup
 	outbox        instructionOutboxFinder
 	drivers       DriverLookup
 	charger       UsageCharger
@@ -81,7 +99,7 @@ type DriverJobInstructionDeps struct {
 	Template      instructionTemplateSender
 	Conversations instructionConversationFinder
 	Recorder      instructionConversationRecorder
-	Accounts      instructionAccountFinder
+	Contacts      DriverContactLookup
 	Outbox        instructionOutboxFinder
 	Drivers       DriverLookup
 	Charger       UsageCharger
@@ -99,7 +117,7 @@ func NewConsumeDriverJobInstructionUseCase(deps DriverJobInstructionDeps) *Consu
 		template:      deps.Template,
 		conversations: deps.Conversations,
 		recorder:      deps.Recorder,
-		accounts:      deps.Accounts,
+		contacts:      deps.Contacts,
 		outbox:        deps.Outbox,
 		drivers:       deps.Drivers,
 		charger:       deps.Charger,
@@ -158,29 +176,129 @@ func (u *ConsumeDriverJobInstructionUseCase) Handle(ctx context.Context, envelop
 		return nil
 	}
 
-	report, err := u.deliver(ctx, instruction)
+	attempts, err := u.deliver(ctx, instruction)
 	if err != nil {
 		_ = u.claims.Release(ctx, "driver_instruction|"+envelope.ID)
 		return err
 	}
-	u.report(ctx, instruction, report)
+	for i, attempt := range attempts {
+		u.report(ctx, instruction, attempt, i > 0)
+	}
 	return nil
 }
 
-type instructionResult struct{ outcome, reason string }
+type instructionResult struct{ channel, outcome, reason string }
 
-func (u *ConsumeDriverJobInstructionUseCase) deliver(ctx context.Context, instruction driverInstruction) (instructionResult, error) {
-	if instruction.phone == "" {
-		return instructionResult{InstructionOutcomeNotSent, "the driver has no phone number on this job"}, nil
-	}
-	hasNumber, err := u.hasWhatsAppNumber(ctx, instruction.tenantID)
+// deliver tries the driver's preferred channel first. When that does not
+// reach them, email and SMS go out together; every miss is logged and reported.
+func (u *ConsumeDriverJobInstructionUseCase) deliver(ctx context.Context, instruction driverInstruction) ([]instructionResult, error) {
+	contact := u.contactFor(ctx, instruction)
+	preferred := preferredInstructionChannel(contact.PreferredChannel)
+	first, err := u.sendOn(ctx, preferred, instruction, contact)
 	if err != nil {
-		return instructionResult{}, err
+		return nil, err
 	}
-	if !hasNumber {
-		return instructionResult{InstructionOutcomeNotSent, "no WhatsApp number"}, nil
+	results := []instructionResult{first}
+	if first.outcome == InstructionOutcomeSent {
+		return results, nil
 	}
+	u.logMiss(instruction, first)
 
+	var fallbacks []string
+	for _, channel := range []string{instructionChannelEmail, instructionChannelSMS} {
+		if channel != preferred {
+			fallbacks = append(fallbacks, channel)
+		}
+	}
+	sent := make([]instructionResult, len(fallbacks))
+	var wg sync.WaitGroup
+	for i, channel := range fallbacks {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sent[i], _ = u.sendOn(ctx, channel, instruction, contact)
+		}()
+	}
+	wg.Wait()
+	for _, result := range sent {
+		if result.outcome != InstructionOutcomeSent {
+			u.logMiss(instruction, result)
+		}
+	}
+	return append(results, sent...), nil
+}
+
+// contactFor reads the driver's channels from fleet. If fleet cannot answer,
+// the phone on the job is still used, on WhatsApp.
+func (u *ConsumeDriverJobInstructionUseCase) contactFor(ctx context.Context, instruction driverInstruction) DriverContact {
+	contact := DriverContact{Phone: instruction.phone}
+	if u.contacts == nil {
+		return contact
+	}
+	found, ok, err := u.contacts.DriverContact(ctx, instruction.tenantID, instruction.driverID)
+	if err != nil {
+		u.log.Warn("driver_contact_lookup_failed", "tenant", instruction.tenantID, "job", instruction.jobID, "driver", instruction.driverID, "error", err)
+		return contact
+	}
+	if !ok {
+		return contact
+	}
+	found.Phone = firstNonEmpty(found.Phone, instruction.phone)
+	return found
+}
+
+func preferredInstructionChannel(preferred string) string {
+	if channel := strings.ToLower(strings.TrimSpace(preferred)); channel != "" {
+		return channel
+	}
+	return instructionChannelWhatsApp
+}
+
+func (u *ConsumeDriverJobInstructionUseCase) sendOn(ctx context.Context, channel string, instruction driverInstruction, contact DriverContact) (instructionResult, error) {
+	switch channel {
+	case instructionChannelWhatsApp:
+		instruction.phone = firstNonEmpty(contact.WhatsAppNumber, contact.Phone)
+		result, err := u.deliverWhatsApp(ctx, instruction)
+		result.channel = channel
+		return result, err
+	case instructionChannelSMS:
+		return u.deliverPlain(ctx, instruction, channel, firstNonEmpty(contact.SMSNumber, contact.Phone), instruction.message), nil
+	case instructionChannelEmail:
+		subject := "New job " + firstNonEmpty(instruction.reference, instruction.jobID)
+		return u.deliverPlain(ctx, instruction, channel, contact.Email, subject+"\n\n"+instruction.message), nil
+	default:
+		return instructionResult{channel, InstructionOutcomeNotSent, channel + " cannot carry a job instruction"}, nil
+	}
+}
+
+// deliverPlain sends the instruction as an SMS or an email. Each channel has
+// its own message id, so its charge reference stays stable.
+func (u *ConsumeDriverJobInstructionUseCase) deliverPlain(ctx context.Context, instruction driverInstruction, channel, recipient, content string) instructionResult {
+	if recipient == "" {
+		return instructionResult{channel, InstructionOutcomeNotSent, "the driver has no " + channelLabel(channel) + " on file"}
+	}
+	if instruction.message == "" {
+		return instructionResult{channel, InstructionOutcomeFailed, "the instruction has no message"}
+	}
+	_, err := u.text.Execute(ctx, SendMessageCommand{
+		TenantID:         instruction.tenantID,
+		Channel:          channel,
+		Recipient:        recipient,
+		Content:          content,
+		NotificationType: domain.NotificationTypeJobAssignment,
+		MessageID:        stableMessageID(instruction.eventID) + "-" + channel,
+	})
+	if err != nil {
+		return instructionResult{channel, InstructionOutcomeFailed, failureReason(err, channel)}
+	}
+	return instructionResult{channel, InstructionOutcomeSent, ""}
+}
+
+func (u *ConsumeDriverJobInstructionUseCase) deliverWhatsApp(ctx context.Context, instruction driverInstruction) (instructionResult, error) {
+	if instruction.phone == "" {
+		return instructionResult{outcome: InstructionOutcomeNotSent, reason: "the driver has no phone number on this job"}, nil
+	}
+	// A tenant without its own WhatsApp number sends from the platform's.
 	open, err := u.windowIsOpen(ctx, instruction)
 	if err != nil {
 		return instructionResult{}, err
@@ -194,9 +312,9 @@ func (u *ConsumeDriverJobInstructionUseCase) deliver(ctx context.Context, instru
 		return instructionResult{}, sendErr
 	}
 	if sendErr != nil {
-		return instructionResult{InstructionOutcomeFailed, failureReason(sendErr)}, nil
+		return instructionResult{outcome: InstructionOutcomeFailed, reason: failureReason(sendErr, instructionChannelWhatsApp)}, nil
 	}
-	return instructionResult{InstructionOutcomeSent, ""}, nil
+	return instructionResult{outcome: InstructionOutcomeSent}, nil
 }
 
 // deliverText keeps a failed recording an infrastructure error: the redelivery
@@ -204,20 +322,18 @@ func (u *ConsumeDriverJobInstructionUseCase) deliver(ctx context.Context, instru
 func (u *ConsumeDriverJobInstructionUseCase) deliverText(ctx context.Context, instruction driverInstruction) (instructionResult, error) {
 	message, sendErr := u.sendText(ctx, instruction)
 	if sendErr != nil {
-		return instructionResult{InstructionOutcomeFailed, failureReason(sendErr)}, nil
+		return instructionResult{outcome: InstructionOutcomeFailed, reason: failureReason(sendErr, instructionChannelWhatsApp)}, nil
 	}
 	if err := u.recordText(ctx, instruction, message); err != nil {
 		return instructionResult{}, err
 	}
-	return instructionResult{InstructionOutcomeSent, ""}, nil
+	return instructionResult{outcome: InstructionOutcomeSent}, nil
 }
 
-func (u *ConsumeDriverJobInstructionUseCase) hasWhatsAppNumber(ctx context.Context, tenantID string) (bool, error) {
-	_, found, err := u.accounts.FindAccountByTenantID(ctx, tenantID)
-	if err != nil {
-		return false, fmt.Errorf("read whatsapp account for %s: %w", tenantID, err)
-	}
-	return found, nil
+func (u *ConsumeDriverJobInstructionUseCase) logMiss(instruction driverInstruction, result instructionResult) {
+	u.log.Warn("driver_instruction_channel_failed",
+		"tenant", instruction.tenantID, "job", instruction.jobID, "driver", instruction.driverID,
+		"channel", result.channel, "outcome", result.outcome, "reason", result.reason)
 }
 
 // windowIsOpen is whether the driver wrote to the tenant's number in the last
@@ -339,28 +455,45 @@ func (u *ConsumeDriverJobInstructionUseCase) driverName(ctx context.Context, ins
 	return defaultInstructionDriverName
 }
 
-func (u *ConsumeDriverJobInstructionUseCase) report(ctx context.Context, instruction driverInstruction, result instructionResult) {
+// report sends one attempt to dispatch. A fallback attempt gets its own event
+// id, since outcomes are stored once per event.
+func (u *ConsumeDriverJobInstructionUseCase) report(ctx context.Context, instruction driverInstruction, result instructionResult, fallback bool) {
+	eventID := instruction.eventID
+	if fallback {
+		eventID += "-" + result.channel
+	}
 	err := u.reporter.ReportDriverInstruction(ctx, DriverInstructionReport{
 		TenantID: instruction.tenantID,
 		JobID:    instruction.jobID,
-		EventID:  instruction.eventID,
+		EventID:  eventID,
 		DriverID: instruction.driverID,
 		Outcome:  result.outcome,
-		Channel:  "whatsapp",
+		Channel:  result.channel,
 		Reason:   result.reason,
 	})
 	if err != nil {
-		u.log.Error("driver_instruction_report_failed", "tenant", instruction.tenantID, "job", instruction.jobID, "outcome", result.outcome, "error", err)
+		u.log.Error("driver_instruction_report_failed", "tenant", instruction.tenantID, "job", instruction.jobID, "channel", result.channel, "outcome", result.outcome, "error", err)
 	}
 }
 
-func failureReason(err error) string {
+func failureReason(err error, channel string) string {
 	switch {
 	case errors.Is(err, ErrInsufficientFunds):
 		return "wallet balance is too low"
 	case errors.Is(err, ErrChannelDisabled):
-		return "WhatsApp messaging is switched off"
+		return channelLabel(channel) + " messaging is switched off"
 	default:
 		return err.Error()
+	}
+}
+
+func channelLabel(channel string) string {
+	switch channel {
+	case instructionChannelWhatsApp:
+		return "WhatsApp"
+	case instructionChannelSMS:
+		return "SMS number"
+	default:
+		return channel
 	}
 }

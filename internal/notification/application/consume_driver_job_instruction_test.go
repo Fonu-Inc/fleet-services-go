@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"sync"
 	"testing"
 	"time"
 
@@ -13,13 +14,30 @@ import (
 )
 
 type instructionTextRecorder struct {
-	commands []SendMessageCommand
-	err      error
+	mu         sync.Mutex
+	commands   []SendMessageCommand
+	err        error
+	channelErr map[string]error
 }
 
 func (s *instructionTextRecorder) Execute(_ context.Context, command SendMessageCommand) (domain.OutboxMessage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.commands = append(s.commands, command)
+	if err := s.channelErr[command.Channel]; err != nil {
+		return domain.OutboxMessage{}, err
+	}
 	return domain.OutboxMessage{ProviderMessageID: "wamid.text-1", Status: domain.StatusSent}, s.err
+}
+
+func (s *instructionTextRecorder) on(channel string) []SendMessageCommand {
+	var found []SendMessageCommand
+	for _, command := range s.commands {
+		if command.Channel == channel {
+			found = append(found, command)
+		}
+	}
+	return found
 }
 
 type instructionTemplateRecorder struct {
@@ -66,6 +84,16 @@ func (s stubAccountFinder) FindAccountByTenantID(context.Context, string) (domai
 	return domain.WhatsAppAccount{}, s.found, s.err
 }
 
+type stubDriverContacts struct {
+	contact DriverContact
+	found   bool
+	err     error
+}
+
+func (s stubDriverContacts) DriverContact(context.Context, string, string) (DriverContact, bool, error) {
+	return s.contact, s.found, s.err
+}
+
 type stubDriverLookup struct{ drivers []LinkedDriver }
 
 func (s stubDriverLookup) DriversByPhone(context.Context, string) ([]LinkedDriver, error) {
@@ -97,19 +125,18 @@ type instructionHarness struct {
 	reporter *instructionReporter
 	claims   *fakeEventClaims
 	conv     stubConversationFinder
-	account  stubAccountFinder
 	useCase  *ConsumeDriverJobInstructionUseCase
 }
 
 var instructionNow = time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 
-func newInstructionHarness(account stubAccountFinder, conversation stubConversationFinder) *instructionHarness {
+func newInstructionHarness(contacts stubDriverContacts, conversation stubConversationFinder) *instructionHarness {
 	h := &instructionHarness{
 		text: &instructionTextRecorder{}, template: &instructionTemplateRecorder{}, charger: &instructionCharger{}, recorder: &instructionRecordCapture{},
-		reporter: &instructionReporter{}, claims: newFakeEventClaims(), conv: conversation, account: account,
+		reporter: &instructionReporter{}, claims: newFakeEventClaims(), conv: conversation,
 	}
 	h.useCase = NewConsumeDriverJobInstructionUseCase(DriverJobInstructionDeps{
-		Text: h.text, Template: h.template, Conversations: conversation, Recorder: h.recorder, Accounts: account,
+		Text: h.text, Template: h.template, Conversations: conversation, Recorder: h.recorder, Contacts: contacts,
 		Drivers:  stubDriverLookup{drivers: []LinkedDriver{{DriverID: "driver-1", TenantID: "tenant-a", Name: "Chukwuma Okafor"}}},
 		Charger:  h.charger,
 		Reporter: h.reporter, Claims: h.claims, Clock: fixedNotificationClock{now: instructionNow},
@@ -145,7 +172,7 @@ func (h *instructionHarness) onlyReport(t *testing.T) DriverInstructionReport {
 }
 
 func TestDriverInstruction_InsideTheWindowSendsAPlainMessage(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 
 	if err := h.useCase.Handle(context.Background(), instructionEvent("evt-1", nil)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -167,7 +194,7 @@ func TestDriverInstruction_InsideTheWindowSendsAPlainMessage(t *testing.T) {
 }
 
 func TestDriverInstruction_TextSendIsRecordedAsAJobInstructionWithItsWamid(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-text", nil))
 
@@ -182,7 +209,7 @@ func TestDriverInstruction_TextSendIsRecordedAsAJobInstructionWithItsWamid(t *te
 }
 
 func TestDriverInstruction_FailedTextSendIsNotRecorded(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 	h.text.err = errors.New("provider down")
 
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-text-fail", nil))
@@ -193,7 +220,7 @@ func TestDriverInstruction_FailedTextSendIsNotRecorded(t *testing.T) {
 }
 
 func TestDriverInstruction_OutsideTheWindowSendsTheTemplateAndChargesOnce(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, stubConversationFinder{})
+	h := newInstructionHarness(stubDriverContacts{}, stubConversationFinder{})
 
 	if err := h.useCase.Handle(context.Background(), instructionEvent("evt-2", nil)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -217,7 +244,7 @@ func TestDriverInstruction_OutsideTheWindowSendsTheTemplateAndChargesOnce(t *tes
 
 func TestDriverInstruction_ExpiredWindowCountsAsOutside(t *testing.T) {
 	expired := instructionNow.Add(-time.Minute)
-	h := newInstructionHarness(stubAccountFinder{found: true}, stubConversationFinder{found: true, conversation: domain.WhatsAppConversation{WindowExpiresAt: &expired}})
+	h := newInstructionHarness(stubDriverContacts{}, stubConversationFinder{found: true, conversation: domain.WhatsAppConversation{WindowExpiresAt: &expired}})
 
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-3", nil))
 
@@ -226,29 +253,112 @@ func TestDriverInstruction_ExpiredWindowCountsAsOutside(t *testing.T) {
 	}
 }
 
-func TestDriverInstruction_TenantWithoutAWhatsAppNumberIsReportedNotSent(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: false}, openWindow())
+func TestDriverInstruction_TenantWithoutItsOwnNumberStillSendsOnWhatsApp(t *testing.T) {
+	h := newInstructionHarness(stubDriverContacts{}, stubConversationFinder{})
 
-	if err := h.useCase.Handle(context.Background(), instructionEvent("evt-4", nil)); err != nil {
+	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-4", nil))
+
+	if len(h.template.commands) != 1 {
+		t.Fatalf("expected the template from the platform number, got %d", len(h.template.commands))
+	}
+	if report := h.onlyReport(t); report.Outcome != InstructionOutcomeSent || report.Channel != "whatsapp" {
+		t.Fatalf("expected sent on whatsapp, got %+v", report)
+	}
+}
+
+func TestDriverInstruction_PreferredSMSIsTriedFirstAndAlone(t *testing.T) {
+	contact := DriverContact{Phone: "+2348012345678", SMSNumber: "+2348099999999", Email: "ada@example.com", PreferredChannel: "sms"}
+	h := newInstructionHarness(stubDriverContacts{contact: contact, found: true}, openWindow())
+
+	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-sms", nil))
+
+	if len(h.text.commands) != 1 || len(h.template.commands) != 0 {
+		t.Fatalf("expected one send, got text=%+v template=%d", h.text.commands, len(h.template.commands))
+	}
+	sent := h.text.commands[0]
+	if sent.Channel != "sms" || sent.Recipient != "+2348099999999" || sent.MessageID != "msg-evt-sms-sms" {
+		t.Fatalf("unexpected sms command %+v", sent)
+	}
+	if report := h.onlyReport(t); report.Outcome != InstructionOutcomeSent || report.Channel != "sms" {
+		t.Fatalf("expected sent on sms, got %+v", report)
+	}
+}
+
+func TestDriverInstruction_FailedPreferredChannelFallsBackToEmailAndSMSTogether(t *testing.T) {
+	contact := DriverContact{Phone: "+2348012345678", Email: "ada@example.com", PreferredChannel: "whatsapp"}
+	h := newInstructionHarness(stubDriverContacts{contact: contact, found: true}, stubConversationFinder{})
+	h.template.err = errors.New("job assignment template not found")
+
+	if err := h.useCase.Handle(context.Background(), instructionEvent("evt-fb", nil)); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	report := h.onlyReport(t)
-	if report.Outcome != InstructionOutcomeNotSent || report.Reason != "no WhatsApp number" {
-		t.Fatalf("expected not sent for no number, got %+v", report)
+	email, sms := h.text.on("email"), h.text.on("sms")
+	if len(email) != 1 || len(sms) != 1 {
+		t.Fatalf("expected one email and one sms, got %+v", h.text.commands)
 	}
-	if len(h.text.commands)+len(h.template.commands)+len(h.charger.charges) != 0 {
-		t.Fatal("nothing may be sent or charged without a number")
+	if email[0].Recipient != "ada@example.com" || email[0].Content != "New job TM-1\n\nNew job TM-1 assigned." {
+		t.Fatalf("unexpected email %+v", email[0])
+	}
+	if sms[0].Recipient != "+2348012345678" {
+		t.Fatalf("unexpected sms %+v", sms[0])
+	}
+	reports := map[string]DriverInstructionReport{}
+	for _, report := range h.reporter.reports {
+		reports[report.Channel] = report
+	}
+	if len(h.reporter.reports) != 3 ||
+		reports["whatsapp"].Outcome != InstructionOutcomeFailed || reports["whatsapp"].EventID != "evt-fb" ||
+		reports["email"].Outcome != InstructionOutcomeSent || reports["email"].EventID != "evt-fb-email" ||
+		reports["sms"].Outcome != InstructionOutcomeSent || reports["sms"].EventID != "evt-fb-sms" {
+		t.Fatalf("expected every attempt reported under its own id, got %+v", h.reporter.reports)
+	}
+}
+
+func TestDriverInstruction_FallbackFailuresAreReportedToo(t *testing.T) {
+	contact := DriverContact{Phone: "+2348012345678", PreferredChannel: "email"}
+	h := newInstructionHarness(stubDriverContacts{contact: contact, found: true}, openWindow())
+	h.text.channelErr = map[string]error{"sms": ErrInsufficientFunds}
+
+	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-fbf", nil))
+
+	if len(h.reporter.reports) != 2 {
+		t.Fatalf("expected the email miss and the sms failure, got %+v", h.reporter.reports)
+	}
+	first, second := h.reporter.reports[0], h.reporter.reports[1]
+	if first.Channel != "email" || first.Outcome != InstructionOutcomeNotSent {
+		t.Fatalf("expected email not sent for lack of an address, got %+v", first)
+	}
+	if second.Channel != "sms" || second.Outcome != InstructionOutcomeFailed || second.Reason != "wallet balance is too low" {
+		t.Fatalf("expected the sms failure with its reason, got %+v", second)
+	}
+	if len(h.text.on("whatsapp")) != 0 {
+		t.Fatal("the fallback is email and sms only")
+	}
+}
+
+func TestDriverInstruction_UnreachableFleetStillUsesThePhoneOnTheJob(t *testing.T) {
+	h := newInstructionHarness(stubDriverContacts{err: errors.New("fleet down")}, openWindow())
+
+	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-nofleet", nil))
+
+	if report := h.onlyReport(t); report.Outcome != InstructionOutcomeSent || report.Channel != "whatsapp" {
+		t.Fatalf("expected whatsapp to the job's phone, got %+v", report)
 	}
 }
 
 func TestDriverInstruction_MissingPhoneIsReportedNotSent(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-5", map[string]any{"driver_phone": ""}))
 
-	if report := h.onlyReport(t); report.Outcome != InstructionOutcomeNotSent {
-		t.Fatalf("expected not sent, got %+v", report)
+	if len(h.reporter.reports) != 3 {
+		t.Fatalf("expected whatsapp, email and sms reported, got %+v", h.reporter.reports)
+	}
+	for _, report := range h.reporter.reports {
+		if report.Outcome != InstructionOutcomeNotSent {
+			t.Fatalf("expected not sent, got %+v", report)
+		}
 	}
 	if len(h.text.commands)+len(h.template.commands) != 0 {
 		t.Fatal("nothing may be sent without a phone number")
@@ -256,25 +366,25 @@ func TestDriverInstruction_MissingPhoneIsReportedNotSent(t *testing.T) {
 }
 
 func TestDriverInstruction_ProviderFailureIsRecordedAndAcknowledged(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, stubConversationFinder{})
+	h := newInstructionHarness(stubDriverContacts{}, stubConversationFinder{})
 	h.template.err = errors.New("job assignment template not found")
 
 	if err := h.useCase.Handle(context.Background(), instructionEvent("evt-6", nil)); err != nil {
 		t.Fatalf("a failed send is recorded, not retried: %v", err)
 	}
 
-	if report := h.onlyReport(t); report.Outcome != InstructionOutcomeFailed || report.Reason != "job assignment template not found" {
+	if report := h.reporter.reports[0]; report.Outcome != InstructionOutcomeFailed || report.Reason != "job assignment template not found" {
 		t.Fatalf("expected failed with the reason, got %+v", report)
 	}
 }
 
 func TestDriverInstruction_RefusedChargeIsReportedAsFailed(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, stubConversationFinder{})
+	h := newInstructionHarness(stubDriverContacts{}, stubConversationFinder{})
 	h.charger.err = ErrInsufficientFunds
 
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-7", nil))
 
-	if report := h.onlyReport(t); report.Outcome != InstructionOutcomeFailed || report.Reason != "wallet balance is too low" {
+	if report := h.reporter.reports[0]; report.Outcome != InstructionOutcomeFailed || report.Reason != "wallet balance is too low" {
 		t.Fatalf("expected a wallet refusal, got %+v", report)
 	}
 	if len(h.template.commands) != 0 {
@@ -283,7 +393,7 @@ func TestDriverInstruction_RefusedChargeIsReportedAsFailed(t *testing.T) {
 }
 
 func TestDriverInstruction_ReplayedEventSendsOnce(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-8", nil))
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-8", nil))
@@ -294,7 +404,7 @@ func TestDriverInstruction_ReplayedEventSendsOnce(t *testing.T) {
 }
 
 func TestDriverInstruction_StorageFailureIsRetried(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{err: errors.New("db down")}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, stubConversationFinder{err: errors.New("db down")})
 
 	if err := h.useCase.Handle(context.Background(), instructionEvent("evt-9", nil)); err == nil {
 		t.Fatal("expected the error to be returned so the event is redelivered")
@@ -303,14 +413,14 @@ func TestDriverInstruction_StorageFailureIsRetried(t *testing.T) {
 		t.Fatal("nothing is reported until the outcome is known")
 	}
 
-	h.useCase.accounts = stubAccountFinder{found: true}
+	h.useCase.conversations = openWindow()
 	if err := h.useCase.Handle(context.Background(), instructionEvent("evt-9", nil)); err != nil || len(h.text.commands) != 1 {
 		t.Fatalf("expected the redelivery to send, got err=%v sent=%d", err, len(h.text.commands))
 	}
 }
 
 func TestDriverInstruction_IgnoresOtherEventsAndIncompleteOnes(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 
 	other := instructionEvent("evt-10", nil)
 	other.Type = "job.created"
@@ -328,7 +438,7 @@ func TestDriverInstruction_IgnoresOtherEventsAndIncompleteOnes(t *testing.T) {
 }
 
 func TestDriverInstruction_UnknownDriverNameFallsBack(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, stubConversationFinder{})
+	h := newInstructionHarness(stubDriverContacts{}, stubConversationFinder{})
 	h.useCase.drivers = stubDriverLookup{drivers: []LinkedDriver{{DriverID: "driver-1", TenantID: "tenant-other", Name: "Someone Else"}}}
 
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-12", nil))
@@ -339,7 +449,7 @@ func TestDriverInstruction_UnknownDriverNameFallsBack(t *testing.T) {
 }
 
 func TestDriverInstruction_TextRecordUsesAnIdDerivedFromTheEvent(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-rec", nil))
 
@@ -349,7 +459,7 @@ func TestDriverInstruction_TextRecordUsesAnIdDerivedFromTheEvent(t *testing.T) {
 }
 
 func TestDriverInstruction_RedeliveryAfterACrashSkipsTheSendAndRecordsAgain(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 	outbox := newFakeOutboxRepository()
 	_ = outbox.Save(domain.OutboxMessage{ID: "msg-evt-crash", TenantID: "tenant-a", Channel: "whatsapp", Recipient: "+2348012345678", Status: domain.StatusSent, ProviderMessageID: "wamid.first"})
 	h.useCase.outbox = outbox
@@ -370,7 +480,7 @@ func TestDriverInstruction_RedeliveryAfterACrashSkipsTheSendAndRecordsAgain(t *t
 }
 
 func TestDriverInstruction_AFailedEarlierAttemptIsSentAgain(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 	outbox := newFakeOutboxRepository()
 	_ = outbox.Save(domain.OutboxMessage{ID: "msg-evt-retry", TenantID: "tenant-a", Channel: "whatsapp", Recipient: "+2348012345678", Status: domain.StatusFailed})
 	h.useCase.outbox = outbox
@@ -383,7 +493,7 @@ func TestDriverInstruction_AFailedEarlierAttemptIsSentAgain(t *testing.T) {
 }
 
 func TestDriverInstruction_OutboxOfAnotherTenantDoesNotSuppressTheSend(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 	outbox := newFakeOutboxRepository()
 	_ = outbox.Save(domain.OutboxMessage{ID: "msg-evt-x", TenantID: "tenant-b", Channel: "whatsapp", Recipient: "+2348012345678", Status: domain.StatusSent, ProviderMessageID: "wamid.other"})
 	h.useCase.outbox = outbox
@@ -396,7 +506,7 @@ func TestDriverInstruction_OutboxOfAnotherTenantDoesNotSuppressTheSend(t *testin
 }
 
 func TestDriverInstruction_RecordFailureIsRetried(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, openWindow())
+	h := newInstructionHarness(stubDriverContacts{}, openWindow())
 	h.recorder.err = errors.New("db down")
 
 	if err := h.useCase.Handle(context.Background(), instructionEvent("evt-recfail", nil)); err == nil {
@@ -416,7 +526,7 @@ func TestDriverInstruction_RecordFailureIsRetried(t *testing.T) {
 }
 
 func TestDriverInstruction_TemplatePathCarriesStableIds(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, stubConversationFinder{})
+	h := newInstructionHarness(stubDriverContacts{}, stubConversationFinder{})
 
 	_ = h.useCase.Handle(context.Background(), instructionEvent("evt-tpl", nil))
 
@@ -430,7 +540,7 @@ func TestDriverInstruction_TemplatePathCarriesStableIds(t *testing.T) {
 }
 
 func TestDriverInstruction_TemplateRecordFailureIsRetriedNotReportedFailed(t *testing.T) {
-	h := newInstructionHarness(stubAccountFinder{found: true}, stubConversationFinder{})
+	h := newInstructionHarness(stubDriverContacts{}, stubConversationFinder{})
 	h.template.err = &ConversationRecordError{Err: errors.New("db down")}
 
 	if err := h.useCase.Handle(context.Background(), instructionEvent("evt-tplrec", nil)); err == nil {
