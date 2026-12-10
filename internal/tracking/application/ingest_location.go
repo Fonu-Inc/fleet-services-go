@@ -212,6 +212,7 @@ func (u *IngestLocationUseCase) Execute(
 				heartbeat := domain.DeviceHeartbeat{
 					EventID: u.idGenerator.New("evt"), TenantID: tenantID, DeviceID: deviceID,
 					IMEI: command.IMEI, Protocol: command.Protocol, ReceivedAt: receivedAt,
+					SignalStrength: command.SignalStrength, BatteryLevel: command.BatteryLevel,
 				}
 				if err := publisher.PublishDeviceHeartbeat(ctx, heartbeat); err != nil {
 					return IngestLocationResult{}, fmt.Errorf("publish device heartbeat: %w: %w", ErrIngestUnavailable, err)
@@ -255,22 +256,24 @@ func (u *IngestLocationUseCase) Execute(
 	}
 
 	locationUpdate, err := domain.NewLocationUpdate(domain.LocationUpdate{
-		EventID:    u.idGenerator.New("evt"),
-		OccurredAt: u.clock.Now(),
-		TenantID:   tenantID,
-		VehicleID:  vehicleID,
-		DeviceID:   deviceID,
-		IMEI:       command.IMEI,
-		Latitude:   command.Latitude,
-		Longitude:  command.Longitude,
-		SpeedKPH:   command.SpeedKPH,
-		Heading:    command.Heading,
-		AccuracyM:  command.AccuracyM,
-		FixTimeRFC: fixTime,
-		Protocol:   command.Protocol,
-		Alarm:      command.Alarm,
-		FuelLevel:  command.FuelLevel,
-		OdometerM:  command.OdometerM,
+		EventID:        u.idGenerator.New("evt"),
+		OccurredAt:     u.clock.Now(),
+		TenantID:       tenantID,
+		VehicleID:      vehicleID,
+		DeviceID:       deviceID,
+		IMEI:           command.IMEI,
+		Latitude:       command.Latitude,
+		Longitude:      command.Longitude,
+		SpeedKPH:       command.SpeedKPH,
+		Heading:        command.Heading,
+		AccuracyM:      command.AccuracyM,
+		FixTimeRFC:     fixTime,
+		Protocol:       command.Protocol,
+		Alarm:          command.Alarm,
+		SignalStrength: command.SignalStrength,
+		BatteryLevel:   command.BatteryLevel,
+		FuelLevel:      command.FuelLevel,
+		OdometerM:      command.OdometerM,
 	})
 	if err != nil {
 		return IngestLocationResult{}, fmt.Errorf("build location event: %w", err)

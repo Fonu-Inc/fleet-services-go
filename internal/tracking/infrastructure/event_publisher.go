@@ -38,6 +38,7 @@ func (p *EventPublisher) locationEnvelope(event domain.LocationUpdate) eventbus.
 	if event.Alarm != "" {
 		envelope.Data["alarm"] = event.Alarm
 	}
+	putDeviceHealth(envelope.Data, event.SignalStrength, event.BatteryLevel)
 	if event.FuelLevel != nil {
 		envelope.Data["fuel_level"] = *event.FuelLevel
 	}
@@ -120,9 +121,20 @@ func (p *EventPublisher) PublishRoadMatched(ctx context.Context, event domain.Ro
 }
 
 func (p *EventPublisher) PublishDeviceHeartbeat(ctx context.Context, heartbeat domain.DeviceHeartbeat) error {
+	data := map[string]any{"device_id": heartbeat.DeviceID, "imei": heartbeat.IMEI, "protocol": heartbeat.Protocol}
+	putDeviceHealth(data, heartbeat.SignalStrength, heartbeat.BatteryLevel)
 	return p.bus.Publish(ctx, "tm."+heartbeat.TenantID+".device.heartbeat.received", eventbus.EventEnvelope{
 		ID: heartbeat.EventID, TenantID: heartbeat.TenantID, Version: 1,
 		Type: "device.heartbeat.received", OccurredAt: heartbeat.ReceivedAt,
-		Data: map[string]any{"device_id": heartbeat.DeviceID, "imei": heartbeat.IMEI, "protocol": heartbeat.Protocol},
+		Data: data,
 	})
+}
+
+func putDeviceHealth(data map[string]any, signal, battery *float64) {
+	if signal != nil {
+		data["signal_strength"] = *signal
+	}
+	if battery != nil {
+		data["battery_level"] = *battery
+	}
 }

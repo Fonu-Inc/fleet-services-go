@@ -30,6 +30,9 @@ type LocationUpdate struct {
 	// e.g. "hardBraking"), empty when it sent none. Fleet turns harsh-driving
 	// alarms into violations; only trackers with an accelerometer report them.
 	Alarm string
+	// Signal and battery in percent, nil when the tracker did not report them.
+	SignalStrength *float64
+	BatteryLevel   *float64
 	// FuelLevel and OdometerM are passed on only when the device reported them.
 	FuelLevel *float64
 	OdometerM *float64
@@ -56,22 +59,24 @@ func NewLocationUpdate(params LocationUpdate) (LocationUpdate, error) {
 	}
 
 	return LocationUpdate{
-		EventID:    strings.TrimSpace(params.EventID),
-		OccurredAt: params.OccurredAt.UTC(),
-		TenantID:   strings.TrimSpace(params.TenantID),
-		VehicleID:  strings.TrimSpace(params.VehicleID),
-		DeviceID:   strings.TrimSpace(params.DeviceID),
-		IMEI:       strings.TrimSpace(params.IMEI),
-		Latitude:   params.Latitude,
-		Longitude:  params.Longitude,
-		SpeedKPH:   params.SpeedKPH,
-		Heading:    params.Heading,
-		AccuracyM:  params.AccuracyM,
-		FixTimeRFC: strings.TrimSpace(params.FixTimeRFC),
-		Protocol:   strings.TrimSpace(params.Protocol),
-		Alarm:      strings.TrimSpace(params.Alarm),
-		FuelLevel:  params.FuelLevel,
-		OdometerM:  params.OdometerM,
+		EventID:        strings.TrimSpace(params.EventID),
+		OccurredAt:     params.OccurredAt.UTC(),
+		TenantID:       strings.TrimSpace(params.TenantID),
+		VehicleID:      strings.TrimSpace(params.VehicleID),
+		DeviceID:       strings.TrimSpace(params.DeviceID),
+		IMEI:           strings.TrimSpace(params.IMEI),
+		Latitude:       params.Latitude,
+		Longitude:      params.Longitude,
+		SpeedKPH:       params.SpeedKPH,
+		Heading:        params.Heading,
+		AccuracyM:      params.AccuracyM,
+		FixTimeRFC:     strings.TrimSpace(params.FixTimeRFC),
+		Protocol:       strings.TrimSpace(params.Protocol),
+		Alarm:          strings.TrimSpace(params.Alarm),
+		SignalStrength: params.SignalStrength,
+		BatteryLevel:   params.BatteryLevel,
+		FuelLevel:      params.FuelLevel,
+		OdometerM:      params.OdometerM,
 	}, nil
 }
 
