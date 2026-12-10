@@ -17,6 +17,7 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 	"github.com/truckmoov/services-go/pkg/activitylog"
 	httpx "github.com/truckmoov/services-go/pkg/http"
+	"github.com/truckmoov/services-go/pkg/identity"
 )
 
 type activityPublisher interface {
@@ -1190,7 +1191,7 @@ func authenticatedDispatcherTenantID(r *http.Request) (string, int, bool) {
 // organisation; an unknown organisation type counts as one.
 func isLimitedOwnerOperator(role, organizationType string) bool {
 	return strings.EqualFold(strings.TrimSpace(role), "OWNER_OPERATOR") &&
-		strings.TrimSpace(organizationType) != "owner_operator"
+		!identity.OwnerOperatorLedOrganisation(organizationType)
 }
 
 func callerIsLimitedOwnerOperator(r *http.Request) bool {

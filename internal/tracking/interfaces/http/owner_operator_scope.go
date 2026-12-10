@@ -7,11 +7,11 @@ import (
 	"strings"
 
 	httpx "github.com/truckmoov/services-go/pkg/http"
+	"github.com/truckmoov/services-go/pkg/identity"
 )
 
 const (
-	ownerOperatorRole             = "OWNER_OPERATOR"
-	ownerOperatorOrganisationType = "owner_operator"
+	ownerOperatorRole = "OWNER_OPERATOR"
 )
 
 type vehicleScopeReader interface {
@@ -31,7 +31,7 @@ func (h *Handler) vehicleScope(r *http.Request, tenantID string) map[string]bool
 	if !ok || claims.Service != "" || !strings.EqualFold(strings.TrimSpace(claims.Role), ownerOperatorRole) {
 		return nil
 	}
-	if claims.OrganizationType == ownerOperatorOrganisationType {
+	if identity.OwnerOperatorLedOrganisation(claims.OrganizationType) {
 		return nil
 	}
 	scope := map[string]bool{}

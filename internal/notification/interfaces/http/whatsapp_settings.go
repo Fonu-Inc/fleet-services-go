@@ -9,6 +9,7 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 	"github.com/truckmoov/services-go/pkg/activitylog"
 	httpx "github.com/truckmoov/services-go/pkg/http"
+	"github.com/truckmoov/services-go/pkg/identity"
 )
 
 type connectWhatsAppSettingsRequest struct {
@@ -169,7 +170,7 @@ func isWhatsAppSettingsCapableRole(role, organizationType string) bool {
 	case "ENTERPRISE_ADMIN", "AGGREGATOR_ADMIN", "FLEET_ADMIN", "OPERATIONS_MANAGER":
 		return true
 	case "OWNER_OPERATOR":
-		return strings.TrimSpace(organizationType) == "owner_operator"
+		return identity.OwnerOperatorLedOrganisation(organizationType)
 	default:
 		return false
 	}

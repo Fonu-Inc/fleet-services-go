@@ -54,8 +54,7 @@ var opsRoles = map[string]bool{
 }
 
 const (
-	ownerOperatorRole             = "OWNER_OPERATOR"
-	ownerOperatorOrganisationType = "owner_operator"
+	ownerOperatorRole = "OWNER_OPERATOR"
 )
 
 type pushAudience int
@@ -359,7 +358,7 @@ func preferenceOn(recipient PushRecipient, key string) bool {
 // organisation; an unknown organisation type counts as one.
 func limitedOwnerOperator(recipient PushRecipient) bool {
 	return strings.EqualFold(strings.TrimSpace(recipient.Role), ownerOperatorRole) &&
-		recipient.OrganizationType != ownerOperatorOrganisationType
+		!identity.OwnerOperatorLedOrganisation(recipient.OrganizationType)
 }
 
 func holdsMessaging(role, tenantID string) bool {

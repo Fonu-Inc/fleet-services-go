@@ -9,11 +9,11 @@ import (
 
 	"github.com/truckmoov/services-go/internal/dispatch/application"
 	httpx "github.com/truckmoov/services-go/pkg/http"
+	"github.com/truckmoov/services-go/pkg/identity"
 )
 
 const (
-	ownerOperatorRole             = "OWNER_OPERATOR"
-	ownerOperatorOrganisationType = "owner_operator"
+	ownerOperatorRole = "OWNER_OPERATOR"
 )
 
 type ownedVehicleLister interface {
@@ -34,7 +34,7 @@ func limitedOwnerOperatorID(r *http.Request) (string, bool) {
 	if !ok || !strings.EqualFold(strings.TrimSpace(claims.Role), ownerOperatorRole) {
 		return "", false
 	}
-	if claims.OrganizationType == ownerOperatorOrganisationType {
+	if identity.OwnerOperatorLedOrganisation(claims.OrganizationType) {
 		return "", false
 	}
 	return strings.TrimSpace(claims.Subject), true
