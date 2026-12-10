@@ -441,6 +441,17 @@ func TestJobLifecycleUseCase_ListJobsSupportsWeightAmountDeadlineFilters(t *test
 	if len(got) != 1 || got[0].ID != "light" {
 		t.Fatalf("deadline filter expected [light], got %#v", got)
 	}
+	// 18:00 UTC is 19:00 WAT on the 15th, so a Lagos day window catches it; the 16th's does not.
+	lagos := time.FixedZone("WAT", 3600)
+	from, to := time.Date(2026, 3, 15, 0, 0, 0, 0, lagos), time.Date(2026, 3, 15, 23, 59, 59, 0, lagos)
+	got, _ = useCase.ListJobs(context.Background(), "", ListJobsFilter{DeadlineFrom: &from, DeadlineTo: &to})
+	if len(got) != 1 || got[0].ID != "light" {
+		t.Fatalf("deadline range expected [light], got %#v", got)
+	}
+	next := from.Add(24 * time.Hour)
+	if got, _ = useCase.ListJobs(context.Background(), "", ListJobsFilter{DeadlineFrom: &next}); len(got) != 0 {
+		t.Fatalf("deadline from the 16th expected none, got %#v", got)
+	}
 }
 
 func TestJobLifecycleUseCase_CreateAndConfirmDriverStatusRequest(t *testing.T) {

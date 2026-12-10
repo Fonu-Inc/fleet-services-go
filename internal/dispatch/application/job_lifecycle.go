@@ -168,7 +168,11 @@ type ListJobsFilter struct {
 	// CreatedFrom is inclusive, CreatedTo exclusive; nil means unbounded.
 	CreatedFrom *time.Time
 	CreatedTo   *time.Time
-	Scope       *JobScope
+	// DeadlineFrom/DeadlineTo bound the deadline instant inclusively, so a
+	// client can ask for its own local day instead of the UTC day Deadline uses.
+	DeadlineFrom *time.Time
+	DeadlineTo   *time.Time
+	Scope        *JobScope
 }
 
 var (
@@ -751,6 +755,9 @@ func (u *JobLifecycleUseCase) ListJobs(_ context.Context, tenantID string, filte
 		if filter.CreatedTo != nil && !job.CreatedAt.Before(*filter.CreatedTo) {
 			continue
 		}
+		if !jobDeadlineWithin(job, filter.DeadlineFrom, filter.DeadlineTo) {
+			continue
+		}
 		filtered = append(filtered, job)
 	}
 
@@ -793,6 +800,25 @@ func jobDeadlineOnDate(job domain.Job, date time.Time) bool {
 	}
 	d := job.Deadline.UTC()
 	return d.Year() == date.Year() && d.Month() == date.Month() && d.Day() == date.Day()
+}
+
+// jobDeadlineWithin reports whether the job's deadline lies inside the
+// inclusive bounds. With no bounds every job matches; with any bound a job
+// without a deadline does not.
+func jobDeadlineWithin(job domain.Job, from, to *time.Time) bool {
+	if from == nil && to == nil {
+		return true
+	}
+	if job.Deadline == nil {
+		return false
+	}
+	if from != nil && job.Deadline.Before(*from) {
+		return false
+	}
+	if to != nil && job.Deadline.After(*to) {
+		return false
+	}
+	return true
 }
 
 type JobStatusSummary struct {

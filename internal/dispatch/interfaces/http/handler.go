@@ -738,6 +738,8 @@ func (h *Handler) listJobs(w http.ResponseWriter, r *http.Request) {
 		Deadline:     parseOptionalDate(q.Get("deadline")),
 		CreatedFrom:  createdFrom,
 		CreatedTo:    createdTo,
+		DeadlineFrom: parseOptionalInstant(q.Get("deadline_from")),
+		DeadlineTo:   parseOptionalInstant(q.Get("deadline_to")),
 		WeightFromKg: parseOptionalFloat(q.Get("weight_from")),
 		WeightToKg:   parseOptionalFloat(q.Get("weight_to")),
 		Scope:        h.jobScopeFor(r),
@@ -798,6 +800,15 @@ func parseOptionalFloat(raw string) *float64 {
 		return nil
 	}
 	return &v
+}
+
+// parseOptionalInstant parses an RFC3339 timestamp, or nil when absent/unparseable.
+func parseOptionalInstant(raw string) *time.Time {
+	t, err := time.Parse(time.RFC3339, strings.TrimSpace(raw))
+	if err != nil {
+		return nil
+	}
+	return &t
 }
 
 // parseOptionalDate parses a calendar date (YYYY-MM-DD, or a full RFC3339
