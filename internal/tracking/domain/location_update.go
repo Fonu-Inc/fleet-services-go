@@ -33,8 +33,9 @@ type LocationUpdate struct {
 	// Signal and battery in percent, nil when the tracker did not report them.
 	SignalStrength *float64
 	BatteryLevel   *float64
-	// FuelLevel and OdometerM are passed on only when the device reported them.
+	// Fuel in percent of the tank, nil when not reported or not a percentage.
 	FuelLevel *float64
+	// OdometerM is passed on only when the device reported it.
 	OdometerM *float64
 }
 

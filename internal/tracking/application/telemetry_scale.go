@@ -1,6 +1,9 @@
 package application
 
-import "strings"
+import (
+	"math"
+	"strings"
+)
 
 // signalBars is the top of the GSM signal-bar scale a protocol reports in
 // Traccar's rssi attribute. Protocols not listed are read as 3GPP CSQ (0-31).
@@ -51,5 +54,15 @@ func clampPercent(v float64) *float64 {
 		v = 100
 	}
 	v = float64(int(v + 0.5))
+	return &v
+}
+
+// FuelPercent passes a reading through only when it can be a tank percentage;
+// trackers that report litres send values this cannot tell apart, see TD-25.
+func FuelPercent(raw *float64) *float64 {
+	if raw == nil || math.IsNaN(*raw) || *raw < 0 || *raw > 100 {
+		return nil
+	}
+	v := *raw
 	return &v
 }

@@ -272,7 +272,7 @@ func (u *IngestLocationUseCase) Execute(
 		Alarm:          command.Alarm,
 		SignalStrength: command.SignalStrength,
 		BatteryLevel:   command.BatteryLevel,
-		FuelLevel:      command.FuelLevel,
+		FuelLevel:      FuelPercent(command.FuelLevel),
 		OdometerM:      command.OdometerM,
 	})
 	if err != nil {
