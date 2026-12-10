@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -979,6 +980,8 @@ func (h *Handler) smsWebhook(w http.ResponseWriter, r *http.Request) {
 	processed := 0
 	for _, receipt := range receipts {
 		matched, err := h.handleSMSReceiptUseCase.Execute(r.Context(), receipt)
+		// Auth sends OTPs straight to Dotgo, so their receipts match nothing here; this line is their only record.
+		slog.Info("sms_receipt", "id", receipt.ID, "status", receipt.Status, "error_reason", receipt.ErrorReason, "matched", matched)
 		if err != nil {
 			// A failure here is ours, so Dotgo is told to send it again.
 			httpx.WriteError(w, http.StatusBadGateway, err.Error())
