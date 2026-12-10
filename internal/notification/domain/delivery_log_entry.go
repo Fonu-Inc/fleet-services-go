@@ -29,6 +29,9 @@ const (
 	NotificationTypeInstallerDeviceVerificationFailed = "device_verification_failed"
 )
 
+// Sent to the customer, under their tenant, when the installer sets off.
+const NotificationTypeInstallerEnRoute = "installer_en_route"
+
 // DeliveryLogEntry answers "did we tell them", so it stores the message as it
 // was sent. Regenerating it from a template later would show what the template
 // says now, which is not necessarily what the recipient read.
