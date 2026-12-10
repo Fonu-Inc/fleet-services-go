@@ -156,16 +156,20 @@ func authenticatedWhatsAppSettingsTenantID(r *http.Request) (string, int, bool) 
 	if !ok || claims == nil || strings.TrimSpace(claims.TenantID) == "" {
 		return "", http.StatusUnauthorized, false
 	}
-	if !isWhatsAppSettingsCapableRole(claims.Role) {
+	if !isWhatsAppSettingsCapableRole(claims.Role, claims.OrganizationType) {
 		return "", http.StatusForbidden, false
 	}
 	return strings.TrimSpace(claims.TenantID), http.StatusOK, true
 }
 
-func isWhatsAppSettingsCapableRole(role string) bool {
+// An owner operator manages the number only in their own organisation; one
+// brought into someone else's must not read or replace that organisation's number.
+func isWhatsAppSettingsCapableRole(role, organizationType string) bool {
 	switch strings.ToUpper(strings.TrimSpace(role)) {
-	case "ENTERPRISE_ADMIN", "AGGREGATOR_ADMIN", "OWNER_OPERATOR", "FLEET_ADMIN", "OPERATIONS_MANAGER":
+	case "ENTERPRISE_ADMIN", "AGGREGATOR_ADMIN", "FLEET_ADMIN", "OPERATIONS_MANAGER":
 		return true
+	case "OWNER_OPERATOR":
+		return strings.TrimSpace(organizationType) == "owner_operator"
 	default:
 		return false
 	}
