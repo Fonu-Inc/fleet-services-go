@@ -37,6 +37,10 @@ func (h *Handler) notificationPreferences(w http.ResponseWriter, r *http.Request
 	case http.MethodGet:
 		h.getNotificationPreferences(w, r, tenantID)
 	case http.MethodPut:
+		if callerIsLimitedOwnerOperator(r) {
+			httpx.NotFound(w, r)
+			return
+		}
 		h.putNotificationPreferences(w, r, tenantID)
 	default:
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")

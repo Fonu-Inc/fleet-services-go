@@ -263,8 +263,8 @@ func (h *Handler) RegisterRoutes(routes *httpx.Routes) {
 	routes.HandleFunc("/notify/docs/openapi.json", []httpx.Audience{httpx.Public}, httpx.None(), h.docsOpenAPI)
 	routes.HandleFunc("/docs/notification", []httpx.Audience{httpx.Public}, httpx.None(), h.docsUI)
 	routes.HandleFunc("/docs/notification/openapi.json", []httpx.Audience{httpx.Public}, httpx.None(), h.docsOpenAPI)
-	routes.HandleFunc("/notify/messages/send", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), h.sendMessage)
-	routes.HandleFunc("/notify/messages/retry/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), h.retryMessage)
+	routes.HandleFunc("/notify/messages/send", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.sendMessage))
+	routes.HandleFunc("/notify/messages/retry/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.retryMessage))
 	routes.HandleFunc("/notify/system/whatsapp/settings", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemWhatsAppSettings)
 	routes.HandleFunc("/notify/system/whatsapp/settings/", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemWhatsAppSettingsByPath)
 	routes.HandleFunc("/notify/system/whatsapp/conversations", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemWhatsAppConversations)
@@ -282,8 +282,8 @@ func (h *Handler) RegisterRoutes(routes *httpx.Routes) {
 	routes.HandleFunc("/notify/system/whatsapp/canned-replies/", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemCannedReplyByPath)
 	routes.HandleFunc("/notify/whatsapp/settings", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), h.whatsAppSettings)
 	routes.HandleFunc("/notify/whatsapp/settings/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), h.whatsAppSettingsByPath)
-	routes.HandleFunc("/notify/whatsapp/create-template", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), h.createWhatsAppTemplate)
-	routes.HandleFunc("/notify/whatsapp/get-all-templates", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), h.getAllWhatsAppTemplates)
+	routes.HandleFunc("/notify/whatsapp/create-template", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.createWhatsAppTemplate))
+	routes.HandleFunc("/notify/whatsapp/get-all-templates", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.getAllWhatsAppTemplates))
 	routes.HandleFunc("/notify/whatsapp/send-other-template", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), h.sendOtherTemplate)
 	routes.HandleFunc("/notify/whatsapp/send-job-instruction", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), h.sendJobInstruction)
 	routes.HandleFunc("/notify/whatsapp/send-message", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), h.sendWhatsAppTextMessage)
@@ -1184,6 +1184,30 @@ func authenticatedDispatcherTenantID(r *http.Request) (string, int, bool) {
 		return "", http.StatusForbidden, false
 	}
 	return strings.TrimSpace(claims.TenantID), http.StatusOK, true
+}
+
+// isLimitedOwnerOperator is an owner operator brought into someone else's
+// organisation; an unknown organisation type counts as one.
+func isLimitedOwnerOperator(role, organizationType string) bool {
+	return strings.EqualFold(strings.TrimSpace(role), "OWNER_OPERATOR") &&
+		strings.TrimSpace(organizationType) != "owner_operator"
+}
+
+func callerIsLimitedOwnerOperator(r *http.Request) bool {
+	claims, ok := httpx.ClaimsFromRequest(r)
+	return ok && claims != nil && claims.Service == "" && isLimitedOwnerOperator(claims.Role, claims.OrganizationType)
+}
+
+// hiddenFromLimitedOwnerOperators serves tenant-wide messaging routes, which
+// do not exist for a limited owner operator.
+func hiddenFromLimitedOwnerOperators(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if callerIsLimitedOwnerOperator(r) {
+			httpx.NotFound(w, r)
+			return
+		}
+		next(w, r)
+	}
 }
 
 func isDispatcherCapableRole(role string) bool {
