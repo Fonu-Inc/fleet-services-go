@@ -268,8 +268,26 @@ func (v *ValhallaClient) GetTurnByTurnDirections(ctx context.Context, payload []
 // polyline6 per leg (joined strings would not decode as one polyline), the duration in
 // seconds and the distance in kilometres. It neither reorders stops nor consults the solver.
 func (v *ValhallaClient) RoutePreview(ctx context.Context, points []ValhallaLocStruct) ([]string, int64, float64, error) {
+	legs, summary, err := v.RouteLegs(ctx, points)
+	if err != nil {
+		return nil, 0, 0, err
+	}
+	shapes := make([]string, 0, len(legs))
+	for _, leg := range legs {
+		if leg.Shape != "" {
+			shapes = append(shapes, leg.Shape)
+		}
+	}
+	if len(shapes) == 0 {
+		return nil, 0, 0, fmt.Errorf("valhalla route response carried no geometry")
+	}
+	return shapes, int64(math.Round(summary.Time)), summary.Length, nil
+}
+
+// RouteLegs is the truck route through the points in order, kept leg by leg.
+func (v *ValhallaClient) RouteLegs(ctx context.Context, points []ValhallaLocStruct) ([]ValhallaRouteLeg, ValhallaRouteSummary, error) {
 	if len(points) < 2 {
-		return nil, 0, 0, fmt.Errorf("valhalla route requires at least two points")
+		return nil, ValhallaRouteSummary{}, fmt.Errorf("valhalla route requires at least two points")
 	}
 	var output ValhallaRouteResponse
 	err := v.get(ctx, "route", OptimizeRouteInput{
@@ -280,18 +298,34 @@ func (v *ValhallaClient) RoutePreview(ctx context.Context, points []ValhallaLocS
 		DirectionsType: "none",
 	}, &output)
 	if err != nil {
-		return nil, 0, 0, err
+		return nil, ValhallaRouteSummary{}, err
 	}
-	shapes := make([]string, 0, len(output.Trip.Legs))
-	for _, leg := range output.Trip.Legs {
-		if leg.Shape != "" {
-			shapes = append(shapes, leg.Shape)
+	return output.Trip.Legs, output.Trip.Summary, nil
+}
+
+// LegAlternates is up to n other truck drives between two points. Valhalla only offers
+// alternates for two-point routes, and may find fewer than asked or none.
+func (v *ValhallaClient) LegAlternates(ctx context.Context, from, to ValhallaLocStruct, n int) ([]ValhallaRouteLeg, error) {
+	var output ValhallaRouteResponse
+	err := v.get(ctx, "route", OptimizeRouteInput{
+		Locations:      []ValhallaLocStruct{from, to},
+		Costing:        "truck",
+		CostingOptions: truckCostingOptions(),
+		Units:          "kilometers",
+		DirectionsType: "none",
+		Alternates:     n,
+	}, &output)
+	if err != nil {
+		return nil, err
+	}
+	legs := make([]ValhallaRouteLeg, 0, len(output.Alternates))
+	for _, alternate := range output.Alternates {
+		trip := alternate.routeTrip()
+		if len(trip.Legs) > 0 && strings.TrimSpace(trip.Legs[0].Shape) != "" {
+			legs = append(legs, trip.Legs[0])
 		}
 	}
-	if len(shapes) == 0 {
-		return nil, 0, 0, fmt.Errorf("valhalla route response carried no geometry")
-	}
-	return shapes, int64(math.Round(output.Trip.Summary.Time)), output.Trip.Summary.Length, nil
+	return legs, nil
 }
 
 // RouteShape returns the legs' polylines joined with ";" for the overview map, which

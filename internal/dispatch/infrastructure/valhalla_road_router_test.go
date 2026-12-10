@@ -39,7 +39,7 @@ func TestRoadRouter_MatrixReadsDistancesAndLeavesNoRoadNull(t *testing.T) {
 func TestRoadRouter_PreviewReturnsLegShapesAndTotals(t *testing.T) {
 	router := NewValhallaRouteShaper(valhallaReplying(200,
 		`{"trip":{"legs":[{"shape":"aaa"},{"shape":"bbb"}],"summary":{"length":15.67,"time":1643.2}}}`))
-	preview, err := router.Preview(context.Background(), lagos)
+	preview, err := router.Preview(context.Background(), lagos, 0)
 	if err != nil {
 		t.Fatalf("Preview: %v", err)
 	}
@@ -55,7 +55,26 @@ func TestRoadRouter_ValhallaRefusalIsNoRoadRoute(t *testing.T) {
 		t.Fatalf("want ErrNoRoadRoute, got %v", err)
 	}
 	down := NewValhallaRouteShaper(valhallaReplying(503, `upstream unavailable`))
-	if _, err := down.Preview(context.Background(), lagos); err == nil || errors.Is(err, application.ErrNoRoadRoute) {
+	if _, err := down.Preview(context.Background(), lagos, 0); err == nil || errors.Is(err, application.ErrNoRoadRoute) {
 		t.Fatalf("a router outage must not read as no road: %v", err)
+	}
+}
+
+func TestRoadRouter_PreviewAddsAlternativesFromLegAlternates(t *testing.T) {
+	client := NewValhallaClientWithConfig("http://valhalla.test", &http.Client{
+		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			body := `{"trip":{"legs":[{"shape":"main","summary":{"length":12,"time":900}}],"summary":{"length":12,"time":900}}}`
+			if strings.Contains(r.URL.RawQuery, "alternates") {
+				body = `{"trip":{"legs":[{"shape":"main"}]},"alternates":[{"trip":{"legs":[{"shape":"other","summary":{"length":14,"time":840}}]}}]}`
+			}
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+		}),
+	})
+	preview, err := NewValhallaRouteShaper(client).Preview(context.Background(), lagos, 2)
+	if err != nil {
+		t.Fatalf("Preview: %v", err)
+	}
+	if len(preview.Alternatives) != 1 || preview.Alternatives[0].Shapes[0] != "other" || preview.Alternatives[0].DistanceKm != 14 {
+		t.Fatalf("unexpected alternatives %+v", preview.Alternatives)
 	}
 }

@@ -11,12 +11,14 @@ import (
 )
 
 type fakeRoadRouter struct {
-	got []application.RoutePoint
-	err error
+	got             []application.RoutePoint
+	gotAlternatives int
+	err             error
 }
 
-func (f *fakeRoadRouter) Preview(_ context.Context, points []application.RoutePoint) (application.RoutePreview, error) {
+func (f *fakeRoadRouter) Preview(_ context.Context, points []application.RoutePoint, alternatives int) (application.RoutePreview, error) {
 	f.got = points
+	f.gotAlternatives = alternatives
 	return application.RoutePreview{Shapes: []string{"abc"}, ShapeEncoding: "polyline6", DistanceKm: 12.8, DurationSeconds: 1094}, f.err
 }
 
@@ -48,6 +50,15 @@ func TestRoutePreview_ReturnsTheRouterAnswer(t *testing.T) {
 	decodeData(t, res.Body.Bytes(), &preview)
 	if preview.DistanceKm != 12.8 || len(preview.Shapes) != 1 || len(router.got) != 2 {
 		t.Fatalf("unexpected preview %+v, points %+v", preview, router.got)
+	}
+}
+
+func TestRoutePreview_CapsAlternatives(t *testing.T) {
+	router := &fakeRoadRouter{}
+	body := `{"points":[{"latitude":6.4541,"longitude":3.3947},{"latitude":6.5248,"longitude":3.3516}],"alternatives":9}`
+	res := dispatchRequest(t, roadRoutesMux(router), http.MethodPost, "/dispatch/routes/preview", body)
+	if res.Code != http.StatusOK || router.gotAlternatives != application.MaxPreviewAlternatives {
+		t.Fatalf("status %d, alternatives %d", res.Code, router.gotAlternatives)
 	}
 }
 

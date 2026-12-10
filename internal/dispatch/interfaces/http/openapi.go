@@ -1052,6 +1052,12 @@ func dispatchOpenAPISpec() map[string]any {
 								"required": []string{"latitude", "longitude"},
 							},
 						},
+						"alternatives": map[string]any{
+							"type":        "integer",
+							"minimum":     0,
+							"maximum":     2,
+							"description": "Preview only: how many other routes to add, built leg by leg. Values above 2 count as 2.",
+						},
 					},
 					"required": []string{"points"},
 				},
@@ -1062,6 +1068,19 @@ func dispatchOpenAPISpec() map[string]any {
 						"shape_encoding":   map[string]any{"type": "string", "enum": []string{"polyline6"}},
 						"distance_km":      map[string]any{"type": "number"},
 						"duration_seconds": map[string]any{"type": "integer"},
+						"alternatives": map[string]any{
+							"type":        "array",
+							"description": "Other routes through the same points in the same order; absent when none was asked for or found.",
+							"items": map[string]any{
+								"type": "object",
+								"properties": map[string]any{
+									"shapes":           map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+									"distance_km":      map[string]any{"type": "number"},
+									"duration_seconds": map[string]any{"type": "integer"},
+								},
+								"required": []string{"shapes", "distance_km", "duration_seconds"},
+							},
+						},
 					},
 					"required": []string{"shapes", "shape_encoding", "distance_km", "duration_seconds"},
 				},

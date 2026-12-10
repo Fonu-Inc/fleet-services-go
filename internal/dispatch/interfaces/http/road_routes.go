@@ -17,15 +17,17 @@ func (h *Handler) WithRoadRouter(router application.RoadRouter) *Handler {
 }
 
 type routePointsRequest struct {
-	Points []application.RoutePoint `json:"points"`
+	Points       []application.RoutePoint `json:"points"`
+	Alternatives int                      `json:"alternatives,omitempty"`
 }
 
 func (h *Handler) routePreview(w http.ResponseWriter, r *http.Request) {
-	points, ok := h.routePoints(w, r, application.MaxPreviewPoints)
+	req, ok := h.routePoints(w, r, application.MaxPreviewPoints)
 	if !ok {
 		return
 	}
-	preview, err := h.roadRouter.Preview(r.Context(), points)
+	alternatives := min(max(req.Alternatives, 0), application.MaxPreviewAlternatives)
+	preview, err := h.roadRouter.Preview(r.Context(), req.Points, alternatives)
 	if err != nil {
 		writeRoadRouteError(w, err)
 		return
@@ -34,11 +36,11 @@ func (h *Handler) routePreview(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) routeMatrix(w http.ResponseWriter, r *http.Request) {
-	points, ok := h.routePoints(w, r, application.MaxMatrixPoints)
+	req, ok := h.routePoints(w, r, application.MaxMatrixPoints)
 	if !ok {
 		return
 	}
-	matrix, err := h.roadRouter.Matrix(r.Context(), points)
+	matrix, err := h.roadRouter.Matrix(r.Context(), req.Points)
 	if err != nil {
 		writeRoadRouteError(w, err)
 		return
@@ -46,25 +48,25 @@ func (h *Handler) routeMatrix(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteOK(w, http.StatusOK, matrix)
 }
 
-func (h *Handler) routePoints(w http.ResponseWriter, r *http.Request, max int) ([]application.RoutePoint, bool) {
+func (h *Handler) routePoints(w http.ResponseWriter, r *http.Request, maxPoints int) (routePointsRequest, bool) {
+	var req routePointsRequest
 	if r.Method != http.MethodPost {
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return nil, false
+		return req, false
 	}
 	if h.roadRouter == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "road routing is not configured")
-		return nil, false
+		return req, false
 	}
-	var req routePointsRequest
 	if err := decodeJSONBody(r, &req); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return nil, false
+		return req, false
 	}
-	if err := application.ValidateRoutePoints(req.Points, max); err != nil {
+	if err := application.ValidateRoutePoints(req.Points, maxPoints); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
-		return nil, false
+		return req, false
 	}
-	return req.Points, true
+	return req, true
 }
 
 func writeRoadRouteError(w http.ResponseWriter, err error) {

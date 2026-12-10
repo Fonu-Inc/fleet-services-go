@@ -13,7 +13,8 @@ var ErrNoRoadRoute = errors.New("no road route joins these points")
 // RoadRouter routes points a client supplies over the road network, for screens that plan a
 // route before any job exists (the job wizard's route map and stop-order optimiser).
 type RoadRouter interface {
-	Preview(ctx context.Context, points []RoutePoint) (RoutePreview, error)
+	// Preview routes the points in order; alternatives > 0 also asks for up to that many other routes.
+	Preview(ctx context.Context, points []RoutePoint, alternatives int) (RoutePreview, error)
 	Matrix(ctx context.Context, points []RoutePoint) (RouteMatrix, error)
 }
 
@@ -22,6 +23,15 @@ type RoutePreview struct {
 	// One encoded polyline per leg; joined strings would not decode as one polyline.
 	Shapes          []string `json:"shapes"`
 	ShapeEncoding   string   `json:"shape_encoding"`
+	DistanceKm      float64  `json:"distance_km"`
+	DurationSeconds int64    `json:"duration_seconds"`
+	// Other drives through the same points in the same order, when the roads allow any.
+	Alternatives []RouteOption `json:"alternatives,omitempty"`
+}
+
+// RouteOption is one alternative to the preview's route, encoded the same way.
+type RouteOption struct {
+	Shapes          []string `json:"shapes"`
 	DistanceKm      float64  `json:"distance_km"`
 	DurationSeconds int64    `json:"duration_seconds"`
 }
@@ -34,8 +44,9 @@ type RouteMatrix struct {
 
 // Valhalla routes at most 20 locations at once; a matrix costs n² routes, so it stays small.
 const (
-	MaxPreviewPoints = 20
-	MaxMatrixPoints  = 12
+	MaxPreviewPoints       = 20
+	MaxPreviewAlternatives = 2
+	MaxMatrixPoints        = 12
 )
 
 // ValidateRoutePoints rejects too few or too many points and coordinates off the globe.
