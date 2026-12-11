@@ -169,7 +169,7 @@ func (u *DispatchAlertUseCase) Handle(ctx context.Context, envelope eventbus.Eve
 
 	for _, recipient := range setting.Recipients {
 		for _, channel := range setting.Channels {
-			if channel == InAppChannel {
+			if channel == InAppChannel || !reachableOn(channel, recipient) {
 				continue
 			}
 			key := strings.Join([]string{"alert", envelope.ID, recipient, channel}, "|")
@@ -198,6 +198,12 @@ func (u *DispatchAlertUseCase) Handle(ctx context.Context, envelope eventbus.Eve
 		return fmt.Errorf("alert %s: %d delivery attempt(s) failed", alertType, failures)
 	}
 	return nil
+}
+
+// reachableOn reports whether a saved recipient can be sent to on a channel:
+// email goes to addresses, every other channel to phone numbers.
+func reachableOn(channel, recipient string) bool {
+	return (channel == "email") == strings.Contains(recipient, "@")
 }
 
 // suppressionReason explains why an alert will not be sent, or returns "".

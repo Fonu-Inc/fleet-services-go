@@ -113,9 +113,9 @@ func enabled() *AlertSetting {
 	}
 }
 
-func TestAlertReachesEveryRecipientOnEveryChannel(t *testing.T) {
+func TestAlertReachesEachRecipientOnTheChannelsThatFitIt(t *testing.T) {
 	setting := enabled()
-	setting.Recipients = []string{"a@truckmoov.com", "b@truckmoov.com"}
+	setting.Recipients = []string{"a@truckmoov.com", "b@truckmoov.com", "+2348000000000"}
 	setting.Channels = []string{"email", "sms"}
 	useCase, provider, _ := alertHarness(setting, nil)
 
@@ -123,9 +123,9 @@ func TestAlertReachesEveryRecipientOnEveryChannel(t *testing.T) {
 		t.Fatalf("dispatch failed: %v", err)
 	}
 
-	// Two recipients on two channels is four messages, not two.
-	if provider.calls != 4 {
-		t.Fatalf("expected 4 sends, got %d", provider.calls)
+	// Two addresses by email and one number by SMS; never an SMS to an address.
+	if provider.calls != 3 {
+		t.Fatalf("expected 3 sends, got %d", provider.calls)
 	}
 }
 
