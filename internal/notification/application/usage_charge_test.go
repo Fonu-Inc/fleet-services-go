@@ -144,15 +144,28 @@ func TestChargeIsKeyedByMessageIDSoARetryChargesOnce(t *testing.T) {
 }
 
 func TestIsBillable(t *testing.T) {
-	for _, channel := range []string{"sms", "whatsapp", "voice", "ai"} {
+	for _, channel := range []string{"sms", "whatsapp"} {
 		if !IsBillable(channel) {
 			t.Fatalf("%s should be billable", channel)
 		}
 	}
-	for _, channel := range []string{"email", "push", ""} {
+	for _, channel := range []string{"email", "push", "voice", "ai", ""} {
 		if IsBillable(channel) {
 			t.Fatalf("%s should not be billable", channel)
 		}
+	}
+}
+
+func TestSystemManagedRetryIsNotCharged(t *testing.T) {
+	charger := &recordingCharger{}
+	for _, id := range []string{systemMessagePrefix + "evt-1", alertSMSPrefix + "evt-1_u1"} {
+		message := domain.OutboxMessage{ID: id, TenantID: "tenant-a", Channel: "sms"}
+		if err := chargeOutboxMessage(context.Background(), charger, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(charger.charges) != 0 {
+		t.Fatalf("system-managed messages were charged: %+v", charger.charges)
 	}
 }
 

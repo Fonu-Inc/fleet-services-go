@@ -167,7 +167,7 @@ func (f *PushFanout) deliverSMS(ctx context.Context, event pushEvent, severity s
 		if !f.inAudience(ctx, event, recipient) {
 			continue
 		}
-		messageID := "sms_alert_" + strings.ReplaceAll(event.eventID+"_"+recipient.ID, "|", "_")
+		messageID := alertSMSPrefix + strings.ReplaceAll(event.eventID+"_"+recipient.ID, "|", "_")
 		key := strings.Join([]string{"sms_alert", event.eventID, recipient.ID}, "|")
 		if _, sendErr := sendOnce(ctx, f.claims, key, func() error {
 			coalesce := "sms-coalesce|" + recipient.ID + "|" + event.coalesceKey
@@ -182,6 +182,7 @@ func (f *PushFanout) deliverSMS(ctx context.Context, event pushEvent, severity s
 				Content:          body,
 				NotificationType: "alert_sms",
 				MessageID:        messageID,
+				SystemManaged:    true,
 			})
 			if sendErr != nil {
 				_ = f.claims.Release(ctx, coalesce)

@@ -332,6 +332,7 @@ func main() {
 		fleetClient,
 	)
 	handler = handler.WithActiveJobsMap(activeJobsMapUseCase)
+	handler = handler.WithDriverTripSecret(cfg.JWTSecret)
 	if router, ok := routeShaper.(application.RoadRouter); ok {
 		handler = handler.WithRoadRouter(router)
 	}

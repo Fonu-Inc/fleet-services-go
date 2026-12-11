@@ -437,3 +437,59 @@ func floatPtr(v sql.NullFloat64) *float64 {
 	}
 	return &v.Float64
 }
+
+// DailyDriving sums each vehicle's fixes per Lagos day. A hop counts only when
+// the fixes are at most 10 minutes apart and not a GPS jump: moving (5 km/h or
+// more) adds distance and driving time, stopped with the engine on adds idle
+// time. A trip starts at a moving fix with no moving fix in the 10 minutes before
+// it; a night trip starts between 22:00 and 05:00.
+func (r *TimescaleTelemetryRepository) DailyDriving(ctx context.Context, tenantID string, vehicleIDs []string, from, to time.Time) ([]application.DailyDriving, error) {
+	rows, err := r.db.QueryContext(ctx, `
+WITH base AS (
+  SELECT vehicle_id, observed_at, latitude, longitude, COALESCE(speed_kph, 0) AS spd, COALESCE(engine_on, false) AS engine,
+         lag(observed_at) OVER w AS pat, lag(latitude) OVER w AS plat, lag(longitude) OVER w AS plng
+    FROM telemetry_samples
+   WHERE tenant_id = $1 AND vehicle_id = ANY($2) AND observed_at >= $3 AND observed_at < $4 AND NOT no_fix
+  WINDOW w AS (PARTITION BY vehicle_id ORDER BY observed_at)
+), hops AS (
+  SELECT vehicle_id, observed_at, spd, engine,
+         EXTRACT(EPOCH FROM observed_at - pat) / 60 AS dmin,
+         CASE WHEN plat IS NULL THEN 0 ELSE 2 * 6371 * asin(sqrt(
+           power(sin(radians(latitude - plat) / 2), 2) +
+           cos(radians(plat)) * cos(radians(latitude)) * power(sin(radians(longitude - plng) / 2), 2))) END AS km
+    FROM base
+), usage AS (
+  SELECT vehicle_id, (observed_at AT TIME ZONE 'Africa/Lagos')::date AS day,
+         SUM(CASE WHEN dmin > 0 AND dmin <= 10 AND spd >= 5 AND km / (dmin / 60) <= 200 THEN km ELSE 0 END) AS km,
+         SUM(CASE WHEN dmin > 0 AND dmin <= 10 AND spd >= 5 THEN dmin ELSE 0 END) AS driving,
+         SUM(CASE WHEN dmin > 0 AND dmin <= 10 AND spd < 5 AND engine THEN dmin ELSE 0 END) AS idle
+    FROM hops GROUP BY 1, 2
+), moving AS (
+  SELECT vehicle_id, observed_at, lag(observed_at) OVER (PARTITION BY vehicle_id ORDER BY observed_at) AS pmove
+    FROM base WHERE spd >= 5
+), trips AS (
+  SELECT vehicle_id, (observed_at AT TIME ZONE 'Africa/Lagos')::date AS day, COUNT(*) AS trips,
+         COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM observed_at AT TIME ZONE 'Africa/Lagos') >= 22
+                             OR EXTRACT(HOUR FROM observed_at AT TIME ZONE 'Africa/Lagos') < 5) AS night
+    FROM moving WHERE pmove IS NULL OR observed_at - pmove > interval '10 minutes'
+   GROUP BY 1, 2
+)
+SELECT u.vehicle_id, to_char(u.day, 'YYYY-MM-DD'), round(u.km::numeric, 1)::float8, round(u.driving::numeric, 1)::float8,
+       round(u.idle::numeric, 1)::float8, COALESCE(t.trips, 0), COALESCE(t.night, 0)
+  FROM usage u LEFT JOIN trips t ON t.vehicle_id = u.vehicle_id AND t.day = u.day
+ ORDER BY u.vehicle_id, u.day`,
+		tenantID, vehicleIDs, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []application.DailyDriving{}
+	for rows.Next() {
+		var d application.DailyDriving
+		if err := rows.Scan(&d.VehicleID, &d.Date, &d.DistanceKM, &d.DrivingMinutes, &d.IdleMinutes, &d.Trips, &d.NightTrips); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}

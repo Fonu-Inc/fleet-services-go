@@ -192,9 +192,8 @@ func (h *Handler) resendDriverInstruction(w http.ResponseWriter, r *http.Request
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	tenantID, authStatus, ok := authenticatedDispatcherTenantID(r)
+	tenantID, ok := h.jobActorTenantID(w, r, jobID)
 	if !ok {
-		httpx.WriteError(w, authStatus, http.StatusText(authStatus))
 		return
 	}
 

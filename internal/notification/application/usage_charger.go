@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"strings"
 )
 
 // ErrInsufficientFunds means the tenant's wallet does not cover the send. It is
@@ -35,11 +36,19 @@ type UsageCharger interface {
 // billableChannels are the channels the platform charges for. Anything absent
 // here sends without a charge rather than failing: email is carried on the
 // tenant's own mail server and costs the platform nothing.
+// Voice and AI join once a provider carries them; until then a send fails and must not cost anything.
 var billableChannels = map[string]bool{
 	"sms":      true,
 	"whatsapp": true,
-	"voice":    true,
-	"ai":       true,
+}
+
+// Ids of messages the platform sends on its own, so a retry of one is free too.
+const systemMessagePrefix = "sysmsg-"
+
+const alertSMSPrefix = "sms_alert_"
+
+func isSystemManagedMessage(id string) bool {
+	return strings.HasPrefix(id, systemMessagePrefix) || strings.HasPrefix(id, alertSMSPrefix)
 }
 
 // IsBillable reports whether a channel is charged for.

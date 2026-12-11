@@ -291,6 +291,7 @@ type Handler struct {
 	paySettlementUseCase          *application.PaySettlementUseCase
 	listAggregatorActivityUseCase *application.ListAggregatorActivityUseCase
 	activeJobsMapUseCase          *application.ActiveJobsMapUseCase
+	driverTripSecret              []byte
 	jobAttachmentUseCase          *application.JobAttachmentUseCase
 	roadRouter                    application.RoadRouter
 }
@@ -492,6 +493,7 @@ func (h *Handler) RegisterRoutes(routes *httpx.Routes) {
 	routes.HandleFunc("/dispatch/jobs/summary", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), h.jobsSummary)
 	routes.HandleFunc("/dispatch/jobs/map", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), h.activeJobsMap)
 	routes.HandleFunc("/dispatch/jobs/", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), h.jobResource)
+	routes.HandleFunc("/dispatch/driver-trips/", []httpx.Audience{httpx.Public}, httpx.None(), h.driverTrip)
 	routes.HandleFunc("/dispatch/routes/optimize", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), h.optimizeRoute)
 	routes.HandleFunc("/dispatch/routes/preview", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), h.routePreview)
 	routes.HandleFunc("/dispatch/routes/matrix", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), h.routeMatrix)
@@ -667,6 +669,25 @@ func authenticatedDispatcherTenantID(r *http.Request) (string, int, bool) {
 		return "", http.StatusForbidden, false
 	}
 	return strings.TrimSpace(claims.TenantID), http.StatusOK, true
+}
+
+// jobActorTenantID admits dispatchers and owner operators, who run their own
+// trips; an owner operator only reaches jobs in their scope, others read as missing.
+func (h *Handler) jobActorTenantID(w http.ResponseWriter, r *http.Request, jobID string) (string, bool) {
+	claims, ok := httpx.ClaimsFromRequest(r)
+	if !ok || claims == nil || strings.TrimSpace(claims.TenantID) == "" {
+		httpx.WriteError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized))
+		return "", false
+	}
+	if !isDispatcherCapableRole(claims.Role) && !strings.EqualFold(strings.TrimSpace(claims.Role), ownerOperatorRole) {
+		httpx.WriteError(w, http.StatusForbidden, http.StatusText(http.StatusForbidden))
+		return "", false
+	}
+	if !h.jobsVisible(r, h.jobScopeFor(r), jobID) {
+		httpx.NotFound(w, r)
+		return "", false
+	}
+	return strings.TrimSpace(claims.TenantID), true
 }
 
 func isDispatcherCapableRole(role string) bool {
@@ -893,6 +914,8 @@ func (h *Handler) jobResource(w http.ResponseWriter, r *http.Request) {
 		h.recordDriverInstructionOutcome(w, r, jobID)
 	case "resend-instruction":
 		h.resendDriverInstruction(w, r, jobID)
+	case "driver-link":
+		h.driverTripLink(w, r, jobID)
 	case "attachments":
 		h.addJobAttachment(w, r, jobID)
 	default:
@@ -1190,9 +1213,8 @@ func (h *Handler) updateJobLifecycleStatus(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
-	tenantID, authStatus, ok := authenticatedDispatcherTenantID(r)
+	tenantID, ok := h.jobActorTenantID(w, r, jobID)
 	if !ok {
-		httpx.WriteError(w, authStatus, http.StatusText(authStatus))
 		return
 	}
 
@@ -1271,20 +1293,11 @@ func (h *Handler) confirmDriverStatusRequest(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	claims, ok := httpx.ClaimsFromRequest(r)
-	if !ok || claims == nil {
-		httpx.WriteError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized))
+	tenantID, ok := h.jobActorTenantID(w, r, jobID)
+	if !ok {
 		return
 	}
-	if !isDispatcherCapableRole(claims.Role) {
-		httpx.WriteError(w, http.StatusForbidden, http.StatusText(http.StatusForbidden))
-		return
-	}
-	tenantID := strings.TrimSpace(claims.TenantID)
-	if tenantID == "" {
-		httpx.WriteError(w, http.StatusUnauthorized, "authenticated tenant context is required")
-		return
-	}
+	claims, _ := httpx.ClaimsFromRequest(r)
 	confirmedBy := firstNonEmptyDispatchValue(claims.Subject, claims.Email)
 
 	job, request, err := h.jobLifecycleUseCase.ConfirmDriverStatusRequest(r.Context(), application.ConfirmDriverStatusRequestCommand{

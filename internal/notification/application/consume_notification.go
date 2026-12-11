@@ -47,6 +47,7 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 		Content:          content,
 		NotificationType: notificationType,
 		MessageID:        stableMessageID(envelope.ID),
+		SystemManaged:    true,
 	})
 	if isTerminalChargeRefusal(err) {
 		u.log.Warn("notification_charge_refused", "tenant", envelope.TenantID, "event", envelope.ID, "error", err)
@@ -62,7 +63,7 @@ func stableMessageID(envelopeID string) string {
 	if envelopeID == "" {
 		return ""
 	}
-	return "msg-" + envelopeID
+	return systemMessagePrefix + envelopeID
 }
 
 func stableConversationMessageID(envelopeID string) string {

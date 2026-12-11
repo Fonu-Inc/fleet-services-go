@@ -120,6 +120,7 @@ func (h *Handler) RegisterRoutes(routes *httpx.Routes) {
 	routes.HandleFunc("/tracking/vehicles", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.tracking"), h.listVehicles)
 	routes.HandleFunc("/tracking/vehicles/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.tracking"), h.vehiclesResource)
 	routes.HandleFunc("/tracking/trips/stats", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.tracking"), h.tripStatsHandler)
+	routes.HandleFunc("/tracking/insights/daily", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.tracking"), h.dailyDrivingHandler)
 	routes.HandleFunc("/tracking/devices/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.devices"), h.deviceResource)
 	routes.HandleFunc("/tracking/ws", []httpx.Audience{httpx.Admin}, httpx.On("admin.devices"), h.wsBridge.ServeHTTP)
 	routes.HandleFunc("/tracking/internal/gate/blocked-devices", []httpx.Audience{httpx.Service}, httpx.None(), h.blockedDevices)
@@ -426,6 +427,47 @@ func (h *Handler) vehicleHistoryBatch(w http.ResponseWriter, r *http.Request) {
 
 type tripStatsRequest struct {
 	Trips []application.TripWindow `json:"trips"`
+}
+
+// dailyDrivingHandler answers GET /tracking/insights/daily?vehicle_ids=a,b&days=30.
+func (h *Handler) dailyDrivingHandler(w http.ResponseWriter, r *http.Request) {
+	if h.tripStats == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "telemetry query is not configured")
+		return
+	}
+	if r.Method != http.MethodGet {
+		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	tenantID, ok := h.resolveTenantID(r)
+	if !ok {
+		httpx.WriteError(w, http.StatusUnauthorized, "authenticated tenant context is required")
+		return
+	}
+	vehicleIDs := []string{}
+	for _, id := range strings.Split(r.URL.Query().Get("vehicle_ids"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			vehicleIDs = append(vehicleIDs, id)
+		}
+	}
+	days, err := strconv.Atoi(r.URL.Query().Get("days"))
+	if err != nil {
+		days = 30
+	}
+	if scope := h.vehicleScope(r, tenantID); scope != nil && len(vehicleIDs) > 0 && !inVehicleScope(scope, vehicleIDs...) {
+		httpx.NotFound(w, r)
+		return
+	}
+	rows, err := h.tripStats.Daily(r.Context(), tenantID, vehicleIDs, days)
+	if errors.Is(err, application.ErrInvalidDailyRequest) {
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "could not read daily driving")
+		return
+	}
+	httpx.WriteOK(w, http.StatusOK, rows)
 }
 
 func (h *Handler) tripStatsHandler(w http.ResponseWriter, r *http.Request) {

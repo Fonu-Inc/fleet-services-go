@@ -19,6 +19,9 @@ type SendMessageCommand struct {
 	// MessageID makes the message id, and so the charge reference, stable
 	// across redeliveries. Empty means a fresh id.
 	MessageID string
+	// SystemManaged marks a text the platform sends on its own (alerts, sign-in
+	// codes, account notices). The tenant never pays for those.
+	SystemManaged bool
 }
 
 type SendMessageUseCase struct {
@@ -93,7 +96,7 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 	// Charged before the provider is called, never after. A prepaid wallet has
 	// to be able to refuse, and once the provider has accepted the message the
 	// money is spent whatever the balance says.
-	if err := u.chargeForSend(ctx, message); err != nil {
+	if err := u.chargeForSend(ctx, message, command.SystemManaged); err != nil {
 		err = fmt.Errorf("usage charge failed: %w", err)
 		message = message.MarkFailed(u.clock.Now())
 		if saveErr := u.repository.Save(message); saveErr != nil {
@@ -130,12 +133,15 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 // charger means charging is not configured in this deployment, which must not
 // silently stop every send. The system tenant is the platform itself, so its
 // sends are logged but never debited.
-func (u *SendMessageUseCase) chargeForSend(ctx context.Context, message domain.OutboxMessage) error {
+func (u *SendMessageUseCase) chargeForSend(ctx context.Context, message domain.OutboxMessage, systemManaged bool) error {
+	if systemManaged {
+		return nil
+	}
 	return chargeOutboxMessage(ctx, u.usageCharger, message)
 }
 
 func chargeOutboxMessage(ctx context.Context, charger UsageCharger, message domain.OutboxMessage) error {
-	if charger == nil || !IsBillable(message.Channel) || message.TenantID == identity.SystemTenantID {
+	if charger == nil || !IsBillable(message.Channel) || message.TenantID == identity.SystemTenantID || isSystemManagedMessage(message.ID) {
 		return nil
 	}
 
