@@ -46,7 +46,7 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 		Recipient:        recipient,
 		Content:          content,
 		NotificationType: notificationType,
-		MessageID:        stableMessageID(envelope.ID),
+		MessageID:        systemMessageID(envelope.ID),
 		SystemManaged:    true,
 	})
 	if isTerminalChargeRefusal(err) {
@@ -59,11 +59,19 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 	return nil
 }
 
-func stableMessageID(envelopeID string) string {
+// systemMessageID keeps redeliveries on one id and marks the notice as system-managed, so a retry is free too.
+func systemMessageID(envelopeID string) string {
 	if envelopeID == "" {
 		return ""
 	}
 	return systemMessagePrefix + envelopeID
+}
+
+func stableMessageID(envelopeID string) string {
+	if envelopeID == "" {
+		return ""
+	}
+	return "msg-" + envelopeID
 }
 
 func stableConversationMessageID(envelopeID string) string {

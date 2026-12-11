@@ -150,9 +150,10 @@ func buildChargedConsumeUseCase(provider *fakeMessageProvider, charger UsageChar
 	return NewConsumeNotificationUseCase(send, testSigningSecret, slog.Default()), repo
 }
 
-func TestConsumeRedeliveryChargesWithTheSameReference(t *testing.T) {
-	charger := &recordingCharger{}
-	uc, _ := buildChargedConsumeUseCase(&fakeMessageProvider{status: "sent"}, charger)
+func TestConsumeNoticeIsNeverChargedAndKeepsOneIDAcrossRedelivery(t *testing.T) {
+	charger := &recordingCharger{err: ErrInsufficientFunds}
+	provider := &fakeMessageProvider{status: "sent"}
+	uc, repo := buildChargedConsumeUseCase(provider, charger)
 	envelope := makeNotificationEnvelope("+23400000001", "hi", "sms")
 	envelope.ID = "evt-42"
 	envelope = signedEnvelope(envelope)
@@ -163,57 +164,14 @@ func TestConsumeRedeliveryChargesWithTheSameReference(t *testing.T) {
 		}
 	}
 
-	if len(charger.charges) != 2 || charger.charges[0].Reference != charger.charges[1].Reference {
-		t.Fatalf("redelivery changed the reference: %+v", charger.charges)
+	if len(charger.charges) != 0 {
+		t.Fatalf("a platform notice was charged: %+v", charger.charges)
 	}
-	if charger.charges[0].Reference != "msg-evt-42" {
-		t.Fatalf("reference not derived from the envelope id: %q", charger.charges[0].Reference)
+	if _, ok := repo.FindByID(systemMessagePrefix + "evt-42"); !ok {
+		t.Fatal("expected the notice stored under an id derived from the envelope")
 	}
-}
-
-func TestConsumeRedeliveryDebitsOnceWithIdempotentCharger(t *testing.T) {
-	charger := &idempotentCharger{settled: map[string]bool{}}
-	uc, _ := buildChargedConsumeUseCase(&fakeMessageProvider{status: "sent"}, charger)
-	envelope := makeNotificationEnvelope("+23400000001", "hi", "sms")
-	envelope.ID = "evt-7"
-	envelope = signedEnvelope(envelope)
-
-	_ = uc.Handle(context.Background(), envelope)
-	_ = uc.Handle(context.Background(), envelope)
-
-	if charger.debits != 1 {
-		t.Fatalf("expected one debit across redelivery, got %d", charger.debits)
-	}
-}
-
-func TestConsumeInsufficientFundsIsTerminalAndRecordedFailed(t *testing.T) {
-	provider := &fakeMessageProvider{status: "sent"}
-	uc, repo := buildChargedConsumeUseCase(provider, &recordingCharger{err: ErrInsufficientFunds})
-	envelope := makeNotificationEnvelope("+23400000001", "hi", "sms")
-	envelope.ID = "evt-9"
-	envelope = signedEnvelope(envelope)
-
-	if err := uc.Handle(context.Background(), envelope); err != nil {
-		t.Fatalf("a refused charge must be acked, got %v", err)
-	}
-
-	message, ok := repo.FindByID("msg-evt-9")
-	if !ok || message.Status != "failed" {
-		t.Fatalf("expected the message recorded as failed, got %+v ok=%v", message, ok)
-	}
-	if provider.calls != 0 {
-		t.Fatalf("provider called %d times despite the refusal", provider.calls)
-	}
-}
-
-func TestConsumeTransientChargeErrorStillRedelivers(t *testing.T) {
-	uc, _ := buildChargedConsumeUseCase(&fakeMessageProvider{status: "sent"}, &recordingCharger{err: errors.New("auth down")})
-	envelope := makeNotificationEnvelope("+23400000001", "hi", "sms")
-	envelope.ID = "evt-1"
-	envelope = signedEnvelope(envelope)
-
-	if err := uc.Handle(context.Background(), envelope); err == nil {
-		t.Fatal("expected the error to propagate for redelivery")
+	if provider.calls != 2 {
+		t.Fatalf("expected the notice sent despite an empty wallet, got %d sends", provider.calls)
 	}
 }
 
