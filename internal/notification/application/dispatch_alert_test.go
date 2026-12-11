@@ -305,6 +305,7 @@ func TestAlertClaimingAnotherTenantIsRefused(t *testing.T) {
 func TestAlertIsAlwaysSentAsTheSystemTenant(t *testing.T) {
 	setting := enabled()
 	setting.Channels = []string{"sms"}
+	setting.Recipients = []string{"+2348000000000"}
 	useCase, provider, charger := alertHarness(setting, nil)
 
 	if err := useCase.Handle(context.Background(), alertEvent("critical")); err != nil {

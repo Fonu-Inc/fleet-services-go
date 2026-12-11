@@ -26,7 +26,7 @@ func (f *fakeEventClaims) Release(_ context.Context, key string) error {
 
 func TestReplayedSignedAlertSendsOncePerRecipientAndChannel(t *testing.T) {
 	setting := enabled()
-	setting.Recipients = []string{"a@truckmoov.com", "b@truckmoov.com"}
+	setting.Recipients = []string{"a@truckmoov.com", "b@truckmoov.com", "+2348000000000", "+2348000000001"}
 	setting.Channels = []string{"email", "sms"}
 	useCase, provider, _ := alertHarness(setting, nil)
 	event := deliveredOn(t, "tm.system.alert.raised", alertEvent("critical"), true)
