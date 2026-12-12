@@ -124,6 +124,8 @@ func NewFleetVehicleScopeReader(baseURL string, caller *identity.Caller, httpCli
 	}
 }
 
+// VehicleScope is the whole tenant only on an explicit null; a reply without
+// vehicleIds is an error, never the whole tenant.
 func (r *FleetVehicleScopeReader) VehicleScope(ctx context.Context, tenantID, userID string) ([]string, bool, error) {
 	key := tenantID + "|" + userID
 	r.mu.Lock()
@@ -134,19 +136,20 @@ func (r *FleetVehicleScopeReader) VehicleScope(ctx context.Context, tenantID, us
 	}
 
 	var payload struct {
-		Data *struct {
-			VehicleIDs *[]string `json:"vehicleIds"`
-		} `json:"data"`
+		Data map[string]json.RawMessage `json:"data"`
 	}
 	if err := getInternal(ctx, r.httpClient, r.caller, "fleet", tenantID, r.baseURL+"/fleet/internal/live-scope/"+url.PathEscape(userID), &payload); err != nil {
 		return nil, false, fmt.Errorf("read live scope: %w", err)
 	}
-	if payload.Data == nil {
-		return nil, false, fmt.Errorf("read live scope: no data")
+	raw, ok := payload.Data["vehicleIds"]
+	if !ok {
+		return nil, false, fmt.Errorf("read live scope: no vehicleIds")
 	}
-	scope := cachedVehicleScope{wholeTenant: payload.Data.VehicleIDs == nil, expiresAt: r.now().Add(vehicleScopeCacheTTL)}
+	scope := cachedVehicleScope{wholeTenant: strings.TrimSpace(string(raw)) == "null", expiresAt: r.now().Add(vehicleScopeCacheTTL)}
 	if !scope.wholeTenant {
-		scope.vehicleIDs = *payload.Data.VehicleIDs
+		if err := json.Unmarshal(raw, &scope.vehicleIDs); err != nil {
+			return nil, false, fmt.Errorf("read live scope: %w", err)
+		}
 	}
 
 	r.mu.Lock()

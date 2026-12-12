@@ -47,6 +47,7 @@ func TestFleetVehicleScopeReader(t *testing.T) {
 	replies := map[string]string{
 		"/fleet/internal/live-scope/listed": `{"status":true,"data":{"vehicleIds":["v1","v2"]}}`,
 		"/fleet/internal/live-scope/whole":  `{"status":true,"data":{"vehicleIds":null}}`,
+		"/fleet/internal/live-scope/empty":  `{"status":true,"data":{}}`,
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		reply, ok := replies[r.URL.Path]
@@ -65,6 +66,9 @@ func TestFleetVehicleScopeReader(t *testing.T) {
 	}
 	if _, whole, err := reader.VehicleScope(ctx, "t", "whole"); err != nil || !whole {
 		t.Fatalf("null means the whole tenant: %v %v", whole, err)
+	}
+	if _, whole, err := reader.VehicleScope(ctx, "t", "empty"); err == nil || whole {
+		t.Fatal("a reply without vehicleIds is an error, never the whole tenant")
 	}
 	if _, whole, err := reader.VehicleScope(ctx, "t", "unknown"); err == nil || whole {
 		t.Fatal("a refused scope is an error, never the whole tenant")

@@ -33,7 +33,7 @@ func (h *Handler) notificationPreferences(w http.ResponseWriter, r *http.Request
 		httpx.WriteError(w, http.StatusServiceUnavailable, "notification preferences are not configured")
 		return
 	}
-	if callerIsLimitedOwnerOperator(r) {
+	if callerHasNoTenantAccess(r) {
 		httpx.NotFound(w, r)
 		return
 	}

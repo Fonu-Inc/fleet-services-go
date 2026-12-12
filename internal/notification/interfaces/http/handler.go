@@ -266,9 +266,9 @@ func (h *Handler) RegisterRoutes(routes *httpx.Routes) {
 	routes.HandleFunc("/notify/docs/openapi.json", []httpx.Audience{httpx.Public}, httpx.None(), h.docsOpenAPI)
 	routes.HandleFunc("/docs/notification", []httpx.Audience{httpx.Public}, httpx.None(), h.docsUI)
 	routes.HandleFunc("/docs/notification/openapi.json", []httpx.Audience{httpx.Public}, httpx.None(), h.docsOpenAPI)
-	routes.HandleFunc("/notify/messages/send", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.sendMessage))
+	routes.HandleFunc("/notify/messages/send", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), hiddenFromNoAccessCallers(h.sendMessage))
 	routes.HandleFunc("/notify/internal/send", []httpx.Audience{httpx.Service}, httpx.None(), h.internalSend)
-	routes.HandleFunc("/notify/messages/retry/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.retryMessage))
+	routes.HandleFunc("/notify/messages/retry/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromNoAccessCallers(h.retryMessage))
 	routes.HandleFunc("/notify/system/whatsapp/settings", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemWhatsAppSettings)
 	routes.HandleFunc("/notify/system/whatsapp/settings/", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemWhatsAppSettingsByPath)
 	routes.HandleFunc("/notify/system/whatsapp/conversations", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemWhatsAppConversations)
@@ -286,8 +286,8 @@ func (h *Handler) RegisterRoutes(routes *httpx.Routes) {
 	routes.HandleFunc("/notify/system/whatsapp/canned-replies/", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemCannedReplyByPath)
 	routes.HandleFunc("/notify/whatsapp/settings", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), h.whatsAppSettings)
 	routes.HandleFunc("/notify/whatsapp/settings/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), h.whatsAppSettingsByPath)
-	routes.HandleFunc("/notify/whatsapp/create-template", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.createWhatsAppTemplate))
-	routes.HandleFunc("/notify/whatsapp/get-all-templates", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.getAllWhatsAppTemplates))
+	routes.HandleFunc("/notify/whatsapp/create-template", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromNoAccessCallers(h.createWhatsAppTemplate))
+	routes.HandleFunc("/notify/whatsapp/get-all-templates", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromNoAccessCallers(h.getAllWhatsAppTemplates))
 	routes.HandleFunc("/notify/whatsapp/send-other-template", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), h.sendOtherTemplate)
 	routes.HandleFunc("/notify/whatsapp/send-job-instruction", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), h.sendJobInstruction)
 	routes.HandleFunc("/notify/whatsapp/send-message", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), h.sendWhatsAppTextMessage)
@@ -1192,23 +1192,22 @@ func authenticatedDispatcherTenantID(r *http.Request) (string, int, bool) {
 	return strings.TrimSpace(claims.TenantID), http.StatusOK, true
 }
 
-// isLimitedOwnerOperator is an owner operator brought into someone else's
-// organisation; an unknown organisation type counts as one.
-func isLimitedOwnerOperator(role, organizationType string) bool {
-	return strings.EqualFold(strings.TrimSpace(role), "OWNER_OPERATOR") &&
-		!identity.OwnerOperatorLedOrganisation(organizationType)
-}
-
-func callerIsLimitedOwnerOperator(r *http.Request) bool {
+// callerHasNoTenantAccess backs up WithCurrentAccess, which already drops
+// such a caller's claims when auth can be asked.
+func callerHasNoTenantAccess(r *http.Request) bool {
 	claims, ok := httpx.ClaimsFromRequest(r)
-	return ok && claims != nil && claims.Service == "" && isLimitedOwnerOperator(claims.Role, claims.OrganizationType)
+	return ok && hasNoTenantAccess(claims)
 }
 
-// hiddenFromLimitedOwnerOperators serves tenant-wide messaging routes, which
-// do not exist for a limited owner operator.
-func hiddenFromLimitedOwnerOperators(next http.HandlerFunc) http.HandlerFunc {
+func hasNoTenantAccess(claims *httpx.AuthClaims) bool {
+	return claims != nil && claims.Service == "" && identity.NoTenantAccess(claims.Role, claims.OrganizationType)
+}
+
+// hiddenFromNoAccessCallers serves tenant-wide messaging routes, which do not
+// exist for a caller with no tenant access.
+func hiddenFromNoAccessCallers(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if callerIsLimitedOwnerOperator(r) {
+		if callerHasNoTenantAccess(r) {
 			httpx.NotFound(w, r)
 			return
 		}

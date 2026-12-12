@@ -268,8 +268,6 @@ type Handler struct {
 	sendJobInstructionUseCase *application.SendJobInstructionUseCase
 	activityPublisher         *activitylog.Publisher
 	fleetClient               *infrastructure.FleetClient
-	ownedVehicles             ownedVehicleLister
-	ownedDrivers              ownedDriverLister
 	createJobOfferUseCase     *application.CreateJobOfferUseCase
 	acceptJobOfferUseCase     *application.AcceptJobOfferUseCase
 	declineJobOfferUseCase    *application.DeclineJobOfferUseCase
@@ -372,10 +370,6 @@ func NewHandler(
 		sendJobInstructionUseCase: sendJobInstructionUseCase,
 		activityPublisher:         activityPublisher,
 		fleetClient:               fleetClient,
-	}
-	if fleetClient != nil {
-		handler.ownedVehicles = fleetClient
-		handler.ownedDrivers = fleetClient
 	}
 	return handler
 }
@@ -489,32 +483,32 @@ func (h *Handler) RegisterRoutes(routes *httpx.Routes) {
 	routes.HandleFunc("/dispatch/docs/openapi.json", []httpx.Audience{httpx.Public}, httpx.None(), h.docsOpenAPI)
 	routes.HandleFunc("/docs/dispatch", []httpx.Audience{httpx.Public}, httpx.None(), h.docsUI)
 	routes.HandleFunc("/docs/dispatch/openapi.json", []httpx.Audience{httpx.Public}, httpx.None(), h.docsOpenAPI)
-	routes.HandleFunc("/dispatch/jobs", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), h.jobsCollection)
-	routes.HandleFunc("/dispatch/jobs/summary", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), h.jobsSummary)
-	routes.HandleFunc("/dispatch/jobs/map", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), h.activeJobsMap)
-	routes.HandleFunc("/dispatch/jobs/", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), h.jobResource)
+	routes.HandleFunc("/dispatch/jobs", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.jobsCollection))
+	routes.HandleFunc("/dispatch/jobs/summary", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.jobsSummary))
+	routes.HandleFunc("/dispatch/jobs/map", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.activeJobsMap))
+	routes.HandleFunc("/dispatch/jobs/", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.jobResource))
 	routes.HandleFunc("/dispatch/driver-trips/", []httpx.Audience{httpx.Public}, httpx.None(), h.driverTrip)
-	routes.HandleFunc("/dispatch/routes/optimize", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), h.optimizeRoute)
-	routes.HandleFunc("/dispatch/routes/preview", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), h.routePreview)
-	routes.HandleFunc("/dispatch/routes/matrix", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), h.routeMatrix)
+	routes.HandleFunc("/dispatch/routes/optimize", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.optimizeRoute))
+	routes.HandleFunc("/dispatch/routes/preview", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.routePreview))
+	routes.HandleFunc("/dispatch/routes/matrix", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.routeMatrix))
 	// Legacy contract kept for existing integrations that publish status events directly.
-	routes.HandleFunc("/dispatch/jobs/status", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), h.updateStatus)
-	routes.HandleFunc("/dispatch/job-offers", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), hiddenFromOwnerOperators(h.jobOffers))
-	routes.HandleFunc("/dispatch/job-offers/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), hiddenFromOwnerOperators(h.jobOfferByPath))
-	routes.HandleFunc("/dispatch/job-offers/capacity", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), hiddenFromOwnerOperators(h.jobOfferCapacity))
-	routes.HandleFunc("/dispatch/aggregator/summary", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorSummary))
-	routes.HandleFunc("/dispatch/aggregator/operators", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorOperators))
-	routes.HandleFunc("/dispatch/aggregator/operators/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorOperatorByPath))
-	routes.HandleFunc("/dispatch/aggregator/invites/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorInviteByPath))
-	routes.HandleFunc("/dispatch/aggregator/sub-dispatch", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorSubDispatchQueue))
-	routes.HandleFunc("/dispatch/aggregator/sub-dispatch/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorSubDispatchByPath))
-	routes.HandleFunc("/dispatch/aggregator/performance", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorPerformance))
-	routes.HandleFunc("/dispatch/aggregator/top-operators", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorTopOperators))
-	routes.HandleFunc("/dispatch/aggregator/ratings", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorRatings))
-	routes.HandleFunc("/dispatch/aggregator/settlements", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorSettlements))
-	routes.HandleFunc("/dispatch/aggregator/settlements/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorSettlementByPath))
-	routes.HandleFunc("/dispatch/aggregator/activity", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorActivity))
-	routes.HandleFunc("/dispatch/aggregator/compliance-snapshot", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), hiddenFromOwnerOperators(h.aggregatorComplianceSnapshot))
+	routes.HandleFunc("/dispatch/jobs/status", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.updateStatus))
+	routes.HandleFunc("/dispatch/job-offers", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.jobOffers))
+	routes.HandleFunc("/dispatch/job-offers/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.jobOfferByPath))
+	routes.HandleFunc("/dispatch/job-offers/capacity", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.jobOfferCapacity))
+	routes.HandleFunc("/dispatch/aggregator/summary", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorSummary))
+	routes.HandleFunc("/dispatch/aggregator/operators", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorOperators))
+	routes.HandleFunc("/dispatch/aggregator/operators/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorOperatorByPath))
+	routes.HandleFunc("/dispatch/aggregator/invites/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorInviteByPath))
+	routes.HandleFunc("/dispatch/aggregator/sub-dispatch", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorSubDispatchQueue))
+	routes.HandleFunc("/dispatch/aggregator/sub-dispatch/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorSubDispatchByPath))
+	routes.HandleFunc("/dispatch/aggregator/performance", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorPerformance))
+	routes.HandleFunc("/dispatch/aggregator/top-operators", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorTopOperators))
+	routes.HandleFunc("/dispatch/aggregator/ratings", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorRatings))
+	routes.HandleFunc("/dispatch/aggregator/settlements", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorSettlements))
+	routes.HandleFunc("/dispatch/aggregator/settlements/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorSettlementByPath))
+	routes.HandleFunc("/dispatch/aggregator/activity", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorActivity))
+	routes.HandleFunc("/dispatch/aggregator/compliance-snapshot", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.aggregator"), notForOwnerOperators(h.aggregatorComplianceSnapshot))
 }
 
 func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
@@ -679,12 +673,8 @@ func (h *Handler) jobActorTenantID(w http.ResponseWriter, r *http.Request, jobID
 		httpx.WriteError(w, http.StatusUnauthorized, http.StatusText(http.StatusUnauthorized))
 		return "", false
 	}
-	if !isDispatcherCapableRole(claims.Role) && !strings.EqualFold(strings.TrimSpace(claims.Role), ownerOperatorRole) {
+	if !isDispatcherCapableRole(claims.Role) {
 		httpx.WriteError(w, http.StatusForbidden, http.StatusText(http.StatusForbidden))
-		return "", false
-	}
-	if !h.jobsVisible(r, h.jobScopeFor(r), jobID) {
-		httpx.NotFound(w, r)
 		return "", false
 	}
 	return strings.TrimSpace(claims.TenantID), true
@@ -716,7 +706,7 @@ func (h *Handler) jobsSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	summary, err := h.jobLifecycleUseCase.SummarizeJobs(r.Context(), tenantID, h.jobScopeFor(r))
+	summary, err := h.jobLifecycleUseCase.SummarizeJobs(r.Context(), tenantID, nil)
 	if err != nil {
 		respondLifecycleError(w, err)
 		return
@@ -763,7 +753,6 @@ func (h *Handler) listJobs(w http.ResponseWriter, r *http.Request) {
 		DeadlineTo:   parseOptionalInstant(q.Get("deadline_to")),
 		WeightFromKg: parseOptionalFloat(q.Get("weight_from")),
 		WeightToKg:   parseOptionalFloat(q.Get("weight_to")),
-		Scope:        h.jobScopeFor(r),
 	}
 
 	jobs, err := h.jobLifecycleUseCase.ListJobs(r.Context(), tenantID, filter)
@@ -800,7 +789,7 @@ func (h *Handler) activeJobsMap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.activeJobsMapUseCase.Execute(r.Context(), tenantID, h.jobScopeFor(r))
+	result, err := h.activeJobsMapUseCase.Execute(r.Context(), tenantID, nil)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
@@ -872,12 +861,6 @@ func (h *Handler) jobResource(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusNotFound, "not found")
 		return
 	}
-	scope := h.jobScopeFor(r)
-	if !h.jobsVisible(r, scope, jobID) {
-		writeJobNotFound(w)
-		return
-	}
-
 	switch action {
 	case "":
 		switch r.Method {
@@ -893,7 +876,7 @@ func (h *Handler) jobResource(w http.ResponseWriter, r *http.Request) {
 	case "scheduling":
 		h.updateJobScheduling(w, r, jobID)
 	case "assign":
-		h.assignJob(w, r, jobID, scope)
+		h.assignJob(w, r, jobID)
 	case "cancel":
 		h.cancelJob(w, r, jobID)
 	case "acknowledge":
@@ -1071,7 +1054,7 @@ func (h *Handler) updateJobScheduling(w http.ResponseWriter, r *http.Request, jo
 	})
 }
 
-func (h *Handler) assignJob(w http.ResponseWriter, r *http.Request, jobID string, scope *application.JobScope) {
+func (h *Handler) assignJob(w http.ResponseWriter, r *http.Request, jobID string) {
 	if r.Method != http.MethodPost {
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
@@ -1080,14 +1063,6 @@ func (h *Handler) assignJob(w http.ResponseWriter, r *http.Request, jobID string
 	var req assignJobRequest
 	if err := decodeJSONBody(r, &req); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return
-	}
-	if !allowsNamedVehicle(scope, req.VehicleID) {
-		httpx.WriteError(w, http.StatusNotFound, "vehicle not found")
-		return
-	}
-	if !h.allowsNamedDriver(r, req.DriverID) {
-		httpx.WriteError(w, http.StatusNotFound, "driver not found")
 		return
 	}
 
@@ -1516,10 +1491,6 @@ func (h *Handler) updateStatus(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	if scope := h.jobScopeFor(r); !h.jobsVisible(r, scope, req.JobID) || !allowsNamedVehicle(scope, req.VehicleID) || !h.allowsNamedDriver(r, req.DriverID) {
-		writeJobNotFound(w)
-		return
-	}
 
 	tenantID, ok := h.requireTenantID(w, r)
 	if !ok {
@@ -1556,10 +1527,6 @@ func (h *Handler) optimizeRoute(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.routingUseCase == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "routing is not configured")
-		return
-	}
-	if !h.jobsVisible(r, h.jobScopeFor(r), req.JobIDs...) {
-		writeJobNotFound(w)
 		return
 	}
 

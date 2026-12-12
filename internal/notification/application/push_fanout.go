@@ -398,11 +398,14 @@ func (f *PushFanout) wants(ctx context.Context, event pushEvent, recipient PushR
 // inAudience is whether the event is the recipient's to hear about at all,
 // whatever the channel.
 func (f *PushFanout) inAudience(ctx context.Context, event pushEvent, recipient PushRecipient) bool {
+	if noTenantAccess(recipient) {
+		return false
+	}
 	if event.audience == audienceUser {
 		return recipient.ID == event.userID
 	}
 	if event.audience == audienceMessaging {
-		return !limitedOwnerOperator(recipient) && holdsMessaging(recipient.Role, event.tenantID)
+		return holdsMessaging(recipient.Role, event.tenantID)
 	}
 	if opsRoles[recipient.Role] {
 		return true
@@ -506,11 +509,9 @@ func preferenceOn(recipient PushRecipient, key string) bool {
 	return !set || on
 }
 
-// limitedOwnerOperator is an owner operator seated in someone else's
-// organisation; an unknown organisation type counts as one.
-func limitedOwnerOperator(recipient PushRecipient) bool {
-	return strings.EqualFold(strings.TrimSpace(recipient.Role), ownerOperatorRole) &&
-		!identity.OwnerOperatorLedOrganisation(recipient.OrganizationType)
+// noTenantAccess is a recipient who gets nothing at all; see identity.NoTenantAccess.
+func noTenantAccess(recipient PushRecipient) bool {
+	return identity.NoTenantAccess(recipient.Role, recipient.OrganizationType)
 }
 
 func holdsMessaging(role, tenantID string) bool {

@@ -15,6 +15,14 @@ func TestEveryRoleHasABundleInItsOwnPortal(t *testing.T) {
 	if !slices.Contains(RolePermissions("DISPATCHER", "t1"), "tenant.dispatch.manage") {
 		t.Fatal("expected a dispatcher to manage dispatch")
 	}
+	for _, held := range RolePermissions("OWNER_OPERATOR", "t1") {
+		if slices.Contains([]string{"tenant.dispatch.read", "tenant.drivers.read", "tenant.waybills.read", "tenant.aggregator.read"}, held) {
+			t.Fatalf("an owner operator has no jobs or drivers, but holds %s", held)
+		}
+	}
+	if !slices.Contains(RolePermissions("OWNER_OPERATOR", "t1"), "tenant.vehicles.manage") {
+		t.Fatal("expected an owner operator to manage their vehicles")
+	}
 	if RolePermissions("PLATFORM_ADMIN", "t1") != nil {
 		t.Fatal("a system role inside a tenant must hold nothing")
 	}

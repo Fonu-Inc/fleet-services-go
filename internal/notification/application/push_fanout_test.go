@@ -213,7 +213,7 @@ func TestPushHonoursEachPreference(t *testing.T) {
 
 func TestOwnerOperatorOnlyHearsAboutVehiclesInScope(t *testing.T) {
 	ctx := context.Background()
-	operator := PushRecipient{ID: "oo", Role: "OWNER_OPERATOR"}
+	operator := PushRecipient{ID: "oo", Role: "OWNER_OPERATOR", OrganizationType: "owner_operator"}
 	cases := []struct {
 		name  string
 		scope stubScope
@@ -237,6 +237,18 @@ func TestOwnerOperatorOnlyHearsAboutVehiclesInScope(t *testing.T) {
 	_ = h.fanout.HandleJobOffer(ctx, envelope("e3", "job.offer.created", map[string]any{"job_id": "j"}))
 	if len(h.provider.sent) != 0 {
 		t.Fatalf("an event with no vehicle is tenant-wide and only for ops roles: %+v", h.provider.sent)
+	}
+}
+
+func TestNoPushReachesAnyoneWithNoTenantAccess(t *testing.T) {
+	h := newPushHarness([]PushRecipient{
+		{ID: "untyped", Role: "OWNER_OPERATOR"},
+		{ID: "guest", Role: "OWNER_OPERATOR", OrganizationType: "enterprise"},
+		{ID: "fp", Role: "ENTERPRISE_ADMIN", OrganizationType: "fleet_provider"},
+	}, stubScope{wholeTenant: true})
+	_ = h.fanout.HandleAlert(context.Background(), alertEnvelope("e1", "road_speeding", "high", "veh-1"))
+	if len(h.provider.sent) != 0 {
+		t.Fatalf("want no pushes, got %+v", h.provider.sent)
 	}
 }
 
