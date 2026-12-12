@@ -7,7 +7,7 @@ import (
 )
 
 func TestBuildStreamConfig(t *testing.T) {
-	cfg := buildStreamConfig("truckmoov_events")
+	cfg := buildStreamConfig("truckmoov_events", []string{"tm.*.>"})
 
 	if cfg.Name != "truckmoov_events" {
 		t.Fatalf("expected name truckmoov_events, got %q", cfg.Name)
@@ -24,12 +24,10 @@ func TestBuildStreamConfig(t *testing.T) {
 	if cfg.Discard != nats.DiscardOld {
 		t.Fatalf("expected DiscardOld, got %v", cfg.Discard)
 	}
-	// Replicas is intentionally left at the zero value (NATS default: 1)
-	// until cluster health is confirmed post-deploy — see the comment on
-	// buildStreamConfig. This assertion is a deliberate regression guard:
-	// bumping it without that verification can crash-loop every Go service.
+	// An unformed cluster refusing R3 on the main stream would crash-loop
+	// every Go service; replication belongs on the notification stream.
 	if cfg.Replicas != 0 {
-		t.Fatalf("expected Replicas to be left unset (0, NATS default 1) until cluster health is verified, got %d", cfg.Replicas)
+		t.Fatalf("expected Replicas to be left unset (0, NATS default 1), got %d", cfg.Replicas)
 	}
 }
 

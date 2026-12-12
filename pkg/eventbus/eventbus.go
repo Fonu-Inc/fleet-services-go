@@ -72,6 +72,9 @@ type natsEventBus struct {
 	signingSecret     string
 	ingestPublishWait IngestPublishWait
 	warnUnsigned      sync.Once
+
+	notification       NotificationStream
+	notificationActive bool
 }
 
 // Option adjusts a bus at construction. Existing callers pass none.
@@ -110,22 +113,16 @@ func sanitizeJetStreamName(streamName string) string {
 // buildStreamConfig is factored out of New so its fields (retention, bounds,
 // replication) can be unit tested without a live NATS connection.
 //
-// Replicas is intentionally left unset (NATS default: 1). The NATS
-// StatefulSet (see truckmoov-gitops/manifests/platform/base/nats-statefulset.yaml)
-// currently runs as a 3-node cluster capable of R3, but the stream itself has
-// not yet been bumped to Replicas:3 pending manual confirmation that the
-// cluster has actually formed a healthy quorum post-deploy — requesting R3
-// against a cluster that hasn't finished forming would fail stream
-// creation/update, and that error is fatal at service startup (see
-// cmd/*/main.go), taking down every Go service at once. Bump this only after
-// verifying cluster health (e.g. `nats server list` or the /varz endpoint on
-// port 8222 across all three pods shows a formed cluster).
-func buildStreamConfig(streamName string) *nats.StreamConfig {
+// Replicas is left unset (NATS default: 1) on this high-rate stream; requesting
+// R3 against a cluster that has not formed would fail stream creation, which
+// is fatal at start-up for every Go service. Notifications get R3 on their own
+// stream instead, where a failure is not fatal (see streams.go).
+func buildStreamConfig(streamName string, subjects []string) *nats.StreamConfig {
 	// Bounded retention so a high-rate stream can never fill the data PVC and
 	// stall JetStream. Discard oldest once limits are hit.
 	return &nats.StreamConfig{
 		Name:              streamName,
-		Subjects:          []string{"tm.*.>"},
+		Subjects:          subjects,
 		Storage:           nats.FileStorage,
 		Retention:         nats.LimitsPolicy,
 		Discard:           nats.DiscardOld,
@@ -203,23 +200,22 @@ func New(ctx context.Context, natsURL, streamName string, creds Credentials, log
 		return nil, fmt.Errorf("init jetstream: %w", err)
 	}
 
-	streamCfg := buildStreamConfig(effectiveStreamName)
-	if _, infoErr := js.StreamInfo(effectiveStreamName); infoErr != nil {
-		if _, err = js.AddStream(streamCfg); err != nil {
-			_ = nc.Drain()
-			return nil, fmt.Errorf("add stream %q: %w", effectiveStreamName, err)
-		}
-	} else if _, err = js.UpdateStream(streamCfg); err != nil {
-		_ = nc.Drain()
-		return nil, fmt.Errorf("update stream %q: %w", effectiveStreamName, err)
-	}
-
-	_ = ctx
-	log.Info("nats_eventbus_ready", "url", natsURL, "stream", effectiveStreamName)
 	bus := &natsEventBus{log: log, nc: nc, js: js, streamName: effectiveStreamName, ingestPublishWait: IngestPublishWaitFlush}
 	for _, opt := range opts {
 		opt(bus)
 	}
+
+	mainSplit, err := ensureMainStream(js, effectiveStreamName)
+	if err != nil {
+		_ = nc.Drain()
+		return nil, err
+	}
+	if bus.notification.Name != "" {
+		bus.notificationActive = ensureNotificationStream(js, effectiveStreamName, mainSplit, bus.notification, log)
+	}
+
+	_ = ctx
+	log.Info("nats_eventbus_ready", "url", natsURL, "stream", effectiveStreamName, "notification_stream_active", bus.notificationActive)
 	return bus, nil
 }
 
@@ -316,27 +312,10 @@ func (b *natsEventBus) BeginPublishCore(_ context.Context, subject string, envel
 }
 
 func (b *natsEventBus) Subscribe(_ context.Context, subject, durable string, handler Handler) (Subscription, error) {
-	sub, err := b.js.QueueSubscribe(
-		subject,
-		durable,
-		func(msg *nats.Msg) {
-			var envelope EventEnvelope
-			if unmarshalErr := json.Unmarshal(msg.Data, &envelope); unmarshalErr != nil {
-				b.log.Warn("event_unmarshal_failed", "error", unmarshalErr.Error())
-				_ = msg.Ack()
-				return
-			}
-
-			envelope.Subject = msg.Subject
-			if handleErr := handler(context.Background(), envelope); handleErr != nil {
-				b.log.Warn("event_handler_failed", "error", handleErr.Error(), "subject", subject)
-				retryOrTerminate(msg, b.log, subject, func(attempts uint64) error {
-					return b.deadLetter(msg.Subject, envelope, attempts, handleErr)
-				})
-				return
-			}
-			_ = msg.Ack()
-		},
+	if b.notificationActive && IsNotificationSubject(subject) {
+		return b.subscribeNotification(subject, durable, handler)
+	}
+	sub, err := b.js.QueueSubscribe(subject, durable, b.deliver(subject, handler),
 		nats.Durable(durable),
 		nats.ManualAck(),
 		nats.AckExplicit(),
@@ -348,6 +327,76 @@ func (b *natsEventBus) Subscribe(_ context.Context, subject, durable string, han
 
 	b.log.Info("event_subscription_ready", "subject", subject, "durable", durable)
 	return sub, nil
+}
+
+// subscribeNotification reads the notification stream from its first message:
+// it starts empty and a work queue only holds unsent work. The durable left on
+// the main stream from before the split keeps draining its backlog, and is
+// deleted once empty; each message lives in one stream only, so nothing is
+// sent twice.
+func (b *natsEventBus) subscribeNotification(subject, durable string, handler Handler) (Subscription, error) {
+	sub, err := b.js.QueueSubscribe(subject, durable, b.deliver(subject, handler),
+		nats.BindStream(b.notification.Name),
+		nats.Durable(durable),
+		nats.ManualAck(),
+		nats.AckExplicit(),
+		nats.DeliverAll(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("subscribe to %s: %w", subject, err)
+	}
+	subs := multiSubscription{sub}
+	if legacy := b.drainLegacy(subject, durable, handler); legacy != nil {
+		subs = append(subs, legacy)
+	}
+	b.log.Info("event_subscription_ready", "subject", subject, "durable", durable, "stream", b.notification.Name)
+	return subs, nil
+}
+
+func (b *natsEventBus) drainLegacy(subject, durable string, handler Handler) Subscription {
+	info, err := b.js.ConsumerInfo(b.streamName, durable)
+	if err != nil {
+		return nil
+	}
+	if info.NumPending == 0 && info.NumAckPending == 0 {
+		if err := b.js.DeleteConsumer(b.streamName, durable); err != nil {
+			b.log.Warn("legacy_consumer_delete_failed", "stream", b.streamName, "durable", durable, "error", err.Error())
+		} else {
+			b.log.Info("legacy_consumer_deleted", "stream", b.streamName, "durable", durable)
+		}
+		return nil
+	}
+	sub, err := b.js.QueueSubscribe(subject, durable, b.deliver(subject, handler),
+		nats.Bind(b.streamName, durable),
+		nats.ManualAck(),
+	)
+	if err != nil {
+		b.log.Error("legacy_consumer_drain_failed", "stream", b.streamName, "durable", durable, "pending", info.NumPending, "error", err.Error())
+		return nil
+	}
+	b.log.Info("legacy_consumer_draining", "stream", b.streamName, "durable", durable, "pending", info.NumPending)
+	return sub
+}
+
+func (b *natsEventBus) deliver(subject string, handler Handler) nats.MsgHandler {
+	return func(msg *nats.Msg) {
+		var envelope EventEnvelope
+		if unmarshalErr := json.Unmarshal(msg.Data, &envelope); unmarshalErr != nil {
+			b.log.Warn("event_unmarshal_failed", "error", unmarshalErr.Error())
+			_ = msg.Ack()
+			return
+		}
+
+		envelope.Subject = msg.Subject
+		if handleErr := handler(context.Background(), envelope); handleErr != nil {
+			b.log.Warn("event_handler_failed", "error", handleErr.Error(), "subject", subject)
+			retryOrTerminate(msg, b.log, subject, func(attempts uint64) error {
+				return b.deadLetter(msg.Subject, envelope, attempts, handleErr)
+			})
+			return
+		}
+		_ = msg.Ack()
+	}
 }
 
 // Ping reports the broker as reachable only when the connection is live and a

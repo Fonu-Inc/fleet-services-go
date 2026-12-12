@@ -159,7 +159,14 @@ func main() {
 		}
 	}
 
-	bus, err := eventbus.New(ctx, cfg.NATSURL, cfg.NATSStream, eventbus.Credentials{User: cfg.NATSUser, Password: cfg.NATSPassword}, log, eventbus.WithSigningSecret(cfg.EventSigningSecret))
+	bus, err := eventbus.New(ctx, cfg.NATSURL, cfg.NATSStream, eventbus.Credentials{User: cfg.NATSUser, Password: cfg.NATSPassword}, log,
+		eventbus.WithSigningSecret(cfg.EventSigningSecret),
+		eventbus.WithNotificationStream(eventbus.NotificationStream{
+			Name:     cfg.NATSNotificationStream,
+			Replicas: cfg.NATSNotificationStreamReplicas,
+			MaxBytes: int64(cfg.NATSNotificationStreamMaxBytes),
+		}),
+	)
 	if err != nil {
 		log.Error("eventbus_init_failed", "error", err.Error())
 		os.Exit(1)
