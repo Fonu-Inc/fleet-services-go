@@ -57,11 +57,15 @@ func (q Requirement) declared() bool {
 }
 
 // permitted reports whether a user holds what the route needs. When auth
-// could not be asked, the user's role bundle stands in.
+// could not be asked, the user's role bundle stands in, less anything behind
+// a feature flag for a tenant user, whose features are then unknown.
 func permitted(claims *AuthClaims, q Requirement, method string) bool {
 	held := claims.Permissions
 	if held == nil {
 		held = identity.RolePermissions(claims.Role, claims.TenantID)
+		if claims.Portal == identity.PortalTenant && claims.Features == nil {
+			held = slices.DeleteFunc(slices.Clone(held), identity.IsFeatureGated)
+		}
 	}
 	for _, permission := range q.needed(method) {
 		if !slices.Contains(held, permission) {

@@ -136,8 +136,10 @@ func TestAUserLackingTheRoutePermissionIsRefusedOnceEnforced(t *testing.T) {
 	mux := http.NewServeMux()
 	routes := NewRoutes(mux, true, nil, nil).EnforcePermissions(true)
 	routes.HandleFunc("/jobs", []Audience{Tenant}, On("tenant.dispatch"), ok)
-	finance := &AuthClaims{Role: "FINANCE_VIEWER", TenantID: "t1", Portal: identity.PortalTenant}
-	dispatcher := &AuthClaims{Role: "DISPATCHER", TenantID: "t1", Portal: identity.PortalTenant}
+	features := []string{"dispatch_jobs"}
+	finance := &AuthClaims{Role: "FINANCE_VIEWER", TenantID: "t1", Portal: identity.PortalTenant, Features: features}
+	dispatcher := &AuthClaims{Role: "DISPATCHER", TenantID: "t1", Portal: identity.PortalTenant, Features: features}
+	unknown := &AuthClaims{Role: "DISPATCHER", TenantID: "t1", Portal: identity.PortalTenant}
 	post := func(claims *AuthClaims) int {
 		res := httptest.NewRecorder()
 		mux.ServeHTTP(res, withClaims(httptest.NewRequest(http.MethodPost, "/jobs", nil), claims))
@@ -149,6 +151,9 @@ func TestAUserLackingTheRoutePermissionIsRefusedOnceEnforced(t *testing.T) {
 	}
 	if got := post(finance); got != 404 {
 		t.Fatalf("a finance viewer only reads dispatch, got %d", got)
+	}
+	if got := post(unknown); got != 404 {
+		t.Fatalf("with features unknown nothing behind a flag is usable, got %d", got)
 	}
 	if got := serve(routes, mux, "/jobs", finance).Code; got != 200 {
 		t.Fatalf("a finance viewer may read, got %d", got)
@@ -215,7 +220,7 @@ func TestASwitchedOffFeatureIsRefusedEvenWhilePermissionsOnlyLog(t *testing.T) {
 	}{
 		{off, 404},
 		{on, 200},
-		{unknown, 200},
+		{unknown, 404},
 		{staff, 200},
 		{fleetCall, 200},
 	}

@@ -39,9 +39,10 @@ type AuthClaims struct {
 	Features []string
 }
 
-// HasFeature is false only when auth listed the user's features without key.
+// HasFeature is true only when auth listed the key among the user's
+// features: a flag nobody could read is not on.
 func (c *AuthClaims) HasFeature(key string) bool {
-	return c.Features == nil || slices.Contains(c.Features, key)
+	return slices.Contains(c.Features, key)
 }
 
 // WithAuthContext attaches the caller's claims when the request carries a
