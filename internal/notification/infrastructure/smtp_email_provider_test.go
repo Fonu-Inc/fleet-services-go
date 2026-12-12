@@ -2,7 +2,12 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"io"
+	"mime"
+	"mime/multipart"
+	"net/mail"
 	"strings"
 	"testing"
 
@@ -193,5 +198,54 @@ func TestSMTPEmailProviderDefaultsToPlainText(t *testing.T) {
 	}
 	if !strings.Contains(sender.message, "Content-Type: text/plain; charset=\"utf-8\"") {
 		t.Fatalf("expected plain text:\n%s", sender.message)
+	}
+}
+
+func TestSMTPEmailProviderWritesAttachmentsAsMultipartMixed(t *testing.T) {
+	sender := &recordingSMTPSender{}
+	provider := newProvider(sender)
+	pdf := []byte("%PDF-1.4 invoice body")
+	ctx := domain.WithAttachments(domain.WithContentType(context.Background(), "html"),
+		[]domain.Attachment{{Filename: "Invoice-INV-1.pdf", ContentType: "application/pdf", Data: pdf}})
+
+	if _, err := provider.Send(ctx, "tenant-a", "email", "ops@carrier.ng", "Your invoice\n\n<p>Paid</p>"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	msg, err := mail.ReadMessage(strings.NewReader(sender.message))
+	if err != nil {
+		t.Fatalf("read message: %v", err)
+	}
+	mediaType, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+	if err != nil || mediaType != "multipart/mixed" {
+		t.Fatalf("content type %q: %v", mediaType, err)
+	}
+	reader := multipart.NewReader(msg.Body, params["boundary"])
+	body, err := reader.NextPart()
+	if err != nil || !strings.HasPrefix(body.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("body part: %v", err)
+	}
+	attachment, err := reader.NextPart()
+	if err != nil {
+		t.Fatalf("attachment part: %v", err)
+	}
+	if attachment.FileName() != "Invoice-INV-1.pdf" || attachment.Header.Get("Content-Transfer-Encoding") != "base64" {
+		t.Fatalf("attachment headers: %v", attachment.Header)
+	}
+	raw, _ := io.ReadAll(attachment)
+	decoded, err := base64.StdEncoding.DecodeString(strings.ReplaceAll(string(raw), "\r\n", ""))
+	if err != nil || string(decoded) != string(pdf) {
+		t.Fatalf("attachment bytes %q: %v", decoded, err)
+	}
+}
+
+func TestSMTPEmailProviderRefusesOversizedAttachments(t *testing.T) {
+	sender := &recordingSMTPSender{}
+	ctx := domain.WithAttachments(context.Background(),
+		[]domain.Attachment{{Filename: "a.pdf", ContentType: "application/pdf", Data: make([]byte, domain.MaxAttachmentBytes+1)}})
+	if _, err := newProvider(sender).Send(ctx, "tenant-a", "email", "ops@carrier.ng", "S\n\nB"); !errors.Is(err, domain.ErrAttachmentsTooLarge) {
+		t.Fatalf("expected too large, got %v", err)
+	}
+	if sender.calls != 0 {
+		t.Fatal("oversized message was sent")
 	}
 }

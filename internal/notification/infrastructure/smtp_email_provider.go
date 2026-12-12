@@ -2,7 +2,10 @@ package infrastructure
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"mime"
@@ -81,7 +84,12 @@ func (p *SMTPEmailMessageProvider) Send(ctx context.Context, _ string, channel, 
 		return domain.StatusFailed, errors.New("content is required")
 	}
 
-	message := p.buildMessage(address.Address, subject, body, domain.ContentTypeFrom(ctx))
+	attachments := domain.AttachmentsFrom(ctx)
+	if err := domain.ValidateAttachments(attachments); err != nil {
+		return domain.StatusFailed, err
+	}
+
+	message := p.buildMessage(address.Address, subject, body, domain.ContentTypeFrom(ctx), attachments)
 	if err := p.sender.Send(ctx, p.fromAddress, []string{address.Address}, message); err != nil {
 		return domain.StatusFailed, fmt.Errorf("send email: %w", err)
 	}
@@ -95,7 +103,7 @@ func (p *SMTPEmailMessageProvider) validateConfiguration() error {
 	return nil
 }
 
-func (p *SMTPEmailMessageProvider) buildMessage(recipient, subject, body, contentType string) []byte {
+func (p *SMTPEmailMessageProvider) buildMessage(recipient, subject, body, contentType string, attachments []domain.Attachment) []byte {
 	mimeType := "text/plain"
 	if contentType == domain.ContentTypeHTML {
 		mimeType = "text/html"
@@ -107,10 +115,51 @@ func (p *SMTPEmailMessageProvider) buildMessage(recipient, subject, body, conten
 		"Subject: " + mime.QEncoding.Encode("utf-8", subject),
 		"Date: " + time.Now().UTC().Format(time.RFC1123Z),
 		"MIME-Version: 1.0",
+	}
+	bodyHeaders := []string{
 		"Content-Type: " + mimeType + "; charset=\"utf-8\"",
 		"Content-Transfer-Encoding: 8bit",
 	}
-	return []byte(strings.Join(headers, "\r\n") + "\r\n\r\n" + normalizeLineEndings(body) + "\r\n")
+	if len(attachments) == 0 {
+		headers = append(headers, bodyHeaders...)
+		return []byte(strings.Join(headers, "\r\n") + "\r\n\r\n" + normalizeLineEndings(body) + "\r\n")
+	}
+
+	boundary := "tm-" + randomBoundary()
+	headers = append(headers, "Content-Type: multipart/mixed; boundary=\""+boundary+"\"")
+	var out strings.Builder
+	out.WriteString(strings.Join(headers, "\r\n") + "\r\n\r\n")
+	out.WriteString("--" + boundary + "\r\n")
+	out.WriteString(strings.Join(bodyHeaders, "\r\n") + "\r\n\r\n")
+	out.WriteString(normalizeLineEndings(body) + "\r\n")
+	for _, attachment := range attachments {
+		filename := mime.QEncoding.Encode("utf-8", attachment.Filename)
+		out.WriteString("--" + boundary + "\r\n")
+		out.WriteString("Content-Type: " + attachment.ContentType + "; name=\"" + filename + "\"\r\n")
+		out.WriteString("Content-Transfer-Encoding: base64\r\n")
+		out.WriteString("Content-Disposition: attachment; filename=\"" + filename + "\"\r\n\r\n")
+		writeBase64Lines(&out, attachment.Data)
+	}
+	out.WriteString("--" + boundary + "--\r\n")
+	return []byte(out.String())
+}
+
+func randomBoundary() string {
+	buf := make([]byte, 16)
+	_, _ = rand.Read(buf)
+	return hex.EncodeToString(buf)
+}
+
+// writeBase64Lines wraps at 76 characters as RFC 2045 requires.
+func writeBase64Lines(out *strings.Builder, data []byte) {
+	encoded := base64.StdEncoding.EncodeToString(data)
+	for len(encoded) > 76 {
+		out.WriteString(encoded[:76] + "\r\n")
+		encoded = encoded[76:]
+	}
+	if encoded != "" {
+		out.WriteString(encoded + "\r\n")
+	}
 }
 
 // splitSubjectAndBody lets a caller put the subject on the first line followed

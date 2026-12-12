@@ -7,6 +7,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/truckmoov/services-go/internal/notification/domain"
 	"github.com/truckmoov/services-go/pkg/eventbus"
 )
 
@@ -24,8 +25,10 @@ func dataText(data map[string]any, key string) string {
 }
 
 // SignatureFor must match notificationSignature in the TypeScript services.
+// The attachments digest is appended only when there are attachments, so
+// events without them sign exactly as before.
 func SignatureFor(secret string, envelope eventbus.EventEnvelope) string {
-	payload := strings.Join([]string{
+	fields := []string{
 		"notification.send.v1",
 		envelope.TenantID,
 		envelope.ID,
@@ -33,7 +36,11 @@ func SignatureFor(secret string, envelope eventbus.EventEnvelope) string {
 		dataText(envelope.Data, "recipient"),
 		dataText(envelope.Data, "notification_type"),
 		dataText(envelope.Data, "content"),
-	}, signatureSeparator)
+	}
+	if digest := domain.AttachmentsDigest(envelope.Data["attachments"]); digest != "" {
+		fields = append(fields, digest)
+	}
+	payload := strings.Join(fields, signatureSeparator)
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write([]byte(payload))
 	return hex.EncodeToString(mac.Sum(nil))

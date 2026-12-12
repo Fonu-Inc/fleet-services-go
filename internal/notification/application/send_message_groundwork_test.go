@@ -14,12 +14,14 @@ type capturingProvider struct {
 	calls       int
 	content     string
 	contentType string
+	attachments []domain.Attachment
 }
 
 func (p *capturingProvider) Send(ctx context.Context, _, _, _, content string) (string, error) {
 	p.calls++
 	p.content = content
 	p.contentType = domain.ContentTypeFrom(ctx)
+	p.attachments = domain.AttachmentsFrom(ctx)
 	return domain.StatusSent, nil
 }
 

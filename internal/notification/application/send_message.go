@@ -30,6 +30,8 @@ type SendMessageCommand struct {
 	// WithholdBody stores only the subject line: the body may carry a link
 	// that signs the reader in or resets a password.
 	WithholdBody bool
+	// Attachments go to the provider only; the outbox and delivery log never hold them.
+	Attachments []domain.Attachment
 }
 
 type SendMessageUseCase struct {
@@ -85,6 +87,10 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 		return existing, nil
 	}
 
+	if err := domain.ValidateAttachments(command.Attachments); err != nil {
+		return domain.OutboxMessage{}, err
+	}
+
 	storedContent := domain.MaskOTP(command.Content, command.OTP)
 	if command.WithholdBody {
 		storedContent = domain.WithholdBody(command.Content)
@@ -101,7 +107,8 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 		CreatedAt:   now,
 		UpdatedAt:   now,
 		ContentType: domain.NormalizeContentType(command.ContentType),
-		Masked:      storedContent != command.Content,
+		// A retry could not resend the attachments, so it is refused like a withheld body.
+		Masked: storedContent != command.Content || len(command.Attachments) > 0,
 	})
 	if err != nil {
 		return domain.OutboxMessage{}, fmt.Errorf("build outbox message: %w", err)
@@ -124,7 +131,8 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 		return message, err
 	}
 
-	sent, sendErr := sendViaProvider(domain.WithContentType(ctx, message.ContentType), u.provider, message.TenantID, message.Channel, message.Recipient, strings.TrimSpace(command.Content))
+	providerCtx := domain.WithAttachments(domain.WithContentType(ctx, message.ContentType), command.Attachments)
+	sent, sendErr := sendViaProvider(providerCtx, u.provider, message.TenantID, message.Channel, message.Recipient, strings.TrimSpace(command.Content))
 	if sendErr != nil {
 		message = message.MarkFailed(u.clock.Now())
 	} else {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/truckmoov/services-go/internal/notification/domain"
 	"github.com/truckmoov/services-go/pkg/eventbus"
 )
 
@@ -42,7 +43,16 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 		channel = "whatsapp"
 	}
 
-	_, err := u.send.Execute(ctx, SendMessageCommand{
+	attachments, err := domain.ParseAttachments(envelope.Data["attachments"])
+	if err == nil && len(attachments) > 0 && channel != "email" {
+		err = errors.New("attachments are only supported on email")
+	}
+	if err != nil {
+		u.log.Error("notification_send_invalid_attachments", "tenant", envelope.TenantID, "event", envelope.ID, "error", err)
+		return nil
+	}
+
+	_, err = u.send.Execute(ctx, SendMessageCommand{
 		TenantID:         envelope.TenantID,
 		Channel:          channel,
 		Recipient:        recipient,
@@ -50,6 +60,7 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 		NotificationType: notificationType,
 		ContentType:      contentType,
 		WithholdBody:     withholdBody,
+		Attachments:      attachments,
 		MessageID:        systemMessageID(envelope.ID),
 		SystemManaged:    true,
 	})
