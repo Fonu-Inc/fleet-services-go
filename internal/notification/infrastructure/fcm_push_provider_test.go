@@ -275,3 +275,16 @@ func TestFCMProviderDoesNotFailTheSendForOneRejectedDevice(t *testing.T) {
 		t.Fatalf("every device rejecting is a failed send that is not retried: %s %v", status, err)
 	}
 }
+
+func TestFCMDigestReplacesItselfInTheDrawer(t *testing.T) {
+	digest := fcmMessage("tok", domain.PushMessage{Title: "Fleet Pro", Body: "5 more updates", Category: "digest", CollapseKey: "digest:u1"})
+	android, _ := digest["android"].(map[string]any)
+	notification, _ := android["notification"].(map[string]string)
+	if notification["tag"] != "digest:u1" {
+		t.Fatalf("expected a drawer tag on the digest, got %+v", android)
+	}
+	plain := fcmMessage("tok", domain.PushMessage{Title: "Job", Category: "jobs", CollapseKey: "job:1"})
+	if _, ok := plain["android"].(map[string]any)["notification"]; ok {
+		t.Fatal("only the digest replaces itself")
+	}
+}

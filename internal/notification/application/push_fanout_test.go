@@ -309,12 +309,15 @@ func TestPushCapSendsOneDigestThenStaysSilent(t *testing.T) {
 			"job_id": "job-" + string(rune('a'+i)), "new_status": "assigned",
 		}))
 	}
-	if len(h.provider.sent) != 9 {
-		t.Fatalf("want 8 pushes and a digest, got %d", len(h.provider.sent))
+	// 12 held back: the digest goes out at 1, then is replaced at 5 and 10.
+	if len(h.provider.sent) != 11 {
+		t.Fatalf("want 8 pushes and 3 digest refreshes, got %d", len(h.provider.sent))
 	}
-	digest := h.provider.sent[8].message
-	if digest.Kind != domain.PushKindAlert || digest.ID != "" || digest.Body == "" {
-		t.Fatalf("unexpected digest %+v", digest)
+	for i, want := range map[int]string{8: "1 more update — open Fleet Pro", 9: "5 more updates — open Fleet Pro", 10: "10 more updates — open Fleet Pro"} {
+		digest := h.provider.sent[i].message
+		if digest.Kind != domain.PushKindAlert || digest.ID != "" || digest.Body != want || digest.CollapseKey != "digest:u1" {
+			t.Fatalf("unexpected digest %d: %+v", i, digest)
+		}
 	}
 }
 

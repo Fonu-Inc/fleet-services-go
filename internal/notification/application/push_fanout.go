@@ -57,7 +57,8 @@ var opsRoles = map[string]bool{
 }
 
 const (
-	ownerOperatorRole = "OWNER_OPERATOR"
+	ownerOperatorRole  = "OWNER_OPERATOR"
+	pushDigestCategory = "digest"
 )
 
 type pushAudience int
@@ -375,20 +376,13 @@ func (f *PushFanout) pushWithLimits(ctx context.Context, event pushEvent, userID
 		return err
 	}
 	message := event.message
-	switch {
-	case count <= int64(f.limits.UserCap):
-	case count == int64(f.limits.UserCap)+1:
-		// The count of what is still to come is unknowable here, so the digest
-		// does not promise a number.
-		message = domain.PushMessage{
-			Title:    "Fleet Pro",
-			Body:     "More updates — open Fleet Pro",
-			Kind:     domain.PushKindAlert,
-			Category: "digest",
+	if held := count - int64(f.limits.UserCap); held > 0 {
+		if !digestStep(held) {
+			return nil
 		}
-		message.CollapseKey = "digest:" + userID
-	default:
-		return nil
+		// One digest per user, replaced in place as more updates are held
+		// back, so it always says how many there were.
+		message = digestMessage(userID, held)
 	}
 	if message.CollapseKey == "" {
 		message.CollapseKey = event.coalesceKey
@@ -413,6 +407,30 @@ func (f *PushFanout) pushWithLimits(ctx context.Context, event pushEvent, userID
 		_ = f.counter.Decrement(ctx, capKey)
 	}
 	return err
+}
+
+// digestStep spaces out digest refreshes so a flood costs a handful of pushes.
+func digestStep(held int64) bool {
+	switch {
+	case held == 1, held == 5, held == 10, held == 25, held == 50:
+		return true
+	default:
+		return held >= 100 && held%100 == 0
+	}
+}
+
+func digestMessage(userID string, held int64) domain.PushMessage {
+	body := fmt.Sprintf("%d more updates — open Fleet Pro", held)
+	if held == 1 {
+		body = "1 more update — open Fleet Pro"
+	}
+	return domain.PushMessage{
+		Title:       "Fleet Pro",
+		Body:        body,
+		Kind:        domain.PushKindAlert,
+		Category:    pushDigestCategory,
+		CollapseKey: "digest:" + userID,
+	}
 }
 
 func preferenceOn(recipient PushRecipient, key string) bool {

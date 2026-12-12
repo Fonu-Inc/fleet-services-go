@@ -259,14 +259,19 @@ func deadToken(status int, body []byte) bool {
 
 func fcmMessage(token string, message domain.PushMessage) map[string]any {
 	collapse := collapseID(message.CollapseKey)
+	android := map[string]any{
+		"collapse_key": collapse,
+		"priority":     "HIGH",
+	}
+	if message.Category == "digest" {
+		// The tag replaces the digest already in the drawer with the new count.
+		android["notification"] = map[string]string{"tag": collapse}
+	}
 	return map[string]any{
 		"token":        token,
 		"notification": map[string]string{"title": message.Title, "body": message.Body},
 		"data":         map[string]string{"kind": message.Kind, "id": message.ID},
-		"android": map[string]any{
-			"collapse_key": collapse,
-			"priority":     "HIGH",
-		},
+		"android":      android,
 		"apns": map[string]any{
 			"headers": map[string]string{"apns-collapse-id": collapse, "apns-priority": "10"},
 			// thread-id is an aps payload key, not an HTTP header.
