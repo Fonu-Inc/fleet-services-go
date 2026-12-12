@@ -90,7 +90,7 @@ func (p *SMTPEmailMessageProvider) Send(ctx context.Context, _ string, channel, 
 
 func (p *SMTPEmailMessageProvider) validateConfiguration() error {
 	if p.host == "" || p.port == 0 || p.fromAddress == "" {
-		return errors.New("email provider is not configured; set SMTP_HOST, SMTP_PORT, and SMTP_FROM_ADDRESS")
+		return domain.NotConfigured("email provider is not configured; set SMTP_HOST, SMTP_PORT, and SMTP_FROM_ADDRESS")
 	}
 	return nil
 }

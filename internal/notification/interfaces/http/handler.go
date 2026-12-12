@@ -178,6 +178,7 @@ type Handler struct {
 	whatsAppAppSecret                       string
 	handleSMSReceiptUseCase                 *application.HandleSMSDeliveryReceiptUseCase
 	smsWebhookToken                         string
+	internalSendUseCase                     *application.InternalSendUseCase
 	campaignRepository                      application.CampaignRepository
 	createCampaignUseCase                   *application.CreateCampaignUseCase
 	sendCampaignUseCase                     *application.SendCampaignUseCase
@@ -266,6 +267,7 @@ func (h *Handler) RegisterRoutes(routes *httpx.Routes) {
 	routes.HandleFunc("/docs/notification", []httpx.Audience{httpx.Public}, httpx.None(), h.docsUI)
 	routes.HandleFunc("/docs/notification/openapi.json", []httpx.Audience{httpx.Public}, httpx.None(), h.docsOpenAPI)
 	routes.HandleFunc("/notify/messages/send", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.sendMessage))
+	routes.HandleFunc("/notify/internal/send", []httpx.Audience{httpx.Service}, httpx.None(), h.internalSend)
 	routes.HandleFunc("/notify/messages/retry/", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.messaging"), hiddenFromLimitedOwnerOperators(h.retryMessage))
 	routes.HandleFunc("/notify/system/whatsapp/settings", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemWhatsAppSettings)
 	routes.HandleFunc("/notify/system/whatsapp/settings/", []httpx.Audience{httpx.Admin}, httpx.On("admin.messaging"), h.systemWhatsAppSettingsByPath)

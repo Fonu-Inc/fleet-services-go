@@ -75,7 +75,7 @@ func (p *DotgoSMSMessageProvider) SendTracked(ctx context.Context, _, channel, r
 		return failed, errors.New("recipient and content are required")
 	}
 	if missing := p.missingConfig(); len(missing) > 0 {
-		return failed, fmt.Errorf("SMS is not configured: %s", strings.Join(missing, ", "))
+		return failed, domain.NotConfigured("SMS is not configured: %s", strings.Join(missing, ", "))
 	}
 
 	reference, err := p.requestID()
@@ -166,21 +166,6 @@ func dotgoRequestID() (string, error) {
 	return builder.String(), nil
 }
 
-// NormalizeDotgoRecipient strips formatting, turns a local Nigerian 0… number
-// into 234…, and adds 234 to a bare 10-digit number.
 func NormalizeDotgoRecipient(value string) string {
-	var digits strings.Builder
-	for _, r := range value {
-		if r >= '0' && r <= '9' {
-			digits.WriteRune(r)
-		}
-	}
-	normalized := digits.String()
-	if strings.HasPrefix(normalized, "0") {
-		return "234" + normalized[1:]
-	}
-	if !strings.HasPrefix(normalized, "234") && len(normalized) == 10 {
-		return "234" + normalized
-	}
-	return normalized
+	return domain.NormalizeSMSRecipient(value)
 }

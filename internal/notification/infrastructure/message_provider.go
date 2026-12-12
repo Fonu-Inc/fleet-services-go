@@ -114,12 +114,12 @@ func (p *MultiChannelMessageProvider) SendTracked(ctx context.Context, tenantID,
 		return p.whatsApp.SendTracked(ctx, tenantID, "whatsapp", recipient, content)
 	case "sms":
 		if p.sms == nil {
-			return domain.MessageSendResult{Status: domain.StatusFailed}, errors.New("sms provider is not configured")
+			return domain.MessageSendResult{Status: domain.StatusFailed}, domain.NotConfigured("sms provider is not configured")
 		}
 		return p.sms.SendTracked(ctx, tenantID, "sms", recipient, content)
 	case "email":
 		if p.email == nil {
-			return domain.MessageSendResult{Status: domain.StatusFailed}, errors.New("email provider is not configured")
+			return domain.MessageSendResult{Status: domain.StatusFailed}, domain.NotConfigured("email provider is not configured")
 		}
 		status, err := p.email.Send(ctx, tenantID, "email", recipient, content)
 		return domain.MessageSendResult{Status: status}, err

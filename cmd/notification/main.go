@@ -499,6 +499,12 @@ func main() {
 		application.NewHandleSMSDeliveryReceiptUseCase(outboxRepository, deliveryLogRepository, deliveryPublisher, clock, idGenerator),
 		cfg.DotgoWebhookSecret,
 	)
+	handler = handler.WithInternalSend(application.NewInternalSendUseCase(
+		sendMessageUseCase,
+		infrastructure.NewRedisKeyClaims(redisClient),
+		time.Duration(cfg.OTPDedupWindowSeconds)*time.Second,
+		log,
+	))
 	handler = handler.WithPreferences(notificationPreferences)
 	handler = handler.WithPushDevices(application.NewPushDevicesUseCase(pushDeviceRepository, clock))
 	if deadLetterRepository != nil {

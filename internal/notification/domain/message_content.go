@@ -2,6 +2,8 @@ package domain
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -43,4 +45,36 @@ func WithContentType(ctx context.Context, contentType string) context.Context {
 func ContentTypeFrom(ctx context.Context) string {
 	contentType, _ := ctx.Value(contentTypeKey{}).(string)
 	return contentType
+}
+
+// ErrProviderNotConfigured matches a send that failed because the channel has
+// no provider set up, as opposed to the provider refusing it.
+var ErrProviderNotConfigured = errors.New("provider is not configured")
+
+type notConfiguredError struct{ message string }
+
+func (e notConfiguredError) Error() string        { return e.message }
+func (e notConfiguredError) Is(target error) bool { return target == ErrProviderNotConfigured }
+
+func NotConfigured(format string, args ...any) error {
+	return notConfiguredError{message: fmt.Sprintf(format, args...)}
+}
+
+// NormalizeSMSRecipient strips formatting, turns a local Nigerian 0… number
+// into 234…, and adds 234 to a bare 10-digit number.
+func NormalizeSMSRecipient(value string) string {
+	var digits strings.Builder
+	for _, r := range value {
+		if r >= '0' && r <= '9' {
+			digits.WriteRune(r)
+		}
+	}
+	normalized := digits.String()
+	if strings.HasPrefix(normalized, "0") {
+		return "234" + normalized[1:]
+	}
+	if !strings.HasPrefix(normalized, "234") && len(normalized) == 10 {
+		return "234" + normalized
+	}
+	return normalized
 }

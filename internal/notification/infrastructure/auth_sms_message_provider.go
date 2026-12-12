@@ -61,7 +61,7 @@ func (p *AuthSMSMessageProvider) SendTracked(ctx context.Context, tenantID, chan
 		return failed, fmt.Errorf("recipient and content are required")
 	}
 	if p.baseURL == "" || p.caller == nil {
-		return failed, fmt.Errorf("auth SMS service is not configured")
+		return failed, domain.NotConfigured("auth SMS service is not configured")
 	}
 
 	payload, err := json.Marshal(map[string]string{
@@ -85,7 +85,7 @@ func (p *AuthSMSMessageProvider) SendTracked(ctx context.Context, tenantID, chan
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
 	if !p.caller.Authorize(req, "auth", identity.ActingFor{TenantID: tenantID, LegacyRole: "DISPATCHER"}) {
-		return failed, fmt.Errorf("auth SMS service is not configured")
+		return failed, domain.NotConfigured("auth SMS service is not configured")
 	}
 
 	resp, err := p.httpClient.Do(req)
