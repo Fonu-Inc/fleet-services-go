@@ -335,8 +335,9 @@ func getEnvInt(key string, fallback int) int {
 	return i
 }
 
+// getEnvEnforce is on unless the value is "log", so a missing setting never leaves a service open.
 func getEnvEnforce(key string) bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv(key)), "enforce")
+	return !strings.EqualFold(strings.TrimSpace(os.Getenv(key)), "log")
 }
 
 func getEnvBoolStrict(key string, fallback bool) bool {
