@@ -60,6 +60,13 @@ func TestAnActiveAccountCarriesItsCurrentPermissions(t *testing.T) {
 	}
 }
 
+func TestAnActiveAccountCarriesItsFeatures(t *testing.T) {
+	claims, ok := claimsAfter(t, accessServer(t, 200, identity.Access{UserID: "u1", Active: true, Features: []string{"dispatch_jobs"}}))
+	if !ok || !claims.HasFeature("dispatch_jobs") || claims.HasFeature("fleet_groups") {
+		t.Fatalf("expected the features from auth, got %+v", claims)
+	}
+}
+
 func TestTheTokenStandsWhenAuthCannotBeAsked(t *testing.T) {
 	if _, ok := claimsAfter(t, accessServer(t, 503, identity.Access{})); !ok {
 		t.Fatal("an unreachable auth must not sign everyone out")

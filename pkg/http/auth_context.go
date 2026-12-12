@@ -3,6 +3,7 @@ package httpx
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +34,14 @@ type AuthClaims struct {
 	// OrganizationType is the kind of organisation the user belongs to, from
 	// auth; empty when auth could not be asked or knows none.
 	OrganizationType string
+	// Features are the feature keys on for the user's tenant, from auth; nil
+	// when auth could not be asked or sent none.
+	Features []string
+}
+
+// HasFeature is false only when auth listed the user's features without key.
+func (c *AuthClaims) HasFeature(key string) bool {
+	return c.Features == nil || slices.Contains(c.Features, key)
 }
 
 // WithAuthContext attaches the caller's claims when the request carries a

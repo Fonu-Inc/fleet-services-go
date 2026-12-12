@@ -115,6 +115,11 @@ func (r *Routes) guard(audiences []Audience, need Requirement, next http.Handler
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		caller := CallerAudience(req)
 		if admits(audiences, caller) {
+			if lacksFeature(req, caller, need) {
+				r.refused(req, caller, "feature_off", true)
+				NotFound(w, req)
+				return
+			}
 			if r.lacksPermission(req, caller, audiences, need) {
 				r.refused(req, caller, "missing_permission", r.enforcePermissions)
 				if r.enforcePermissions {
@@ -169,6 +174,16 @@ func (r *Routes) lacksPermission(req *http.Request, caller Audience, audiences [
 	}
 	claims, ok := ClaimsFromRequest(req)
 	return !ok || !permitted(claims, need, req.Method)
+}
+
+// lacksFeature is true for a tenant user whose organisation has a route's
+// feature switched off. Admins, installers and services are outside it.
+func lacksFeature(req *http.Request, caller Audience, need Requirement) bool {
+	if len(need.features) == 0 || caller != Tenant {
+		return false
+	}
+	claims, ok := ClaimsFromRequest(req)
+	return ok && claims != nil && !featuresOn(claims, need)
 }
 
 func presentsCredentials(req *http.Request) bool {

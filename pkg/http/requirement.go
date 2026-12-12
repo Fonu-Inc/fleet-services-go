@@ -14,6 +14,7 @@ type Requirement struct {
 	exact    []string
 	signedIn bool
 	open     bool
+	features []string
 }
 
 // On names the resource a route works on: GET and HEAD need its read
@@ -29,6 +30,13 @@ func SignedIn() Requirement { return Requirement{signedIn: true} }
 // None is for routes that serve only the public or only services, which no
 // user permission governs.
 func None() Requirement { return Requirement{open: true} }
+
+// Feature also needs the feature key to be on for the user's tenant. It is
+// refused even while permissions only log.
+func (q Requirement) Feature(key string) Requirement {
+	q.features = append(slices.Clone(q.features), key)
+	return q
+}
 
 func (q Requirement) needed(method string) []string {
 	switch {
@@ -57,6 +65,15 @@ func permitted(claims *AuthClaims, q Requirement, method string) bool {
 	}
 	for _, permission := range q.needed(method) {
 		if !slices.Contains(held, permission) {
+			return false
+		}
+	}
+	return true
+}
+
+func featuresOn(claims *AuthClaims, q Requirement) bool {
+	for _, key := range q.features {
+		if !claims.HasFeature(key) {
 			return false
 		}
 	}

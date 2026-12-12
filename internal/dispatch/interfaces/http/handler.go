@@ -488,7 +488,7 @@ func (h *Handler) RegisterRoutes(routes *httpx.Routes) {
 	routes.HandleFunc("/dispatch/jobs/map", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.activeJobsMap))
 	routes.HandleFunc("/dispatch/jobs/", []httpx.Audience{httpx.Tenant, httpx.Service}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.jobResource))
 	routes.HandleFunc("/dispatch/driver-trips/", []httpx.Audience{httpx.Public}, httpx.None(), h.driverTrip)
-	routes.HandleFunc("/dispatch/routes/optimize", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.optimizeRoute))
+	routes.HandleFunc("/dispatch/routes/optimize", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch").Feature("enable_ai_route_optimization"), notForOwnerOperators(h.optimizeRoute))
 	routes.HandleFunc("/dispatch/routes/preview", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.routePreview))
 	routes.HandleFunc("/dispatch/routes/matrix", []httpx.Audience{httpx.Tenant}, httpx.On("tenant.dispatch"), notForOwnerOperators(h.routeMatrix))
 	// Legacy contract kept for existing integrations that publish status events directly.

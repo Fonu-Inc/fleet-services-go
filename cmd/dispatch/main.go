@@ -369,9 +369,7 @@ func main() {
 	accessClient := identity.NewAccessClient(cfg.AuthServiceURL, serviceCaller)
 	if broadcaster, ok := bus.(eventbus.Broadcaster); ok {
 		if _, subErr := broadcaster.SubscribeEveryInstance(identity.AccessChangedSubject, func(_ context.Context, e eventbus.EventEnvelope) error {
-			if userID, ok := e.Data["userId"].(string); ok {
-				accessClient.Forget(userID)
-			}
+			accessClient.Changed(e.Data)
 			return nil
 		}); subErr != nil {
 			log.Warn("access_changed_subscribe_failed", "error", subErr.Error())

@@ -202,3 +202,28 @@ func TestARouteUsersReachMustNameAPermission(t *testing.T) {
 	}()
 	NewRoutes(http.NewServeMux(), true, nil, nil).HandleFunc("/x", []Audience{Tenant}, None(), ok)
 }
+
+func TestASwitchedOffFeatureIsRefusedEvenWhilePermissionsOnlyLog(t *testing.T) {
+	mux := http.NewServeMux()
+	NewRoutes(mux, true, nil, nil).HandleFunc("/optimize", []Audience{Tenant, Admin, Service}, SignedIn().Feature("enable_ai_route_optimization"), ok)
+	off := &AuthClaims{Role: "DISPATCHER", TenantID: "t1", Portal: identity.PortalTenant, Features: []string{"dispatch_jobs"}}
+	on := &AuthClaims{Role: "DISPATCHER", TenantID: "t1", Portal: identity.PortalTenant, Features: []string{"enable_ai_route_optimization"}}
+	unknown := &AuthClaims{Role: "DISPATCHER", TenantID: "t1", Portal: identity.PortalTenant}
+	cases := []struct {
+		claims *AuthClaims
+		want   int
+	}{
+		{off, 404},
+		{on, 200},
+		{unknown, 200},
+		{staff, 200},
+		{fleetCall, 200},
+	}
+	for _, c := range cases {
+		res := httptest.NewRecorder()
+		mux.ServeHTTP(res, withClaims(httptest.NewRequest(http.MethodGet, "/optimize", nil), c.claims))
+		if res.Code != c.want {
+			t.Fatalf("%+v: got %d, want %d", c.claims, res.Code, c.want)
+		}
+	}
+}

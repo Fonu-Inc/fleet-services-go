@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-// AccessChangedSubject names a user whose access changed; every instance
-// drops its cached copy.
+// AccessChangedSubject names a user whose access changed, or with all set
+// every user; every instance drops its cached copy.
 const AccessChangedSubject = "tm.system.access.changed"
 
 const (
@@ -34,6 +34,9 @@ type Access struct {
 	Active           bool     `json:"active"`
 	Permissions      []string `json:"permissions"`
 	OrganizationType string   `json:"organizationType"`
+	// Features are the feature keys on for the user's tenant; nil when auth
+	// sent none.
+	Features []string `json:"features"`
 }
 
 // AccessLookup is the answer to one question to auth.
@@ -81,6 +84,24 @@ func (c *AccessClient) Forget(userID string) {
 	c.mu.Lock()
 	delete(c.cache, userID)
 	c.mu.Unlock()
+}
+
+// ForgetAll drops every cached user.
+func (c *AccessClient) ForgetAll() {
+	c.mu.Lock()
+	c.cache = map[string]cachedAccess{}
+	c.mu.Unlock()
+}
+
+// Changed applies an AccessChangedSubject event.
+func (c *AccessClient) Changed(data map[string]any) {
+	if all, _ := data["all"].(bool); all {
+		c.ForgetAll()
+		return
+	}
+	if userID, ok := data["userId"].(string); ok {
+		c.Forget(userID)
+	}
 }
 
 // Get returns the user's access and whether auth knew the user.

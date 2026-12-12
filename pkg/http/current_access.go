@@ -36,6 +36,7 @@ func WithCurrentAccess(next http.Handler, client *identity.AccessClient) http.Ha
 			current := *claims
 			current.Permissions = access.Permissions
 			current.OrganizationType = access.OrganizationType
+			current.Features = access.Features
 			r = r.WithContext(setClaims(r.Context(), &current))
 		}
 		next.ServeHTTP(w, r)
