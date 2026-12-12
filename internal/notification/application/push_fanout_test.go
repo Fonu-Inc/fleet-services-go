@@ -386,3 +386,54 @@ func TestHighAlertsAreTextedToOptedInUsersWithANumber(t *testing.T) {
 		t.Fatalf("want one text to u1, got %v", h.provider.sms)
 	}
 }
+
+func ticketEnvelope(id, eventType string, data map[string]any) eventbus.EventEnvelope {
+	event := envelope(id, eventType, data)
+	event.Subject = "tm.tenant-a." + eventType
+	return event
+}
+
+func TestSupportTicketPushGoesToTheReporterOnly(t *testing.T) {
+	reporter := PushRecipient{ID: "u-reporter", Role: "FLEET_MANAGER"}
+	h := newPushHarness([]PushRecipient{dispatcher("u1"), reporter}, stubScope{})
+	ctx := context.Background()
+
+	if err := h.fanout.HandleSupportTicket(ctx, ticketEnvelope("e1", "support_ticket.replied", map[string]any{
+		"ticket_id": "t-1", "reporter_user_id": "u-reporter", "ticket_ref": "TCK-0042",
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.fanout.HandleSupportTicket(ctx, ticketEnvelope("e2", "support_ticket.status_changed", map[string]any{
+		"ticket_id": "t-2", "reporter_user_id": "u-reporter", "status": "waiting_on_tenant",
+	})); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.provider.sent) != 2 {
+		t.Fatalf("want two pushes to the reporter, got %+v", h.provider.sent)
+	}
+	replied, moved := h.provider.sent[0], h.provider.sent[1]
+	if replied.userID != "u-reporter" || replied.message.Kind != domain.PushKindTicket || replied.message.ID != "t-1" || replied.message.Body != "Support replied to TCK-0042." {
+		t.Fatalf("unexpected reply push %+v", replied)
+	}
+	if moved.userID != "u-reporter" || moved.message.Body != "Your ticket is now Waiting on you." {
+		t.Fatalf("unexpected status push %+v", moved)
+	}
+}
+
+func TestSupportTicketPushNeedsTheReporterAndSkipsTheirOwnChange(t *testing.T) {
+	h := newPushHarness([]PushRecipient{{ID: "u-reporter", Role: "FLEET_MANAGER"}}, stubScope{})
+	ctx := context.Background()
+
+	_ = h.fanout.HandleSupportTicket(ctx, ticketEnvelope("e1", "support_ticket.replied", map[string]any{"ticket_id": "t-1"}))
+	own := ticketEnvelope("e2", "support_ticket.status_changed", map[string]any{
+		"ticket_id": "t-1", "reporter_user_id": "u-reporter", "status": "closed",
+	})
+	own.Actor = map[string]any{"id": "u-reporter"}
+	_ = h.fanout.HandleSupportTicket(ctx, own)
+	_ = h.fanout.HandleSupportTicket(ctx, ticketEnvelope("e3", "support_ticket.customer_replied", map[string]any{
+		"ticket_id": "t-1", "reporter_user_id": "u-reporter",
+	}))
+	if len(h.provider.sent) != 0 {
+		t.Fatalf("expected no pushes, got %+v", h.provider.sent)
+	}
+}

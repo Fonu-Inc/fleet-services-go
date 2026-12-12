@@ -66,6 +66,7 @@ type pushAudience int
 const (
 	audienceOps pushAudience = iota
 	audienceMessaging
+	audienceUser
 )
 
 // pushEvent is one bus event already reduced to what any recipient would get.
@@ -74,6 +75,7 @@ type pushEvent struct {
 	eventID     string
 	actorID     string
 	audience    pushAudience
+	userID      string
 	vehicleID   string
 	preference  string
 	coalesceKey string
@@ -292,6 +294,69 @@ func (f *PushFanout) HandleActivity(ctx context.Context, envelope eventbus.Event
 	})
 }
 
+var ticketStatusLabels = map[string]string{
+	"open":              "Open",
+	"in_progress":       "In progress",
+	"waiting_on_tenant": "Waiting on you",
+	"escalated":         "Escalated",
+	"resolved":          "Resolved",
+	"closed":            "Closed",
+}
+
+// HandleSupportTicket tells the person who raised a ticket that support
+// replied or moved it. Auth names them as reporter_user_id; an event without
+// it (older auth, or a ticket raised by someone outside the tenant) pushes
+// nobody. Their own changes carry them as the actor and are skipped.
+func (f *PushFanout) HandleSupportTicket(ctx context.Context, envelope eventbus.EventEnvelope) error {
+	reporter := dataString(envelope, "reporter_user_id")
+	ticketID := dataString(envelope, "ticket_id")
+	if reporter == "" || ticketID == "" {
+		return nil
+	}
+	ref := dataString(envelope, "ticket_ref")
+	if ref == "" {
+		ref = "your ticket"
+	}
+	var title, body string
+	switch eventSuffix(envelope) {
+	case "replied":
+		title, body = "Support replied", "Support replied to "+ref+"."
+	case "status_changed":
+		status := dataString(envelope, "status")
+		label, ok := ticketStatusLabels[status]
+		if !ok {
+			label = humanize(status)
+		}
+		title, body = "Ticket updated", strings.ToUpper(ref[:1])+ref[1:]+" is now "+label+"."
+	default:
+		return nil
+	}
+	return f.deliver(ctx, pushEvent{
+		tenantID:    envelope.TenantID,
+		eventID:     envelope.ID,
+		actorID:     actorID(envelope),
+		audience:    audienceUser,
+		userID:      reporter,
+		preference:  "pushAlerts",
+		coalesceKey: "ticket:" + ticketID,
+		message: domain.PushMessage{
+			Title:    title,
+			Body:     body,
+			Kind:     domain.PushKindTicket,
+			ID:       ticketID,
+			Category: "tickets",
+		},
+	})
+}
+
+func eventSuffix(envelope eventbus.EventEnvelope) string {
+	name := envelope.Type
+	if name == "" {
+		name = envelope.Subject
+	}
+	return name[strings.LastIndex(name, ".")+1:]
+}
+
 func (f *PushFanout) deliver(ctx context.Context, event pushEvent) error {
 	if event.eventID == "" || event.tenantID == "" {
 		return nil
@@ -333,6 +398,9 @@ func (f *PushFanout) wants(ctx context.Context, event pushEvent, recipient PushR
 // inAudience is whether the event is the recipient's to hear about at all,
 // whatever the channel.
 func (f *PushFanout) inAudience(ctx context.Context, event pushEvent, recipient PushRecipient) bool {
+	if event.audience == audienceUser {
+		return recipient.ID == event.userID
+	}
 	if event.audience == audienceMessaging {
 		return !limitedOwnerOperator(recipient) && holdsMessaging(recipient.Role, event.tenantID)
 	}
