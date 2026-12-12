@@ -8,7 +8,7 @@ func TestEachAccountBelongsToOnePortal(t *testing.T) {
 		want         Portal
 	}{
 		{"PLATFORM_ADMIN", SystemTenantID, PortalAdmin},
-		{"FLEET_ADMIN", "t1", PortalTenant},
+		{"ENTERPRISE_ADMIN", "t1", PortalTenant},
 		{RoleInstaller, SystemTenantID, PortalInstaller},
 		{RoleInstaller, "t1", PortalTenant},
 		{"PLATFORM_ADMIN", "t1", PortalTenant},

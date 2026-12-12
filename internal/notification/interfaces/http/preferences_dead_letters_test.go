@@ -185,7 +185,7 @@ func TestDeadLetterRoutesAreForPlatformStaffOnly(t *testing.T) {
 		if got := callDeadLetters(server, method, path, "", "").Code; got != http.StatusUnauthorized {
 			t.Errorf("%s anonymous: %d", path, got)
 		}
-		if got := callDeadLetters(server, method, path, "tenant-a", "FLEET_ADMIN").Code; got != http.StatusForbidden {
+		if got := callDeadLetters(server, method, path, "tenant-a", "ENTERPRISE_ADMIN").Code; got != http.StatusForbidden {
 			t.Errorf("%s tenant admin: %d", path, got)
 		}
 		if got := callDeadLetters(server, method, path, "system", "GOVERNANCE_OFFICER").Code; got != http.StatusForbidden {

@@ -21,9 +21,9 @@ func withClaims(req *http.Request, claims *AuthClaims) *http.Request {
 }
 
 var (
-	tenantUser = &AuthClaims{Role: "FLEET_ADMIN", TenantID: "tenant-a", Portal: identity.PortalTenant}
+	tenantUser = &AuthClaims{Role: "ENTERPRISE_ADMIN", TenantID: "tenant-a", Portal: identity.PortalTenant}
 	staff      = &AuthClaims{Role: "PLATFORM_ADMIN", TenantID: "system", Portal: identity.PortalAdmin}
-	fleetCall  = &AuthClaims{Role: "FLEET_ADMIN", TenantID: "tenant-a", Portal: identity.PortalTenant, Service: "fleet"}
+	fleetCall  = &AuthClaims{Role: "ENTERPRISE_ADMIN", TenantID: "tenant-a", Portal: identity.PortalTenant, Service: "fleet"}
 	installer  = &AuthClaims{Role: identity.RoleInstaller, TenantID: "system", Portal: identity.PortalInstaller}
 )
 
@@ -171,7 +171,7 @@ func TestLivePermissionsWinOverTheRoleBundle(t *testing.T) {
 func TestAnInstallerReachesOnlyInstallerRoutes(t *testing.T) {
 	routes, mux, _ := buildRoutes(true)
 	routes.HandleFunc("/i", []Audience{Installer}, SignedIn(), ok)
-	stranger := &AuthClaims{Role: "FLEET_ADMIN", TenantID: "tenant-a", Portal: identity.Portal("partner")}
+	stranger := &AuthClaims{Role: "ENTERPRISE_ADMIN", TenantID: "tenant-a", Portal: identity.Portal("partner")}
 	cases := []struct {
 		path   string
 		claims *AuthClaims

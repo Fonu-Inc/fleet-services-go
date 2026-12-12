@@ -468,7 +468,7 @@ func TestWhatsAppSettingsConnectGetAndDisconnect(t *testing.T) {
 		"phoneNumberId":"pnid-123",
 		"businessAccountId":"waba-123",
 		"code":"embedded-signup-code"
-	}`), "tenant-a", "FLEET_ADMIN")
+	}`), "tenant-a", "ENTERPRISE_ADMIN")
 	connectRes := httptest.NewRecorder()
 	handler.ServeHTTP(connectRes, connectReq)
 	if connectRes.Code != http.StatusOK {
@@ -503,7 +503,7 @@ func TestWhatsAppSettingsConnectGetAndDisconnect(t *testing.T) {
 		t.Fatalf("expected populated display phone number, got %q", account.DisplayPhoneNumber)
 	}
 
-	deleteReq := makeNotificationAuthRequestWithRole(http.MethodDelete, "/notify/whatsapp/settings/pnid-123", nil, "tenant-a", "FLEET_ADMIN")
+	deleteReq := makeNotificationAuthRequestWithRole(http.MethodDelete, "/notify/whatsapp/settings/pnid-123", nil, "tenant-a", "ENTERPRISE_ADMIN")
 	deleteRes := httptest.NewRecorder()
 	handler.ServeHTTP(deleteRes, deleteReq)
 	if deleteRes.Code != http.StatusOK {
@@ -1104,7 +1104,7 @@ func TestSystemWhatsAppAccountIsHeldUnderTheSystemTenant(t *testing.T) {
 	}
 
 	tenantRes := httptest.NewRecorder()
-	handler.ServeHTTP(tenantRes, makeNotificationAuthRequestWithRole(http.MethodGet, "/notify/whatsapp/settings", nil, "tenant-a", "FLEET_ADMIN"))
+	handler.ServeHTTP(tenantRes, makeNotificationAuthRequestWithRole(http.MethodGet, "/notify/whatsapp/settings", nil, "tenant-a", "ENTERPRISE_ADMIN"))
 	if tenantRes.Code != http.StatusNotFound {
 		t.Fatalf("expected a tenant to see no account of its own, got %d: %s", tenantRes.Code, tenantRes.Body.String())
 	}
@@ -1136,7 +1136,7 @@ func TestSystemWhatsAppRoutesAreClosedToTenants(t *testing.T) {
 	handler, _, _, _, _, _, _ := notificationHandlerForTests(t)
 	for _, path := range []string{"/notify/system/whatsapp/settings", "/notify/system/whatsapp/templates"} {
 		res := httptest.NewRecorder()
-		handler.ServeHTTP(res, makeNotificationAuthRequestWithRole(http.MethodGet, path, nil, "tenant-a", "FLEET_ADMIN"))
+		handler.ServeHTTP(res, makeNotificationAuthRequestWithRole(http.MethodGet, path, nil, "tenant-a", "ENTERPRISE_ADMIN"))
 		if res.Code == http.StatusOK {
 			t.Fatalf("%s answered a tenant admin: %s", path, res.Body.String())
 		}

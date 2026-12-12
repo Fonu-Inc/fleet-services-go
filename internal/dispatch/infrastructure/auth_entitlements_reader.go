@@ -60,7 +60,7 @@ func (r *AuthEntitlementsReader) MaxActiveJobs(ctx context.Context, tenantID str
 		return nil, fmt.Errorf("build entitlements request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
-	r.caller.Authorize(req, "auth", identity.ActingFor{TenantID: tenantID, LegacyRole: "FLEET_ADMIN"})
+	r.caller.Authorize(req, "auth", identity.ActingFor{TenantID: tenantID, LegacyRole: "ENTERPRISE_ADMIN"})
 
 	resp, err := r.httpClient.Do(req)
 	if err != nil {

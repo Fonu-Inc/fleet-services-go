@@ -682,7 +682,7 @@ func (h *Handler) jobActorTenantID(w http.ResponseWriter, r *http.Request, jobID
 
 func isDispatcherCapableRole(role string) bool {
 	switch strings.ToUpper(strings.TrimSpace(role)) {
-	case "DISPATCHER", "OPERATIONS_MANAGER", "FLEET_ADMIN", "PLATFORM_ADMIN", "ENTERPRISE_ADMIN":
+	case "DISPATCHER", "OPERATIONS_MANAGER", "ENTERPRISE_ADMIN", "PLATFORM_ADMIN":
 		return true
 	default:
 		return false

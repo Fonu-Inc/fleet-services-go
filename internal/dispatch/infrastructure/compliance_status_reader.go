@@ -58,7 +58,7 @@ func (r *ComplianceStatusReader) Snapshot(ctx context.Context, tenantID string) 
 		return application.ComplianceSnapshot{}, fmt.Errorf("build compliance snapshot request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
-	r.caller.Authorize(req, "fleet", identity.ActingFor{TenantID: tenantID, LegacyRole: "FLEET_ADMIN"})
+	r.caller.Authorize(req, "fleet", identity.ActingFor{TenantID: tenantID, LegacyRole: "ENTERPRISE_ADMIN"})
 
 	resp, err := r.httpClient.Do(req)
 	if err != nil {

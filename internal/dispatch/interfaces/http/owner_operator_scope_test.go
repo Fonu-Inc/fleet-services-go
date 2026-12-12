@@ -110,7 +110,7 @@ func TestOwnerOperatorsHaveNoDispatchAtAll(t *testing.T) {
 
 func TestAnAdminIsRecordedAsTheJobCreator(t *testing.T) {
 	server := scopedDispatchServer(t, nil)
-	admin := bearerFor("staff-1", "FLEET_ADMIN")
+	admin := bearerFor("staff-1", "ENTERPRISE_ADMIN")
 
 	res := dispatchRequestWithHeaders(t, server, http.MethodPost, "/dispatch/jobs", `{"job_id":"j-admin","pickupLocation":"Apapa","deliveryLocation":"Lekki"}`, admin)
 	if res.Code != http.StatusCreated {
@@ -125,7 +125,7 @@ func TestAdminsAndDispatchersStillSeeTheWholeTenant(t *testing.T) {
 	server := scopedDispatchServer(t, nil)
 	everyJob := []string{"j-a", "j-b", "j-fleet", "j-pool"}
 
-	for _, role := range []string{"FLEET_ADMIN", "DISPATCHER"} {
+	for _, role := range []string{"ENTERPRISE_ADMIN", "DISPATCHER"} {
 		auth := bearerFor("staff-1", role)
 		if got := listedJobIDs(t, server, auth); !slices.Equal(got, everyJob) {
 			t.Fatalf("%s: expected every job, got %v", role, got)

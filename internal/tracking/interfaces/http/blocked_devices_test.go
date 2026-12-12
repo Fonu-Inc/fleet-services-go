@@ -24,7 +24,7 @@ func blockedDevicesServer(gate *application.IngestGate) http.Handler {
 	mux := http.NewServeMux()
 	handler := NewHandler(nil, nil, nil, nil, "", nil, nil).WithGate(gate)
 	handler.RegisterRoutes(httpx.NewRoutes(mux, true, nil, nil))
-	roles := httpx.ServiceRoles{"auth": "FLEET_ADMIN", "fleet": "FLEET_ADMIN"}
+	roles := httpx.ServiceRoles{"auth": "ENTERPRISE_ADMIN", "fleet": "ENTERPRISE_ADMIN"}
 	return httpx.WithServiceCallers(mux, identity.NewServiceTokenVerifier("tracking", devSecret), roles)
 }
 
@@ -136,7 +136,7 @@ func quarantineServer() http.Handler {
 	quarantine.Observe(context.Background(), "359779090077777")
 	handler := NewHandler(nil, nil, nil, nil, "", nil, nil).WithQuarantine(quarantine)
 	handler.RegisterRoutes(httpx.NewRoutes(mux, true, nil, nil))
-	roles := httpx.ServiceRoles{"auth": "FLEET_ADMIN", "fleet": "FLEET_ADMIN"}
+	roles := httpx.ServiceRoles{"auth": "ENTERPRISE_ADMIN", "fleet": "ENTERPRISE_ADMIN"}
 	return httpx.WithServiceCallers(mux, identity.NewServiceTokenVerifier("tracking", devSecret), roles)
 }
 

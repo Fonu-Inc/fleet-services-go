@@ -170,7 +170,7 @@ func isWhatsAppSettingsCapableRole(role, organizationType string) bool {
 		return false
 	}
 	switch strings.ToUpper(strings.TrimSpace(role)) {
-	case "ENTERPRISE_ADMIN", "AGGREGATOR_ADMIN", "FLEET_ADMIN", "OPERATIONS_MANAGER":
+	case "ENTERPRISE_ADMIN", "AGGREGATOR_ADMIN", "OPERATIONS_MANAGER":
 		return true
 	case "OWNER_OPERATOR":
 		return identity.OwnerOperatorLedOrganisation(organizationType)

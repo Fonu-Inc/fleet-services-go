@@ -95,7 +95,7 @@ func TestStaffActionsRefuseEveryoneButPlatformStaff(t *testing.T) {
 		if got := toolsCall(server, call.method, call.path, call.body, "", "").Code; got != http.StatusUnauthorized {
 			t.Errorf("%s %s anonymous: %d", call.method, call.path, got)
 		}
-		if got := toolsCall(server, call.method, call.path, call.body, "tenant-a", "FLEET_ADMIN").Code; got != http.StatusForbidden {
+		if got := toolsCall(server, call.method, call.path, call.body, "tenant-a", "ENTERPRISE_ADMIN").Code; got != http.StatusForbidden {
 			t.Errorf("%s %s tenant admin: %d", call.method, call.path, got)
 		}
 		if got := toolsCall(server, call.method, call.path, call.body, "system", "GOVERNANCE_OFFICER").Code; got != http.StatusForbidden {
