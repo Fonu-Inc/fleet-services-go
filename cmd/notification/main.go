@@ -214,11 +214,21 @@ func main() {
 		cfg.WhatsAppPhoneNumberID,
 		cfg.WhatsAppAccessToken,
 	)
-	// SMS is owned by the TS auth service's unified OTP/SMS endpoint. Notification
-	// keeps the delivery-log/outbox/charge layer, but no longer talks to Dotgo.
-	// Receipts still arrive here, so auth's DOTGO_CALLBACK_URL must point at this
-	// service's /notify/sms/webhook and its DOTGO_WEBHOOK_SECRET must match.
-	smsMessageProvider := infrastructure.NewAuthSMSMessageProvider(cfg.AuthServiceURL, serviceCaller, nil)
+	// Dotgo directly once its token is here; until then SMS relays through auth.
+	var smsMessageProvider infrastructure.SMSMessageProvider = infrastructure.NewAuthSMSMessageProvider(cfg.AuthServiceURL, serviceCaller, nil)
+	if strings.TrimSpace(cfg.DotgoTransactionalAPIToken) != "" {
+		smsMessageProvider = infrastructure.NewDotgoSMSMessageProvider(infrastructure.DotgoSMSConfig{
+			BaseURL:       cfg.DotgoBaseURL,
+			AccountID:     cfg.DotgoTransactionalAccountID,
+			APIToken:      cfg.DotgoTransactionalAPIToken,
+			SenderMask:    cfg.DotgoTransactionalSenderMask,
+			CallbackURL:   cfg.DotgoCallbackURL,
+			WebhookSecret: cfg.DotgoWebhookSecret,
+		}, nil)
+		log.Info("sms_provider", "provider", "dotgo")
+	} else {
+		log.Info("sms_provider", "provider", "auth_relay")
+	}
 	emailMessageProvider := infrastructure.NewSMTPEmailMessageProvider(
 		cfg.SMTPHost,
 		cfg.SMTPPort,

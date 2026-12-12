@@ -37,8 +37,7 @@ type MetaWhatsAppMessageProvider struct {
 	client              *http.Client
 }
 
-// SMSMessageProvider is one SMS sender. The notification service uses the auth
-// client, which owns the provider credentials and call.
+// SMSMessageProvider is one SMS sender: Dotgo directly, or the auth relay.
 type SMSMessageProvider interface {
 	Send(ctx context.Context, tenantID, channel, recipient, content string) (string, error)
 	SendTracked(ctx context.Context, tenantID, channel, recipient, content string) (domain.MessageSendResult, error)

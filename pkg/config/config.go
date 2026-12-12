@@ -125,16 +125,23 @@ type Config struct {
 	WhatsAppPhoneNumberID        string
 	WhatsAppBusinessAccountID    string
 	WhatsAppWebhookVerifyToken   string
-	// Dotgo credentials live on the TS auth service now. Notification only
-	// validates delivery receipts for messages that service sent.
-	DotgoWebhookSecret string
-	SMTPHost           string
-	SMTPPort           int
-	SMTPUsername       string
-	SMTPPassword       string
-	SMTPFromAddress    string
-	SMTPFromName       string
-	RouteSolverAddr    string
+	// DotgoWebhookSecret authenticates delivery receipts. With
+	// DotgoTransactionalAPIToken set, notification calls Dotgo itself instead
+	// of relaying SMS through auth.
+	DotgoWebhookSecret           string
+	DotgoBaseURL                 string
+	DotgoTransactionalAccountID  string
+	DotgoTransactionalAPIToken   string
+	DotgoTransactionalSenderMask string
+	DotgoCallbackURL             string
+	OTPDedupWindowSeconds        int
+	SMTPHost                     string
+	SMTPPort                     int
+	SMTPUsername                 string
+	SMTPPassword                 string
+	SMTPFromAddress              string
+	SMTPFromName                 string
+	RouteSolverAddr              string
 	// RouteSolverAuthToken, when set, is sent as a bearer token in gRPC call
 	// metadata on every route-solver request. Empty by default — matches
 	// the route-solver service's own rollout-safety default (see its
@@ -237,16 +244,22 @@ func Load(serviceName, defaultPort string) Config {
 		DispatchServiceURL:             getEnv("DISPATCH_SERVICE_URL", "http://localhost:3005"),
 		// In-cluster by default, not localhost: an unset variable must not leave
 		// the wallet uncharged for every message this service sends.
-		AuthServiceURL:             getEnv("AUTH_SERVICE_URL", "http://auth-service:3001"),
-		WhatsAppAccessToken:        getEnv("WHATSAPP_ACCESS_TOKEN", ""),
-		WhatsAppPhoneNumberID:      getFirstEnv([]string{"WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_BUSINESS_NUMBER_ID"}, ""),
-		WhatsAppBusinessAccountID:  getFirstEnv([]string{"WHATSAPP_BUSINESS_ACCOUNT_ID", "WHATSAPP_WABA_ID"}, ""),
-		WhatsAppWebhookVerifyToken: getFirstEnv([]string{"WHATSAPP_WEBHOOK_VERIFY_TOKEN", "WEBHOOK_VERIFY_TOKEN"}, ""),
-		DotgoWebhookSecret:         getEnv("DOTGO_WEBHOOK_SECRET", ""),
-		SMTPHost:                   getEnv("SMTP_HOST", ""),
-		SMTPPort:                   getEnvInt("SMTP_PORT", 465),
-		SMTPUsername:               getEnv("SMTP_USERNAME", ""),
-		SMTPPassword:               getEnv("SMTP_PASSWORD", ""),
+		AuthServiceURL:               getEnv("AUTH_SERVICE_URL", "http://auth-service:3001"),
+		WhatsAppAccessToken:          getEnv("WHATSAPP_ACCESS_TOKEN", ""),
+		WhatsAppPhoneNumberID:        getFirstEnv([]string{"WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_BUSINESS_NUMBER_ID"}, ""),
+		WhatsAppBusinessAccountID:    getFirstEnv([]string{"WHATSAPP_BUSINESS_ACCOUNT_ID", "WHATSAPP_WABA_ID"}, ""),
+		WhatsAppWebhookVerifyToken:   getFirstEnv([]string{"WHATSAPP_WEBHOOK_VERIFY_TOKEN", "WEBHOOK_VERIFY_TOKEN"}, ""),
+		DotgoWebhookSecret:           getEnv("DOTGO_WEBHOOK_SECRET", ""),
+		DotgoBaseURL:                 getEnv("DOTGO_BASE_URL", ""),
+		DotgoTransactionalAccountID:  getEnv("DOTGO_TRANSACTIONAL_ACCOUNT_ID", ""),
+		DotgoTransactionalAPIToken:   getEnv("DOTGO_TRANSACTIONAL_API_TOKEN", ""),
+		DotgoTransactionalSenderMask: getEnv("DOTGO_TRANSACTIONAL_SENDER_MASK", "FONU"),
+		DotgoCallbackURL:             getEnv("DOTGO_CALLBACK_URL", ""),
+		OTPDedupWindowSeconds:        getEnvInt("OTP_DEDUP_WINDOW_S", 45),
+		SMTPHost:                     getEnv("SMTP_HOST", ""),
+		SMTPPort:                     getEnvInt("SMTP_PORT", 465),
+		SMTPUsername:                 getEnv("SMTP_USERNAME", ""),
+		SMTPPassword:                 getEnv("SMTP_PASSWORD", ""),
 		// MAIL_FROM is what the auth service's mailer already reads, so both
 		// services send from one configured address.
 		SMTPFromAddress:           getFirstEnv([]string{"MAIL_FROM", "SMTP_FROM_ADDRESS"}, ""),
