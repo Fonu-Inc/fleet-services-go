@@ -24,6 +24,9 @@ func (p *capturingProvider) Send(ctx context.Context, _, _, _, content string) (
 }
 
 func newGroundworkUseCase(repository *fakeOutboxRepository, provider MessageProvider, log *recordingDeliveryLog) *SendMessageUseCase {
+	if log == nil {
+		log = &recordingDeliveryLog{}
+	}
 	return NewSendMessageUseCase(repository, provider, &fakeDeliveryPublisher{}, log, nil,
 		fixedNotificationClock{now: time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)},
 		fixedNotificationIDGenerator{id: "1"}, "tenant-default")
