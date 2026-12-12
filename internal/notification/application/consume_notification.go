@@ -21,7 +21,7 @@ func NewConsumeNotificationUseCase(send *SendMessageUseCase, signingSecret strin
 	return &ConsumeNotificationUseCase{send: send, signingSecret: signingSecret, log: log}
 }
 
-func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventbus.EventEnvelope) error {
+func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventbus.EventEnvelope) (err error) {
 	if err := verifyNotification(u.signingSecret, envelope); err != nil {
 		u.log.Error("notification_send_rejected", "tenant", envelope.TenantID, "subject", envelope.Subject, "event", envelope.ID, "error", err)
 		return nil
@@ -50,6 +50,28 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 	if err != nil {
 		u.log.Error("notification_send_invalid_attachments", "tenant", envelope.TenantID, "event", envelope.ID, "error", err)
 		return nil
+	}
+
+	if channel == "email" {
+		dedupeKey, _ := envelope.Data["dedupe_key"].(string)
+		var releases []func()
+		for _, claim := range []struct{ key, reason string }{{envelope.ID, "event"}, {dedupeKey, "key"}} {
+			send, release := u.send.emailDedupe.claimEvent(ctx, claim.key, claim.reason, notificationType, recipient)
+			if !send {
+				for _, r := range releases {
+					r()
+				}
+				return nil
+			}
+			releases = append(releases, release)
+		}
+		defer func() {
+			if err != nil {
+				for _, r := range releases {
+					r()
+				}
+			}
+		}()
 	}
 
 	_, err = u.send.Execute(ctx, SendMessageCommand{

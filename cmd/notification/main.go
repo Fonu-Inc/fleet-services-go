@@ -267,7 +267,12 @@ func main() {
 		clock,
 		idGenerator,
 		cfg.DefaultTenant,
-	)
+	).WithEmailDedupe(application.NewEmailDeduper(
+		infrastructure.NewRedisEventClaims(redisClient),
+		cfg.EmailDedupeWindow,
+		cfg.EmailEventDedupeWindow,
+		log,
+	))
 	retryMessageUseCase := application.NewRetryMessageUseCase(
 		outboxRepository,
 		messageProvider,

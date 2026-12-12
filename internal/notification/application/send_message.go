@@ -43,6 +43,7 @@ type SendMessageUseCase struct {
 	clock          Clock
 	idGenerator    IDGenerator
 	defaultTenant  string
+	emailDedupe    *EmailDeduper
 }
 
 func NewSendMessageUseCase(
@@ -67,6 +68,11 @@ func NewSendMessageUseCase(
 	}
 }
 
+func (u *SendMessageUseCase) WithEmailDedupe(deduper *EmailDeduper) *SendMessageUseCase {
+	u.emailDedupe = deduper
+	return u
+}
+
 func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCommand) (domain.OutboxMessage, error) {
 	tenantID := command.TenantID
 	if tenantID == "" {
@@ -89,6 +95,19 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 
 	if err := domain.ValidateAttachments(command.Attachments); err != nil {
 		return domain.OutboxMessage{}, err
+	}
+
+	providerSent := false
+	if strings.EqualFold(channel, "email") {
+		send, release := u.emailDedupe.claimContent(ctx, command.NotificationType, command.Recipient, command.Content, command.Attachments)
+		if !send {
+			return domain.OutboxMessage{ID: messageID, TenantID: tenantID, Channel: channel, Recipient: command.Recipient, Status: domain.StatusSent}, nil
+		}
+		defer func() {
+			if !providerSent {
+				release()
+			}
+		}()
 	}
 
 	storedContent := domain.MaskOTP(command.Content, command.OTP)
@@ -133,6 +152,7 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 
 	providerCtx := domain.WithAttachments(domain.WithContentType(ctx, message.ContentType), command.Attachments)
 	sent, sendErr := sendViaProvider(providerCtx, u.provider, message.TenantID, message.Channel, message.Recipient, strings.TrimSpace(command.Content))
+	providerSent = sendErr == nil
 	if sendErr != nil {
 		message = message.MarkFailed(u.clock.Now())
 	} else {

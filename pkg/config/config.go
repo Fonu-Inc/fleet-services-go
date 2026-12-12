@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -171,10 +172,18 @@ type Config struct {
 	PushCoalesceWindowSeconds int
 	PushUserCap               int
 	PushUserCapWindowSeconds  int
+	// The notification service skips an email identical to one sent to the
+	// same inbox within EmailDedupeWindow, and a repeat of the same event id
+	// or caller dedupe key within EmailEventDedupeWindow.
+	EmailDedupeWindow      time.Duration
+	EmailEventDedupeWindow time.Duration
+	emailDedupeErr         error
 }
 
 func Load(serviceName, defaultPort string) Config {
 	migrateLockTimeout, migrateLockTimeoutErr := getEnvDuration("DB_MIGRATE_LOCK_TIMEOUT", DefaultMigrateLockTimeout)
+	emailDedupeWindow, emailDedupeWindowErr := getEnvDuration("EMAIL_DEDUPE_WINDOW", 10*time.Minute)
+	emailEventDedupeWindow, emailEventDedupeWindowErr := getEnvDuration("EMAIL_EVENT_DEDUPE_WINDOW", 24*time.Hour)
 	return Config{
 		ServiceName:                    serviceName,
 		Environment:                    normalizeEnv(getFirstEnv([]string{"APP_ENV", "ENV", "GO_ENV"}, "development")),
@@ -282,6 +291,9 @@ func Load(serviceName, defaultPort string) Config {
 		PushCoalesceWindowSeconds: getEnvInt("PUSH_COALESCE_WINDOW_SECONDS", 600),
 		PushUserCap:               getEnvInt("PUSH_USER_CAP", 8),
 		PushUserCapWindowSeconds:  getEnvInt("PUSH_USER_CAP_WINDOW_SECONDS", 600),
+		EmailDedupeWindow:         emailDedupeWindow,
+		EmailEventDedupeWindow:    emailEventDedupeWindow,
+		emailDedupeErr:            errors.Join(emailDedupeWindowErr, emailEventDedupeWindowErr),
 	}
 }
 
@@ -310,7 +322,7 @@ func (c Config) Validate() error {
 	if c.migrateLockTimeoutErr != nil {
 		return c.migrateLockTimeoutErr
 	}
-	return nil
+	return c.emailDedupeErr
 }
 
 // getEnvDuration parses a Go duration setting. An unset value falls back; a

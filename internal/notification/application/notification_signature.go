@@ -26,7 +26,7 @@ func dataText(data map[string]any, key string) string {
 
 // SignatureFor must match notificationSignature in the TypeScript services.
 // The attachments digest is appended only when there are attachments, so
-// events without them sign exactly as before.
+// events without them sign exactly as before. dedupe_key works the same way.
 func SignatureFor(secret string, envelope eventbus.EventEnvelope) string {
 	fields := []string{
 		"notification.send.v1",
@@ -39,6 +39,9 @@ func SignatureFor(secret string, envelope eventbus.EventEnvelope) string {
 	}
 	if digest := domain.AttachmentsDigest(envelope.Data["attachments"]); digest != "" {
 		fields = append(fields, digest)
+	}
+	if key := dataText(envelope.Data, "dedupe_key"); key != "" {
+		fields = append(fields, "dedupe_key="+key)
 	}
 	payload := strings.Join(fields, signatureSeparator)
 	mac := hmac.New(sha256.New, []byte(secret))
