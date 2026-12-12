@@ -87,7 +87,6 @@ func (f *fakeStreams) UpdateStream(cfg *nats.StreamConfig, _ ...nats.JSOpt) (*na
 	return &nats.StreamInfo{Config: copied}, nil
 }
 
-
 var notifyStream = NotificationStream{Name: "truckmoov_notifications", Replicas: 3, MaxBytes: DefaultNotificationStreamBytes}
 
 func captured(subjects []string, subject string) bool {
