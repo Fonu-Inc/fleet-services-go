@@ -814,7 +814,7 @@ func TestJobLifecycleUseCase_SummarizeJobs_ExcludesCancelledFromTotalValue(t *te
 		t.Fatalf("cancel job three failed: %v", err)
 	}
 
-	summary, err := useCase.SummarizeJobs(context.Background(), "", nil)
+	summary, err := useCase.SummarizeJobs(context.Background(), "")
 	if err != nil {
 		t.Fatalf("summarize jobs failed: %v", err)
 	}

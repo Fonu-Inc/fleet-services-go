@@ -124,55 +124,6 @@ func vehiclePath(vehicleID string) string {
 	return "/fleet/vehicles/" + url.PathEscape(strings.TrimSpace(vehicleID)) + "?view=summary"
 }
 
-// OwnedVehicleIDs lists the tenant's vehicles whose owner operator is the
-// given user. Fleet scopes nothing for a service call, so the match is made here.
-func (c *FleetClient) OwnedVehicleIDs(ctx context.Context, tenantID, ownerOperatorID string) ([]string, error) {
-	vehicles, err := c.ownedVehicles(ctx, tenantID, ownerOperatorID)
-	ids := []string{}
-	for _, vehicle := range vehicles {
-		ids = append(ids, vehicle.ID)
-	}
-	return ids, err
-}
-
-// OwnedVehicleDriverIDs lists the drivers assigned to the owner operator's vehicles.
-func (c *FleetClient) OwnedVehicleDriverIDs(ctx context.Context, tenantID, ownerOperatorID string) ([]string, error) {
-	vehicles, err := c.ownedVehicles(ctx, tenantID, ownerOperatorID)
-	ids := []string{}
-	for _, vehicle := range vehicles {
-		if vehicle.AssignedDriverID != "" {
-			ids = append(ids, vehicle.AssignedDriverID)
-		}
-	}
-	return ids, err
-}
-
-type ownedVehicle struct {
-	ID               string `json:"id"`
-	OwnerOperatorID  string `json:"ownerOperatorId"`
-	AssignedDriverID string `json:"assignedDriverId"`
-}
-
-func (c *FleetClient) ownedVehicles(ctx context.Context, tenantID, ownerOperatorID string) ([]ownedVehicle, error) {
-	ownerOperatorID = strings.TrimSpace(ownerOperatorID)
-	if ownerOperatorID == "" {
-		return nil, nil
-	}
-	var envelope struct {
-		Data []ownedVehicle `json:"data"`
-	}
-	if err := c.get(ctx, tenantID, "/fleet/vehicles", &envelope); err != nil {
-		return nil, err
-	}
-	owned := []ownedVehicle{}
-	for _, vehicle := range envelope.Data {
-		if vehicle.OwnerOperatorID == ownerOperatorID {
-			owned = append(owned, vehicle)
-		}
-	}
-	return owned, nil
-}
-
 func (c *FleetClient) get(ctx context.Context, tenantID, path string, dest any) error {
 	if c.baseURL == "" {
 		return fmt.Errorf("fleet service url is not configured")

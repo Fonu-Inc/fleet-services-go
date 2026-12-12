@@ -665,8 +665,7 @@ func authenticatedDispatcherTenantID(r *http.Request) (string, int, bool) {
 	return strings.TrimSpace(claims.TenantID), http.StatusOK, true
 }
 
-// jobActorTenantID admits dispatchers and owner operators, who run their own
-// trips; an owner operator only reaches jobs in their scope, others read as missing.
+// jobActorTenantID admits the roles that run dispatch.
 func (h *Handler) jobActorTenantID(w http.ResponseWriter, r *http.Request, jobID string) (string, bool) {
 	claims, ok := httpx.ClaimsFromRequest(r)
 	if !ok || claims == nil || strings.TrimSpace(claims.TenantID) == "" {
@@ -706,7 +705,7 @@ func (h *Handler) jobsSummary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	summary, err := h.jobLifecycleUseCase.SummarizeJobs(r.Context(), tenantID, nil)
+	summary, err := h.jobLifecycleUseCase.SummarizeJobs(r.Context(), tenantID)
 	if err != nil {
 		respondLifecycleError(w, err)
 		return
@@ -789,7 +788,7 @@ func (h *Handler) activeJobsMap(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.activeJobsMapUseCase.Execute(r.Context(), tenantID, nil)
+	result, err := h.activeJobsMapUseCase.Execute(r.Context(), tenantID)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, err.Error())
 		return
