@@ -110,3 +110,14 @@ func TestAMisroutedAuthFailsClosedWith503(t *testing.T) {
 		t.Fatalf("expected 503 without reaching handler, got %d called=%v", rec.Code, called)
 	}
 }
+
+func TestAnAccountWithNoAccessGetsNotFound(t *testing.T) {
+	client := accessServer(t, 200, identity.Access{UserID: "u1", Active: false, OrganizationType: "enterprise"})
+	req := withClaims(httptest.NewRequest(http.MethodGet, "/dispatch/jobs", nil), &AuthClaims{Subject: "u1", Role: "OWNER_OPERATOR", TenantID: "t1"})
+	rec := httptest.NewRecorder()
+	called := false
+	WithCurrentAccess(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { called = true }), client).ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || called {
+		t.Fatalf("expected 404 without reaching the handler, got %d called=%v", rec.Code, called)
+	}
+}
