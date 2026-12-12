@@ -48,14 +48,14 @@ func (u *RetryMessageUseCase) Execute(ctx context.Context, tenantID, id string) 
 	if !ok {
 		return domain.OutboxMessage{}, ErrMessageNotFound
 	}
-	if message.Status != domain.StatusFailed {
+	if message.Status != domain.StatusFailed || message.Masked {
 		return domain.OutboxMessage{}, ErrMessageNotRetryable
 	}
 	if err := chargeOutboxMessage(ctx, u.usageCharger, message); err != nil {
 		return message, fmt.Errorf("usage charge failed: %w", err)
 	}
 
-	sent, sendErr := sendViaProvider(ctx, u.provider, message.TenantID, message.Channel, message.Recipient, message.Content)
+	sent, sendErr := sendViaProvider(domain.WithContentType(ctx, message.ContentType), u.provider, message.TenantID, message.Channel, message.Recipient, message.Content)
 	if sendErr != nil {
 		message = message.MarkFailed(u.clock.Now())
 	} else {

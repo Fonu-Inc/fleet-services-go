@@ -22,6 +22,11 @@ type SendMessageCommand struct {
 	// SystemManaged marks a text the platform sends on its own (alerts, sign-in
 	// codes, account notices). The tenant never pays for those.
 	SystemManaged bool
+	// ContentType is "" or "text" for plain text, "html" for an HTML email.
+	ContentType string
+	// OTP is a one-time code inside Content. The provider gets the real text;
+	// the outbox and delivery log get it masked.
+	OTP string
 }
 
 type SendMessageUseCase struct {
@@ -71,19 +76,26 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 	messageID := command.MessageID
 	if messageID == "" {
 		messageID = u.idGenerator.New("msg")
+	} else if existing, ok := u.repository.FindByTenantAndID(tenantID, messageID); ok && alreadySent(existing.Status) {
+		// A redelivery after a send whose ack was lost: the recipient already
+		// has it.
+		return existing, nil
 	}
 
+	storedContent := domain.MaskOTP(command.Content, command.OTP)
 	now := u.clock.Now()
 	message, err := domain.NewOutboxMessage(domain.OutboxMessage{
-		ID:        messageID,
-		TenantID:  tenantID,
-		Channel:   channel,
-		Recipient: command.Recipient,
-		Content:   command.Content,
-		Status:    domain.StatusQueued,
-		Retries:   0,
-		CreatedAt: now,
-		UpdatedAt: now,
+		ID:          messageID,
+		TenantID:    tenantID,
+		Channel:     channel,
+		Recipient:   command.Recipient,
+		Content:     storedContent,
+		Status:      domain.StatusQueued,
+		Retries:     0,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+		ContentType: domain.NormalizeContentType(command.ContentType),
+		Masked:      storedContent != command.Content,
 	})
 	if err != nil {
 		return domain.OutboxMessage{}, fmt.Errorf("build outbox message: %w", err)
@@ -106,7 +118,7 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 		return message, err
 	}
 
-	sent, sendErr := sendViaProvider(ctx, u.provider, message.TenantID, message.Channel, message.Recipient, message.Content)
+	sent, sendErr := sendViaProvider(domain.WithContentType(ctx, message.ContentType), u.provider, message.TenantID, message.Channel, message.Recipient, strings.TrimSpace(command.Content))
 	if sendErr != nil {
 		message = message.MarkFailed(u.clock.Now())
 	} else {
@@ -124,6 +136,10 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 	}
 
 	return message, sendErr
+}
+
+func alreadySent(status string) bool {
+	return status == domain.StatusSent || status == domain.StatusDelivered
 }
 
 // chargeForSend debits the tenant's wallet for one message.

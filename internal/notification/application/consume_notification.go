@@ -30,6 +30,7 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 	content, _ := envelope.Data["content"].(string)
 	channel, _ := envelope.Data["channel"].(string)
 	notificationType, _ := envelope.Data["notification_type"].(string)
+	contentType, _ := envelope.Data["content_type"].(string)
 
 	if recipient == "" || content == "" {
 		u.log.Warn("notification_send_invalid", "tenant", envelope.TenantID)
@@ -46,6 +47,7 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 		Recipient:        recipient,
 		Content:          content,
 		NotificationType: notificationType,
+		ContentType:      contentType,
 		MessageID:        systemMessageID(envelope.ID),
 		SystemManaged:    true,
 	})

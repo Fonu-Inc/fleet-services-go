@@ -174,3 +174,24 @@ func TestMultiChannelProviderReportsUnconfiguredEmail(t *testing.T) {
 		t.Fatal("expected an error when the email provider is absent")
 	}
 }
+
+func TestSMTPEmailProviderSendsHTMLWhenAsked(t *testing.T) {
+	sender := &recordingSMTPSender{}
+	ctx := domain.WithContentType(context.Background(), domain.ContentTypeHTML)
+	if _, err := newProvider(sender).Send(ctx, "system", "email", "ops@carrier.ng", "Welcome\n\n<p>Hello</p>"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(sender.message, "Content-Type: text/html; charset=\"utf-8\"") || !strings.Contains(sender.message, "<p>Hello</p>") {
+		t.Fatalf("expected an html message:\n%s", sender.message)
+	}
+}
+
+func TestSMTPEmailProviderDefaultsToPlainText(t *testing.T) {
+	sender := &recordingSMTPSender{}
+	if _, err := newProvider(sender).Send(context.Background(), "tenant-a", "email", "ops@carrier.ng", "Hi\n\nBody"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(sender.message, "Content-Type: text/plain; charset=\"utf-8\"") {
+		t.Fatalf("expected plain text:\n%s", sender.message)
+	}
+}

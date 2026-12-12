@@ -24,6 +24,11 @@ type OutboxMessage struct {
 	Retries           int
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	// ContentType is "" for plain text or ContentTypeHTML.
+	ContentType string `json:",omitempty"`
+	// Masked means Content had a one-time code replaced by OTPMask, so the
+	// stored text can never be sent again.
+	Masked bool `json:",omitempty"`
 }
 
 func NewOutboxMessage(params OutboxMessage) (OutboxMessage, error) {
@@ -57,6 +62,8 @@ func NewOutboxMessage(params OutboxMessage) (OutboxMessage, error) {
 		Retries:           params.Retries,
 		CreatedAt:         params.CreatedAt.UTC(),
 		UpdatedAt:         params.UpdatedAt.UTC(),
+		ContentType:       strings.TrimSpace(params.ContentType),
+		Masked:            params.Masked,
 	}, nil
 }
 
@@ -72,6 +79,8 @@ func (m OutboxMessage) MarkSent(status, providerMessageID string, now time.Time)
 		Retries:           m.Retries,
 		CreatedAt:         m.CreatedAt,
 		UpdatedAt:         now.UTC(),
+		ContentType:       m.ContentType,
+		Masked:            m.Masked,
 	}
 }
 
@@ -87,6 +96,8 @@ func (m OutboxMessage) MarkFailed(now time.Time) OutboxMessage {
 		Retries:           m.Retries + 1,
 		CreatedAt:         m.CreatedAt,
 		UpdatedAt:         now.UTC(),
+		ContentType:       m.ContentType,
+		Masked:            m.Masked,
 	}
 }
 
@@ -102,6 +113,8 @@ func (m OutboxMessage) MarkRetry(status, providerMessageID string, now time.Time
 		Retries:           m.Retries + 1,
 		CreatedAt:         m.CreatedAt,
 		UpdatedAt:         now.UTC(),
+		ContentType:       m.ContentType,
+		Masked:            m.Masked,
 	}
 }
 
@@ -117,6 +130,8 @@ func (m OutboxMessage) MarkDeliveryStatus(status string, now time.Time) OutboxMe
 		Retries:           m.Retries,
 		CreatedAt:         m.CreatedAt,
 		UpdatedAt:         now.UTC(),
+		ContentType:       m.ContentType,
+		Masked:            m.Masked,
 	}
 }
 

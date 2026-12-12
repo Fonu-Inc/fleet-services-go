@@ -170,8 +170,8 @@ func TestConsumeNoticeIsNeverChargedAndKeepsOneIDAcrossRedelivery(t *testing.T) 
 	if _, ok := repo.FindByID(systemMessagePrefix + "evt-42"); !ok {
 		t.Fatal("expected the notice stored under an id derived from the envelope")
 	}
-	if provider.calls != 2 {
-		t.Fatalf("expected the notice sent despite an empty wallet, got %d sends", provider.calls)
+	if provider.calls != 1 {
+		t.Fatalf("expected one send despite an empty wallet and a redelivery, got %d sends", provider.calls)
 	}
 }
 
@@ -223,5 +223,21 @@ func TestConsumeRejectsEverythingWithoutASigningSecret(t *testing.T) {
 	_ = uc.Handle(context.Background(), makeNotificationEnvelope("+23400000001", "hi", "sms"))
 	if len(charger.charges) != 0 {
 		t.Fatalf("event processed without a secret: %+v", charger.charges)
+	}
+}
+
+func TestConsumePassesHTMLContentType(t *testing.T) {
+	repo := newFakeOutboxRepository()
+	provider := &capturingProvider{}
+	send := NewSendMessageUseCase(repo, provider, &fakeDeliveryPublisher{}, nil, nil,
+		fixedNotificationClock{now: time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)}, fixedNotificationIDGenerator{id: "1"}, "default")
+	uc := NewConsumeNotificationUseCase(send, testSigningSecret, slog.Default())
+	envelope := makeNotificationEnvelope("ops@carrier.ng", "Welcome\n\n<p>Hi</p>", "email")
+	envelope.Data["content_type"] = "html"
+	if err := uc.Handle(context.Background(), envelope); err != nil {
+		t.Fatalf("handle: %v", err)
+	}
+	if provider.contentType != "html" {
+		t.Fatalf("expected html, got %q", provider.contentType)
 	}
 }

@@ -81,7 +81,7 @@ func (p *SMTPEmailMessageProvider) Send(ctx context.Context, _ string, channel, 
 		return domain.StatusFailed, errors.New("content is required")
 	}
 
-	message := p.buildMessage(address.Address, subject, body)
+	message := p.buildMessage(address.Address, subject, body, domain.ContentTypeFrom(ctx))
 	if err := p.sender.Send(ctx, p.fromAddress, []string{address.Address}, message); err != nil {
 		return domain.StatusFailed, fmt.Errorf("send email: %w", err)
 	}
@@ -95,7 +95,11 @@ func (p *SMTPEmailMessageProvider) validateConfiguration() error {
 	return nil
 }
 
-func (p *SMTPEmailMessageProvider) buildMessage(recipient, subject, body string) []byte {
+func (p *SMTPEmailMessageProvider) buildMessage(recipient, subject, body, contentType string) []byte {
+	mimeType := "text/plain"
+	if contentType == domain.ContentTypeHTML {
+		mimeType = "text/html"
+	}
 	from := (&mail.Address{Name: p.fromName, Address: p.fromAddress}).String()
 	headers := []string{
 		"From: " + from,
@@ -103,7 +107,7 @@ func (p *SMTPEmailMessageProvider) buildMessage(recipient, subject, body string)
 		"Subject: " + mime.QEncoding.Encode("utf-8", subject),
 		"Date: " + time.Now().UTC().Format(time.RFC1123Z),
 		"MIME-Version: 1.0",
-		"Content-Type: text/plain; charset=\"utf-8\"",
+		"Content-Type: " + mimeType + "; charset=\"utf-8\"",
 		"Content-Transfer-Encoding: 8bit",
 	}
 	return []byte(strings.Join(headers, "\r\n") + "\r\n\r\n" + normalizeLineEndings(body) + "\r\n")
