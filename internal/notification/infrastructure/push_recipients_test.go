@@ -70,3 +70,42 @@ func TestFleetVehicleScopeReader(t *testing.T) {
 		t.Fatal("a refused scope is an error, never the whole tenant")
 	}
 }
+
+func TestFleetVehicleScopeReaderCachesBriefly(t *testing.T) {
+	calls := 0
+	fail := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if fail {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":true,"data":{"vehicleIds":["v1"]}}`))
+	}))
+	defer server.Close()
+	reader := NewFleetVehicleScopeReader(server.URL, identity.NewCaller("notification", nil, "secret"), server.Client())
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.UTC)
+	reader.now = func() time.Time { return now }
+	ctx := context.Background()
+
+	for range 3 {
+		if ids, _, err := reader.VehicleScope(ctx, "t", "u1"); err != nil || len(ids) != 1 {
+			t.Fatalf("unexpected scope %v %v", ids, err)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("want one call inside the ttl, got %d", calls)
+	}
+	if _, _, err := reader.VehicleScope(ctx, "other", "u1"); err != nil || calls != 2 {
+		t.Fatalf("another tenant must not share the entry, calls=%d err=%v", calls, err)
+	}
+
+	now = now.Add(vehicleScopeCacheTTL + time.Second)
+	fail = true
+	if _, _, err := reader.VehicleScope(ctx, "t", "u1"); err == nil {
+		t.Fatal("an expired entry must be refetched, and a failure returned")
+	}
+	if _, _, err := reader.VehicleScope(ctx, "t", "u1"); err == nil || calls != 4 {
+		t.Fatalf("a failure must not be cached, calls=%d", calls)
+	}
+}

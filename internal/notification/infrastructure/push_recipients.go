@@ -89,21 +89,50 @@ func (r *AuthPushRecipientReader) Recipients(ctx context.Context, tenantID strin
 	return recipients, nil
 }
 
-// FleetVehicleScopeReader reads the same live-scope the realtime gateway uses.
+// vehicleScopeCacheTTL is short: a vehicle assigned to an owner operator
+// should reach their pushes within seconds, not minutes.
+const vehicleScopeCacheTTL = 30 * time.Second
+
+type cachedVehicleScope struct {
+	vehicleIDs  []string
+	wholeTenant bool
+	expiresAt   time.Time
+}
+
+// FleetVehicleScopeReader reads the same live-scope the realtime gateway uses,
+// and keeps each user's answer briefly so a burst of alerts costs one call.
 type FleetVehicleScopeReader struct {
 	baseURL    string
 	caller     *identity.Caller
 	httpClient *http.Client
+	now        func() time.Time
+
+	mu    sync.Mutex
+	cache map[string]cachedVehicleScope
 }
 
 func NewFleetVehicleScopeReader(baseURL string, caller *identity.Caller, httpClient *http.Client) *FleetVehicleScopeReader {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 3 * time.Second}
 	}
-	return &FleetVehicleScopeReader{baseURL: strings.TrimRight(strings.TrimSpace(baseURL), "/"), caller: caller, httpClient: httpClient}
+	return &FleetVehicleScopeReader{
+		baseURL:    strings.TrimRight(strings.TrimSpace(baseURL), "/"),
+		caller:     caller,
+		httpClient: httpClient,
+		now:        time.Now,
+		cache:      map[string]cachedVehicleScope{},
+	}
 }
 
 func (r *FleetVehicleScopeReader) VehicleScope(ctx context.Context, tenantID, userID string) ([]string, bool, error) {
+	key := tenantID + "|" + userID
+	r.mu.Lock()
+	cached, ok := r.cache[key]
+	r.mu.Unlock()
+	if ok && r.now().Before(cached.expiresAt) {
+		return cached.vehicleIDs, cached.wholeTenant, nil
+	}
+
 	var payload struct {
 		Data *struct {
 			VehicleIDs *[]string `json:"vehicleIds"`
@@ -115,10 +144,16 @@ func (r *FleetVehicleScopeReader) VehicleScope(ctx context.Context, tenantID, us
 	if payload.Data == nil {
 		return nil, false, fmt.Errorf("read live scope: no data")
 	}
-	if payload.Data.VehicleIDs == nil {
-		return nil, true, nil
+	scope := cachedVehicleScope{wholeTenant: payload.Data.VehicleIDs == nil, expiresAt: r.now().Add(vehicleScopeCacheTTL)}
+	if !scope.wholeTenant {
+		scope.vehicleIDs = *payload.Data.VehicleIDs
 	}
-	return *payload.Data.VehicleIDs, false, nil
+
+	r.mu.Lock()
+	// Failures are never cached, so a fleet outage is retried on the next event.
+	r.cache[key] = scope
+	r.mu.Unlock()
+	return scope.vehicleIDs, scope.wholeTenant, nil
 }
 
 func getInternal(ctx context.Context, client *http.Client, caller *identity.Caller, callee, tenantID, endpoint string, out any) error {
