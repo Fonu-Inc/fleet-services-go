@@ -43,7 +43,7 @@ type Config struct {
 	DefaultTenant                  string
 	JWTSecret                      string
 	// UserTokenPublicKeys verify user tokens; only auth holds the signing key.
-	// While LegacyTokensAccepted is on, shared-secret tokens signed with
+	// Only with LEGACY_TOKENS_ACCEPTED=true are shared-secret tokens signed with
 	// JWTSecret are accepted too, until tokens issued before the switch expire.
 	UserTokenPublicKeys  string
 	LegacyTokensAccepted bool
@@ -189,7 +189,7 @@ func Load(serviceName, defaultPort string) Config {
 		DefaultTenant:                  getEnv("DEFAULT_TENANT", "default"),
 		JWTSecret:                      getEnv("JWT_SECRET", "replace-me"),
 		UserTokenPublicKeys:            getEnv("USER_TOKEN_PUBLIC_KEYS", ""),
-		LegacyTokensAccepted:           getEnvBoolStrict("LEGACY_TOKENS_ACCEPTED", true),
+		LegacyTokensAccepted:           getEnvBoolStrict("LEGACY_TOKENS_ACCEPTED", false),
 		ServiceTokenDir:                getEnv("SERVICE_TOKEN_DIR", "/var/run/secrets/truckmoov/service-tokens"),
 		ServiceAuthDevSecret:           getEnv("SERVICE_AUTH_DEV_SECRET", ""),
 		PortalEnforced:                 getEnvEnforce("PORTAL_ENFORCEMENT"),
