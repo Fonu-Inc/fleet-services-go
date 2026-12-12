@@ -31,6 +31,15 @@ func MaskOTP(content, otp string) string {
 	return strings.ReplaceAll(content, otp, OTPMask)
 }
 
+// WithheldBody replaces the body of a message whose links must not be stored.
+const WithheldBody = "[body withheld: it may hold a sign-in, reset or payment link]"
+
+// WithholdBody keeps only the first line, the email subject, of content.
+func WithholdBody(content string) string {
+	subject, _, _ := strings.Cut(content, "\n")
+	return strings.TrimSpace(subject) + "\n\n" + WithheldBody
+}
+
 type contentTypeKey struct{}
 
 // WithContentType tells the provider how to render this send; providers that

@@ -117,3 +117,26 @@ func TestRetryRefusesAMaskedMessage(t *testing.T) {
 		t.Fatalf("a masked code must never be resent, err=%v calls=%d", err, provider.calls)
 	}
 }
+
+func TestSendWithholdsALinkBodyFromOutboxAndLog(t *testing.T) {
+	repository := newFakeOutboxRepository()
+	provider := &capturingProvider{}
+	log := &recordingDeliveryLog{}
+	content := "Reset your password\n\n<a href=\"https://app/reset?token=s3cret\">Reset</a>"
+	message, err := newGroundworkUseCase(repository, provider, log).Execute(context.Background(), SendMessageCommand{
+		TenantID: "system", Channel: "email", Recipient: "a@b.co", Content: content, ContentType: "html", WithholdBody: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if provider.content != content {
+		t.Fatalf("provider must get the real body, got %q", provider.content)
+	}
+	stored := repository.data[message.ID]
+	if strings.Contains(stored.Content, "s3cret") || !strings.HasPrefix(stored.Content, "Reset your password") || !stored.Masked {
+		t.Fatalf("outbox holds the link: %+v", stored)
+	}
+	if len(log.entries) != 1 || strings.Contains(log.entries[0].Content, "s3cret") {
+		t.Fatalf("delivery log holds the link: %+v", log.entries)
+	}
+}

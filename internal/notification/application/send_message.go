@@ -27,6 +27,9 @@ type SendMessageCommand struct {
 	// OTP is a one-time code inside Content. The provider gets the real text;
 	// the outbox and delivery log get it masked.
 	OTP string
+	// WithholdBody stores only the subject line: the body may carry a link
+	// that signs the reader in or resets a password.
+	WithholdBody bool
 }
 
 type SendMessageUseCase struct {
@@ -83,6 +86,9 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 	}
 
 	storedContent := domain.MaskOTP(command.Content, command.OTP)
+	if command.WithholdBody {
+		storedContent = domain.WithholdBody(command.Content)
+	}
 	now := u.clock.Now()
 	message, err := domain.NewOutboxMessage(domain.OutboxMessage{
 		ID:          messageID,
