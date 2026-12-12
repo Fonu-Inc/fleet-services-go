@@ -113,6 +113,16 @@ func (r *TimescaleTelemetryRepository) EnsureSchema(ctx context.Context) error {
 		); err != nil {
 			r.log.Warn("telemetry_retention_skipped", "error", err.Error())
 		}
+		// add_retention_policy keeps an existing policy as is, so move its drop_after to the configured value.
+		if _, err := r.db.ExecContext(ctx,
+			`SELECT alter_job(job_id, config => jsonb_set(config, '{drop_after}', to_jsonb(make_interval(days => $1)::text)))
+			   FROM timescaledb_information.jobs
+			  WHERE proc_name = 'policy_retention' AND hypertable_name = 'telemetry_samples'
+			    AND config->>'drop_after' IS DISTINCT FROM make_interval(days => $1)::text`,
+			r.retentionDays,
+		); err != nil {
+			r.log.Warn("telemetry_retention_update_skipped", "error", err.Error())
+		}
 	}
 
 	// Compress cold chunks so history/aggregate reads hit less disk while

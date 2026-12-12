@@ -112,7 +112,7 @@ func main() {
 		if pingErr := timescaleDB.PingContext(ctx); pingErr != nil {
 			log.Warn("timescale_ping_failed", "error", pingErr.Error())
 		} else {
-			repo := infrastructure.NewTimescaleTelemetryRepository(timescaleDB, log, 90)
+			repo := infrastructure.NewTimescaleTelemetryRepository(timescaleDB, log, cfg.TelemetryRetentionDays)
 			quarantineRepository := infrastructure.NewPostgresQuarantineRepository(timescaleDB)
 			repoReady := false
 			// Migrations and EnsureSchema run under the same advisory lock, so

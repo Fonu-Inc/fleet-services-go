@@ -93,6 +93,7 @@ type Config struct {
 	MaxAccuracyM              float64
 	MaxSpeedKPH               float64
 	TelemetryAsyncInflight    int
+	TelemetryRetentionDays    int
 	HistoryTTLSeconds         int
 	LatestTTLSeconds          int
 	IMEIIdentityTTLSeconds    int
@@ -200,6 +201,7 @@ func Load(serviceName, defaultPort string) Config {
 		MaxAccuracyM:                 getEnvFloat("TELEMETRY_MAX_ACCURACY_M", 500.0),
 		MaxSpeedKPH:                  getEnvFloat("TELEMETRY_MAX_SPEED_KPH", 250.0),
 		TelemetryAsyncInflight:       getEnvInt("TELEMETRY_ASYNC_INFLIGHT", 8),
+		TelemetryRetentionDays:       getEnvInt("TELEMETRY_RETENTION_DAYS", 14),
 		HistoryTTLSeconds:            getEnvInt("TRACKING_HISTORY_TTL_SECONDS", 7*24*3600),
 		RoadMatchEnabled:             getEnvBoolStrict("TRACKING_ROAD_MATCH_ENABLED", false),
 		RoadMatchMinSpeedKPH:         getEnvFloat("TRACKING_ROAD_MATCH_MIN_SPEED_KPH", 20),
