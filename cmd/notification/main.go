@@ -214,21 +214,14 @@ func main() {
 		cfg.WhatsAppPhoneNumberID,
 		cfg.WhatsAppAccessToken,
 	)
-	// Dotgo directly once its token is here; until then SMS relays through auth.
-	var smsMessageProvider infrastructure.SMSMessageProvider = infrastructure.NewAuthSMSMessageProvider(cfg.AuthServiceURL, serviceCaller, nil)
-	if strings.TrimSpace(cfg.DotgoTransactionalAPIToken) != "" {
-		smsMessageProvider = infrastructure.NewDotgoSMSMessageProvider(infrastructure.DotgoSMSConfig{
-			BaseURL:       cfg.DotgoBaseURL,
-			AccountID:     cfg.DotgoTransactionalAccountID,
-			APIToken:      cfg.DotgoTransactionalAPIToken,
-			SenderMask:    cfg.DotgoTransactionalSenderMask,
-			CallbackURL:   cfg.DotgoCallbackURL,
-			WebhookSecret: cfg.DotgoWebhookSecret,
-		}, nil)
-		log.Info("sms_provider", "provider", "dotgo")
-	} else {
-		log.Info("sms_provider", "provider", "auth_relay")
-	}
+	smsMessageProvider := infrastructure.NewDotgoSMSMessageProvider(infrastructure.DotgoSMSConfig{
+		BaseURL:       cfg.DotgoBaseURL,
+		AccountID:     cfg.DotgoTransactionalAccountID,
+		APIToken:      cfg.DotgoTransactionalAPIToken,
+		SenderMask:    cfg.DotgoTransactionalSenderMask,
+		CallbackURL:   cfg.DotgoCallbackURL,
+		WebhookSecret: cfg.DotgoWebhookSecret,
+	}, nil)
 	emailMessageProvider := infrastructure.NewSMTPEmailMessageProvider(
 		cfg.SMTPHost,
 		cfg.SMTPPort,
