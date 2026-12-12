@@ -18,6 +18,8 @@
       "admin.billing.manage",
       "admin.devices.read",
       "admin.devices.manage",
+      "admin.device_requests.read",
+      "admin.device_requests.manage",
       "admin.sims.read",
       "admin.sims.manage",
       "admin.support.read",
@@ -62,6 +64,8 @@
       "admin.billing.manage",
       "admin.devices.read",
       "admin.devices.manage",
+      "admin.device_requests.read",
+      "admin.device_requests.manage",
       "admin.sims.read",
       "admin.sims.manage",
       "admin.support.read",
@@ -125,6 +129,26 @@
       "admin.device_partners.manage"
     ]
   },
+  "ORDER_MANAGER": {
+    "portal": "admin",
+    "permissions": [
+      "admin.dashboard.read",
+      "admin.tenants.read",
+      "admin.tenants.manage",
+      "admin.onboarding_review.read",
+      "admin.onboarding_review.manage",
+      "admin.device_requests.read"
+    ]
+  },
+  "CUSTOMER_SUPPORT_PARTNER": {
+    "portal": "admin",
+    "permissions": [
+      "admin.dashboard.read",
+      "admin.tenants.read",
+      "admin.support.read",
+      "admin.support.manage"
+    ]
+  },
   "INSTALLER": {
     "portal": "installer",
     "permissions": [
@@ -156,65 +180,6 @@
     ]
   },
   "ENTERPRISE_ADMIN": {
-    "portal": "tenant",
-    "permissions": [
-      "tenant.organization.read",
-      "tenant.organization.manage",
-      "tenant.roles.read",
-      "tenant.roles.manage",
-      "tenant.activity.read",
-      "tenant.activity.manage",
-      "tenant.profile_dispatch.read",
-      "tenant.profile_dispatch.manage",
-      "tenant.mailbox.read",
-      "tenant.mailbox.manage",
-      "tenant.support.read",
-      "tenant.support.manage",
-      "tenant.wallet.read",
-      "tenant.wallet.manage",
-      "tenant.bundles.read",
-      "tenant.bundles.manage",
-      "tenant.sims.read",
-      "tenant.sims.manage",
-      "tenant.onboarding.read",
-      "tenant.onboarding.manage",
-      "tenant.upgrades.read",
-      "tenant.upgrades.manage",
-      "tenant.vehicles.read",
-      "tenant.vehicles.manage",
-      "tenant.drivers.read",
-      "tenant.drivers.manage",
-      "tenant.devices.read",
-      "tenant.devices.manage",
-      "tenant.tracking.read",
-      "tenant.tracking.manage",
-      "tenant.geofences.read",
-      "tenant.geofences.manage",
-      "tenant.alerts.read",
-      "tenant.alerts.manage",
-      "tenant.dispatch.read",
-      "tenant.dispatch.manage",
-      "tenant.aggregator.read",
-      "tenant.aggregator.manage",
-      "tenant.documents.read",
-      "tenant.documents.manage",
-      "tenant.maintenance.read",
-      "tenant.maintenance.manage",
-      "tenant.fuel.read",
-      "tenant.fuel.manage",
-      "tenant.waybills.read",
-      "tenant.waybills.manage",
-      "tenant.invoicing.read",
-      "tenant.invoicing.manage",
-      "tenant.financials.read",
-      "tenant.financials.manage",
-      "tenant.reports.read",
-      "tenant.reports.manage",
-      "tenant.messaging.read",
-      "tenant.messaging.manage"
-    ]
-  },
-  "FLEET_ADMIN": {
     "portal": "tenant",
     "permissions": [
       "tenant.organization.read",

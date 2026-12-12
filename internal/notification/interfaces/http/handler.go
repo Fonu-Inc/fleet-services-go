@@ -1217,7 +1217,7 @@ func hiddenFromNoAccessCallers(next http.HandlerFunc) http.HandlerFunc {
 
 func isDispatcherCapableRole(role string) bool {
 	switch strings.ToUpper(strings.TrimSpace(role)) {
-	case "DISPATCHER", "OPERATIONS_MANAGER", "FLEET_ADMIN", "PLATFORM_ADMIN", "ENTERPRISE_ADMIN":
+	case "DISPATCHER", "OPERATIONS_MANAGER", "PLATFORM_ADMIN", "ENTERPRISE_ADMIN":
 		return true
 	default:
 		return false

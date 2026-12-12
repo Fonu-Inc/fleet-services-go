@@ -60,7 +60,7 @@ func TestSystemInboxRoutesRefuseEveryoneButPlatformStaff(t *testing.T) {
 		if got := inboxCall(server, http.MethodGet, path, "", "").Code; got != http.StatusUnauthorized {
 			t.Errorf("%s anonymous: %d", path, got)
 		}
-		if got := inboxCall(server, http.MethodGet, path, "tenant-a", "FLEET_ADMIN").Code; got != http.StatusForbidden {
+		if got := inboxCall(server, http.MethodGet, path, "tenant-a", "ENTERPRISE_ADMIN").Code; got != http.StatusForbidden {
 			t.Errorf("%s tenant admin: %d", path, got)
 		}
 		if got := inboxCall(server, http.MethodGet, path, "system", "GOVERNANCE_OFFICER").Code; got != http.StatusForbidden {

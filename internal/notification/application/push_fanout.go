@@ -50,7 +50,6 @@ type PushLimits struct {
 
 var opsRoles = map[string]bool{
 	"ENTERPRISE_ADMIN":   true,
-	"FLEET_ADMIN":        true,
 	"AGGREGATOR_ADMIN":   true,
 	"OPERATIONS_MANAGER": true,
 	"DISPATCHER":         true,
