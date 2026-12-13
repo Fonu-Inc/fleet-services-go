@@ -5,6 +5,7 @@ import (
 
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 	"github.com/truckmoov/services-go/pkg/eventbus"
+	httpx "github.com/truckmoov/services-go/pkg/http"
 )
 
 type JobStatusEventPublisher struct {
@@ -33,6 +34,9 @@ func (p *JobStatusEventPublisher) PublishJobStatusChanged(
 			"assigned_vehicle_id": event.AssignedVehicleID,
 			"reason":              event.Reason,
 		},
+	}
+	if claims, ok := httpx.ClaimsFromContext(ctx); ok && claims.Service == "" && claims.Subject != "" {
+		envelope.Actor = map[string]any{"id": claims.Subject, "role": claims.Role}
 	}
 
 	return p.bus.Publish(ctx, event.Subject(), envelope)

@@ -93,7 +93,15 @@ func ClaimsFromRequest(r *http.Request) (*AuthClaims, bool) {
 	if r == nil {
 		return nil, false
 	}
-	claims, ok := r.Context().Value(authClaimsContextKey{}).(*AuthClaims)
+	return ClaimsFromContext(r.Context())
+}
+
+// ClaimsFromContext is the caller of the request the context came from.
+func ClaimsFromContext(ctx context.Context) (*AuthClaims, bool) {
+	if ctx == nil {
+		return nil, false
+	}
+	claims, ok := ctx.Value(authClaimsContextKey{}).(*AuthClaims)
 	if !ok || claims == nil {
 		return nil, false
 	}

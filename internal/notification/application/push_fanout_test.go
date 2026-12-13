@@ -11,6 +11,7 @@ import (
 
 	"github.com/truckmoov/services-go/internal/notification/domain"
 	"github.com/truckmoov/services-go/pkg/eventbus"
+	"github.com/truckmoov/services-go/pkg/identity"
 )
 
 type sentPush struct {
@@ -89,8 +90,11 @@ func newPushHarness(users []PushRecipient, scope stubScope) pushHarness {
 	send := NewSendMessageUseCase(newFakeOutboxRepository(), provider, &fakeDeliveryPublisher{}, nil, &recordingCharger{},
 		fixedNotificationClock{now: time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)}, fixedNotificationIDGenerator{id: "1"}, "default")
 	withDevices := map[string]bool{}
-	for _, user := range users {
+	for i, user := range users {
 		withDevices[user.ID] = true
+		if user.Permissions == nil {
+			users[i].Permissions = identity.RolePermissions(user.Role, "tenant-a")
+		}
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))
 	fanout := NewPushFanout(send, stubRecipients{users: users}, scope, stubDevices{users: withDevices}, newFakeEventClaims(),
@@ -119,9 +123,9 @@ func TestPushMapsEachEventToItsKindAndID(t *testing.T) {
 		kind, id string
 	}{
 		{"alert", func(f *PushFanout) func(context.Context, eventbus.EventEnvelope) error { return f.HandleAlert },
-			alertEnvelope("e1", "road_speeding", "high", "veh-1"), domain.PushKindAlert, "alert-e1"},
-		{"alert without id falls back to vehicle", func(f *PushFanout) func(context.Context, eventbus.EventEnvelope) error { return f.HandleAlert },
-			envelope("e2", "alert.triggered", map[string]any{"alert_type": "eta_breach", "severity": "medium", "vehicle_id": "veh-2"}), domain.PushKindAlert, "veh-2"},
+			alertEnvelope("e1", "road_speeding", "high", "veh-1"), domain.PushKindAlert, "e1"},
+		{"alert without alert_id still opens the stored alert", func(f *PushFanout) func(context.Context, eventbus.EventEnvelope) error { return f.HandleAlert },
+			envelope("e2", "alert.triggered", map[string]any{"alert_type": "eta_breach", "severity": "medium", "vehicle_id": "veh-2"}), domain.PushKindAlert, "e2"},
 		{"job assigned", func(f *PushFanout) func(context.Context, eventbus.EventEnvelope) error { return f.HandleJobStatus },
 			envelope("e3", "job.status.changed", map[string]any{"job_id": "job-1", "new_status": "assigned"}), domain.PushKindJob, "job-1"},
 		{"job delivered", func(f *PushFanout) func(context.Context, eventbus.EventEnvelope) error { return f.HandleJobStatus },
@@ -271,6 +275,24 @@ func TestConversationPushGoesToMessagingRoles(t *testing.T) {
 	}
 }
 
+func TestPushFollowsResolvedPermissionsNotRole(t *testing.T) {
+	trimmed := PushRecipient{ID: "trimmed", Role: "DISPATCHER", PhoneNumber: "+2348000000009",
+		Preferences: map[string]bool{"smsAlerts": true}, Permissions: []string{"tenant.dispatch.read"}}
+	h := newPushHarness([]PushRecipient{trimmed}, stubScope{})
+	ctx := context.Background()
+	_ = h.fanout.HandleAlert(ctx, alertEnvelope("e1", "road_speeding", "critical", "veh-1"))
+	_ = h.fanout.HandleActivity(ctx, envelope("e2", "activity.logged", map[string]any{
+		"action": "whatsapp.message.received", "metadata": map[string]any{"conversation_id": "c1", "preview": "secret"},
+	}))
+	if len(h.provider.sent) != 0 || len(h.provider.sms) != 0 {
+		t.Fatalf("alerts and messaging were taken away, want nothing, got %+v %v", h.provider.sent, h.provider.sms)
+	}
+	_ = h.fanout.HandleJobStatus(ctx, envelope("e3", "job.status.changed", map[string]any{"job_id": "j1", "new_status": "assigned"}))
+	if len(h.provider.sent) != 1 {
+		t.Fatalf("dispatch is still held, want the job push, got %+v", h.provider.sent)
+	}
+}
+
 func TestPushIsSentOncePerEventAndUser(t *testing.T) {
 	h := newPushHarness([]PushRecipient{dispatcher("u1")}, stubScope{})
 	event := alertEnvelope("e1", "road_speeding", "high", "veh-1")
@@ -365,7 +387,7 @@ func TestFailedAttemptsDoNotUseUpTheCap(t *testing.T) {
 	})); err != nil {
 		t.Fatal(err)
 	}
-	if len(h.provider.sent) != 1 || h.provider.sent[0].message.ID != "alt-eta" || h.provider.sent[0].message.Body == "" {
+	if len(h.provider.sent) != 1 || h.provider.sent[0].message.ID != "eta" || h.provider.sent[0].message.Body == "" {
 		t.Fatalf("eta_breach must be pushed, got %+v", h.provider.sent)
 	}
 }

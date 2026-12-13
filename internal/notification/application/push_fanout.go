@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -24,6 +25,8 @@ type PushRecipient struct {
 	Preferences map[string]bool
 	// PhoneNumber is the user's own profile number, empty when they have none.
 	PhoneNumber string
+	// Permissions is what auth resolved for the user: custom roles, removals and switched-off features included.
+	Permissions []string
 }
 
 type PushRecipientReader interface {
@@ -74,6 +77,7 @@ type pushEvent struct {
 	eventID     string
 	actorID     string
 	audience    pushAudience
+	permission  string
 	userID      string
 	vehicleID   string
 	preference  string
@@ -116,10 +120,8 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 	if !violation && severityRank[severity] < severityRank["medium"] {
 		return nil
 	}
-	id := dataString(envelope, "alert_id")
-	if id == "" {
-		id = vehicleID
-	}
+	// Fleet stores every alert under its event id, so that is the id the app can open.
+	id := envelope.ID
 	preference := "incidentAlerts"
 	if strings.HasPrefix(alertType, "geofence_") {
 		preference = "geofenceAlerts"
@@ -144,6 +146,7 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 		eventID:     envelope.ID,
 		actorID:     actorID(envelope),
 		audience:    audienceOps,
+		permission:  "tenant.alerts.read",
 		vehicleID:   vehicleID,
 		preference:  preference,
 		coalesceKey: coalesceKey,
@@ -234,6 +237,7 @@ func (f *PushFanout) HandleJobStatus(ctx context.Context, envelope eventbus.Even
 		eventID:     envelope.ID,
 		actorID:     actorID(envelope),
 		audience:    audienceOps,
+		permission:  "tenant.dispatch.read",
 		vehicleID:   dataString(envelope, "assigned_vehicle_id"),
 		preference:  preference,
 		coalesceKey: "job:" + jobID,
@@ -262,6 +266,7 @@ func (f *PushFanout) HandleJobOffer(ctx context.Context, envelope eventbus.Event
 		eventID:     envelope.ID,
 		actorID:     actorID(envelope),
 		audience:    audienceOps,
+		permission:  "tenant.dispatch.read",
 		preference:  "jobAssignment",
 		coalesceKey: "job:" + jobID,
 		message: domain.PushMessage{
@@ -292,6 +297,7 @@ func (f *PushFanout) HandleActivity(ctx context.Context, envelope eventbus.Event
 		eventID:     envelope.ID,
 		actorID:     actorID(envelope),
 		audience:    audienceMessaging,
+		permission:  "tenant.messaging.read",
 		preference:  "pushAlerts",
 		coalesceKey: "conversation:" + conversationID,
 		message: domain.PushMessage{
@@ -414,10 +420,10 @@ func (f *PushFanout) inAudience(ctx context.Context, event pushEvent, recipient 
 	if event.audience == audienceUser {
 		return recipient.ID == event.userID
 	}
-	if event.audience == audienceMessaging {
-		return holdsMessaging(recipient.Role, event.tenantID)
+	if !slices.Contains(recipient.Permissions, event.permission) {
+		return false
 	}
-	if opsRoles[recipient.Role] {
+	if event.audience == audienceMessaging || opsRoles[recipient.Role] {
 		return true
 	}
 	if recipient.Role != ownerOperatorRole || event.vehicleID == "" {
@@ -522,15 +528,6 @@ func preferenceOn(recipient PushRecipient, key string) bool {
 // noTenantAccess is a recipient who gets nothing at all; see identity.NoTenantAccess.
 func noTenantAccess(recipient PushRecipient) bool {
 	return identity.NoTenantAccess(recipient.Role, recipient.OrganizationType)
-}
-
-func holdsMessaging(role, tenantID string) bool {
-	for _, permission := range identity.RolePermissions(role, tenantID) {
-		if strings.HasPrefix(permission, "tenant.messaging.") {
-			return true
-		}
-	}
-	return false
 }
 
 func dataString(envelope eventbus.EventEnvelope, key string) string {

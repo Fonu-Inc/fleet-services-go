@@ -40,7 +40,7 @@ func (c *FleetDriverLookupClient) DriversByPhone(ctx context.Context, phone stri
 		return nil, fmt.Errorf("build driver lookup request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
-	c.caller.Authorize(req, "fleet", identity.ActingFor{TenantID: identity.SystemTenantID, LegacyRole: "PLATFORM_ADMIN"})
+	c.caller.Authorize(req, "fleet", identity.ActingFor{})
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("call fleet service: %w", err)
@@ -84,7 +84,7 @@ func (c *FleetDriverLookupClient) DriverContact(ctx context.Context, tenantID, d
 		return application.DriverContact{}, false, fmt.Errorf("build driver contact request: %w", err)
 	}
 	req.Header.Set("Accept", "application/json")
-	c.caller.Authorize(req, "fleet", identity.ActingFor{TenantID: identity.SystemTenantID, LegacyRole: "PLATFORM_ADMIN"})
+	c.caller.Authorize(req, "fleet", identity.ActingFor{})
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return application.DriverContact{}, false, fmt.Errorf("call fleet service: %w", err)
