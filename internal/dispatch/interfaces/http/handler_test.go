@@ -67,6 +67,21 @@ func (f *fakeJobInstructionSender) SendJobInstruction(_ context.Context, payload
 	return f.err
 }
 
+// withRouteOptimization puts the caller through the access check with auth
+// reporting route optimisation on: a flag nobody could read counts as off.
+func withRouteOptimization(t *testing.T, next http.Handler) http.Handler {
+	t.Helper()
+	t.Setenv("KUBERNETES_SERVICE_HOST", "")
+	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": identity.Access{
+			UserID: "user-1", TenantID: "default", Active: true, Features: []string{"enable_ai_route_optimization"},
+		}})
+	}))
+	t.Cleanup(auth.Close)
+	caller := identity.NewCaller("dispatch", identity.NewServiceTokens("dispatch", t.TempDir(), "dev"), "")
+	return httpx.WithCurrentAccess(next, identity.NewAccessClient(auth.URL, caller))
+}
+
 func makeDispatchBearerToken(secret, tenantID, role string) string {
 	payload := fmt.Sprintf(`{"sub":"user-1","email":"ops@example.com","role":"%s","tenantId":"%s","exp":%d}`, role, tenantID, time.Now().Add(time.Hour).Unix())
 	encodedPayload := base64.RawURLEncoding.EncodeToString([]byte(payload))
@@ -1027,7 +1042,7 @@ func TestHandler_OptimizeRouteSingleJobContract(t *testing.T) {
 
 	routeRes := dispatchRequest(
 		t,
-		mux,
+		withRouteOptimization(t, mux),
 		http.MethodPost,
 		"/dispatch/routes/optimize",
 		`{
@@ -1068,7 +1083,7 @@ func TestHandler_OptimizeRouteContract(t *testing.T) {
 
 	routeRes := dispatchRequest(
 		t,
-		mux,
+		withRouteOptimization(t, mux),
 		http.MethodPost,
 		"/dispatch/routes/optimize",
 		`{
@@ -1117,7 +1132,7 @@ func TestHandler_OptimizeRouteConstraintViolationReported(t *testing.T) {
 
 	routeRes := dispatchRequest(
 		t,
-		mux,
+		withRouteOptimization(t, mux),
 		http.MethodPost,
 		"/dispatch/routes/optimize",
 		`{
