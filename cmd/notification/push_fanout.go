@@ -27,3 +27,13 @@ func wirePushFanout(ctx context.Context, bus eventbus.EventBus, verified func(ev
 		}
 	}
 }
+
+// noPushDevices reports no one as reachable by push, so the fanout skips push
+// and still texts alerts when no push provider is configured.
+type noPushDevices struct {
+	application.PushDeviceRepository
+}
+
+func (noPushDevices) UsersWithDevices(context.Context, string) (map[string]bool, error) {
+	return map[string]bool{}, nil
+}

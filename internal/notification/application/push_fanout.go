@@ -111,7 +111,9 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 	alertType := dataString(envelope, "alert_type")
 	severity := dataString(envelope, "severity")
 	vehicleID := dataString(envelope, "vehicle_id")
-	if severityRank[severity] < severityRank["medium"] {
+	// A violation rule with alerts on is the tenant's own ask to be told, at whatever severity it set.
+	violation := alertType == "violation"
+	if !violation && severityRank[severity] < severityRank["medium"] {
 		return nil
 	}
 	id := dataString(envelope, "alert_id")
@@ -128,6 +130,15 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 	if zone := dataString(envelope, "zoneName"); zone != "" {
 		title += " · " + zone
 	}
+	body := strings.ToUpper(severity[:1]) + severity[1:] + " severity vehicle alert"
+	coalesceKey := "alert:" + vehicleID + ":" + alertType
+	if violation {
+		if rule := dataString(envelope, "rule_name"); rule != "" {
+			title = "Violation · " + rule
+		}
+		body = fmt.Sprintf("%s (limit %s)", dataString(envelope, "recorded_value"), dataString(envelope, "threshold"))
+		coalesceKey += ":" + dataString(envelope, "violation_type")
+	}
 	event := pushEvent{
 		tenantID:    envelope.TenantID,
 		eventID:     envelope.ID,
@@ -135,17 +146,17 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 		audience:    audienceOps,
 		vehicleID:   vehicleID,
 		preference:  preference,
-		coalesceKey: "alert:" + vehicleID + ":" + alertType,
+		coalesceKey: coalesceKey,
 		message: domain.PushMessage{
 			Title:    title,
-			Body:     strings.ToUpper(severity[:1]) + severity[1:] + " severity vehicle alert",
+			Body:     body,
 			Kind:     domain.PushKindAlert,
 			ID:       id,
 			Category: "alerts",
 		},
 	}
 	pushErr := f.deliver(ctx, event)
-	if severityRank[severity] < severityRank["high"] {
+	if !violation && severityRank[severity] < severityRank["high"] {
 		return pushErr
 	}
 	return errors.Join(pushErr, f.deliverSMS(ctx, event, severity))

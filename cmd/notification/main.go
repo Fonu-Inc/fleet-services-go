@@ -378,22 +378,25 @@ func main() {
 		log.Error("job_offer_responded_subscribe_failed", "error", subErr.Error())
 	}
 
-	if pushProvider != nil {
-		wirePushFanout(ctx, bus, verified, log, application.NewPushFanout(
-			sendMessageUseCase,
-			infrastructure.NewAuthPushRecipientReader(cfg.AuthServiceURL, serviceCaller, nil),
-			infrastructure.NewFleetVehicleScopeReader(cfg.FleetServiceURL, serviceCaller, nil),
-			pushDeviceRepository,
-			eventClaims,
-			infrastructure.NewRedisPushCounter(redisClient),
-			application.PushLimits{
-				CoalesceWindow: time.Duration(cfg.PushCoalesceWindowSeconds) * time.Second,
-				UserCap:        cfg.PushUserCap,
-				UserCapWindow:  time.Duration(cfg.PushUserCapWindowSeconds) * time.Second,
-			},
-			log,
-		))
+	// Wired without a push provider too: alert SMS rides the same fanout.
+	var fanoutDevices application.PushDeviceRepository = pushDeviceRepository
+	if pushProvider == nil {
+		fanoutDevices = noPushDevices{pushDeviceRepository}
 	}
+	wirePushFanout(ctx, bus, verified, log, application.NewPushFanout(
+		sendMessageUseCase,
+		infrastructure.NewAuthPushRecipientReader(cfg.AuthServiceURL, serviceCaller, nil),
+		infrastructure.NewFleetVehicleScopeReader(cfg.FleetServiceURL, serviceCaller, nil),
+		fanoutDevices,
+		eventClaims,
+		infrastructure.NewRedisPushCounter(redisClient),
+		application.PushLimits{
+			CoalesceWindow: time.Duration(cfg.PushCoalesceWindowSeconds) * time.Second,
+			UserCap:        cfg.PushUserCap,
+			UserCapWindow:  time.Duration(cfg.PushUserCapWindowSeconds) * time.Second,
+		},
+		log,
+	))
 
 	fleetDrivers := infrastructure.NewFleetDriverLookupClient(cfg.FleetServiceURL, serviceCaller, nil)
 	wireDriverJobInstruction(ctx, driverJobInstructionWiring{

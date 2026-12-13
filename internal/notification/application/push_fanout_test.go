@@ -399,6 +399,21 @@ func TestHighAlertsAreTextedToOptedInUsersWithANumber(t *testing.T) {
 	}
 }
 
+func TestLowViolationAlertIsTextedAndNamedByItsRule(t *testing.T) {
+	optedIn := PushRecipient{ID: "u1", Role: "OWNER_OPERATOR", OrganizationType: "owner_operator", PhoneNumber: "+2348000000001", Preferences: map[string]bool{"smsAlerts": true}}
+	h := newPushHarness([]PushRecipient{optedIn}, stubScope{wholeTenant: true})
+	event := envelope("e1", "alert.triggered", map[string]any{
+		"alert_type": "violation", "severity": "low", "vehicle_id": "veh-1", "violation_type": "harsh_braking",
+		"rule_name": "Brake", "recorded_value": "0.57 g", "threshold": "0.4 g",
+	})
+	if err := h.fanout.HandleAlert(context.Background(), event); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.provider.sms) != 1 {
+		t.Fatalf("a low violation still texts the opted-in owner, got %v", h.provider.sms)
+	}
+}
+
 func ticketEnvelope(id, eventType string, data map[string]any) eventbus.EventEnvelope {
 	event := envelope(id, eventType, data)
 	event.Subject = "tm.tenant-a." + eventType
