@@ -56,6 +56,22 @@ func ContentTypeFrom(ctx context.Context) string {
 	return contentType
 }
 
+type imageLinkKey struct{}
+
+// WithImageLink asks a WhatsApp send to go out as this image with the content
+// as its caption. Other channels ignore it.
+func WithImageLink(ctx context.Context, link string) context.Context {
+	if link = strings.TrimSpace(link); link == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, imageLinkKey{}, link)
+}
+
+func ImageLinkFrom(ctx context.Context) string {
+	link, _ := ctx.Value(imageLinkKey{}).(string)
+	return link
+}
+
 // ErrProviderNotConfigured matches a send that failed because the channel has
 // no provider set up, as opposed to the provider refusing it.
 var ErrProviderNotConfigured = errors.New("provider is not configured")

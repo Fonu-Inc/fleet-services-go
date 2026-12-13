@@ -32,6 +32,9 @@ type SendMessageCommand struct {
 	WithholdBody bool
 	// Attachments go to the provider only; the outbox and delivery log never hold them.
 	Attachments []domain.Attachment
+	// ImageLink sends a WhatsApp message as this image, captioned with Content.
+	// shortcut: an outbox retry resends the caption as plain text, store the link if retries must keep the photo.
+	ImageLink string
 }
 
 type SendMessageUseCase struct {
@@ -150,7 +153,7 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 		return message, err
 	}
 
-	providerCtx := domain.WithAttachments(domain.WithContentType(ctx, message.ContentType), command.Attachments)
+	providerCtx := domain.WithImageLink(domain.WithAttachments(domain.WithContentType(ctx, message.ContentType), command.Attachments), command.ImageLink)
 	sent, sendErr := sendViaProvider(providerCtx, u.provider, message.TenantID, message.Channel, message.Recipient, strings.TrimSpace(command.Content))
 	providerSent = sendErr == nil
 	if sendErr != nil {

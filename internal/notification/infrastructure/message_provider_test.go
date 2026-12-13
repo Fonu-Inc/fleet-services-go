@@ -316,3 +316,45 @@ func TestMultiChannelSendTrackedPassesTheWhatsAppMessageIDThrough(t *testing.T) 
 		t.Fatalf("result=%+v err=%v", result, err)
 	}
 }
+
+func TestMetaWhatsAppMessageProviderSendTracked_ImageLinkSendsCaptionedImage(t *testing.T) {
+	var gotPayload map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&gotPayload); err != nil {
+			t.Fatalf("decode request body: %v", err)
+		}
+		_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.photo"}]}`))
+	}))
+	defer server.Close()
+
+	provider := NewMetaWhatsAppMessageProviderWithClient(server.URL, nil, nil, "123456", "access-token", server.Client())
+	ctx := domain.WithImageLink(context.Background(), "https://storage.example/ada.jpg")
+	result, err := provider.SendTracked(ctx, "tenant-a", "whatsapp", "+2348012345678", "Ada is on the way.")
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if result.ProviderMessageID != "wamid.photo" {
+		t.Fatalf("expected media message id, got %q", result.ProviderMessageID)
+	}
+	image, _ := gotPayload["image"].(map[string]any)
+	if gotPayload["type"] != "image" || image["link"] != "https://storage.example/ada.jpg" || image["caption"] != "Ada is on the way." {
+		t.Fatalf("expected a captioned image, got %#v", gotPayload)
+	}
+}
+
+func TestMetaWhatsAppMessageProviderSendTracked_NoImageLinkSendsText(t *testing.T) {
+	var gotPayload map[string]any
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&gotPayload)
+		_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.text"}]}`))
+	}))
+	defer server.Close()
+
+	provider := NewMetaWhatsAppMessageProviderWithClient(server.URL, nil, nil, "123456", "access-token", server.Client())
+	if _, err := provider.SendTracked(context.Background(), "tenant-a", "whatsapp", "+2348012345678", "Ada is on the way."); err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if gotPayload["type"] != "text" {
+		t.Fatalf("expected a text message, got %#v", gotPayload)
+	}
+}

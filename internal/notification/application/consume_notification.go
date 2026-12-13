@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/truckmoov/services-go/internal/notification/domain"
 	"github.com/truckmoov/services-go/pkg/eventbus"
@@ -33,6 +34,11 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 	notificationType, _ := envelope.Data["notification_type"].(string)
 	contentType, _ := envelope.Data["content_type"].(string)
 	withholdBody, _ := envelope.Data["withhold_body"].(bool)
+	imageLink, _ := envelope.Data["image_url"].(string)
+	if imageLink != "" && !strings.HasPrefix(imageLink, "https://") {
+		u.log.Warn("notification_send_image_dropped", "tenant", envelope.TenantID, "event", envelope.ID)
+		imageLink = ""
+	}
 
 	if recipient == "" || content == "" {
 		u.log.Warn("notification_send_invalid", "tenant", envelope.TenantID)
@@ -83,6 +89,7 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 		ContentType:      contentType,
 		WithholdBody:     withholdBody,
 		Attachments:      attachments,
+		ImageLink:        imageLink,
 		MessageID:        systemMessageID(envelope.ID),
 		SystemManaged:    true,
 	})

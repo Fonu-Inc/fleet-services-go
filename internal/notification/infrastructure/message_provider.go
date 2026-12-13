@@ -93,9 +93,20 @@ func (p *MetaWhatsAppMessageProvider) SendTracked(ctx context.Context, tenantID,
 	if strings.EqualFold(strings.TrimSpace(channel), "whatsapp") == false && strings.TrimSpace(channel) != "" {
 		return domain.MessageSendResult{Status: domain.StatusFailed}, fmt.Errorf("unsupported notification channel: %s", channel)
 	}
-	result, err := p.SendText(ctx, tenantID, recipient, content)
+	var result domain.WhatsAppSendResult
+	var err error
+	if link := domain.ImageLinkFrom(ctx); link != "" && len([]rune(strings.TrimSpace(content))) <= whatsAppCaptionLimit {
+		result, err = p.SendMedia(ctx, domain.WhatsAppMediaMessageRequest{
+			TenantID: tenantID, Recipient: recipient, MediaType: "image", MediaLink: link, Caption: content,
+		})
+	} else {
+		result, err = p.SendText(ctx, tenantID, recipient, content)
+	}
 	return domain.MessageSendResult{Status: result.Status, ProviderMessageID: result.MessageID}, err
 }
+
+// whatsAppCaptionLimit is Meta's cap on a media caption; a longer text goes without the image.
+const whatsAppCaptionLimit = 1024
 
 func (p *MultiChannelMessageProvider) Send(ctx context.Context, tenantID, channel, recipient, content string) (string, error) {
 	result, err := p.SendTracked(ctx, tenantID, channel, recipient, content)
