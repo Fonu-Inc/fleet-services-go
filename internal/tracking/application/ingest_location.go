@@ -110,6 +110,10 @@ func NewIngestLocationUseCase(
 
 const maxFixClockSkew = 10 * time.Minute
 
+// UnmappedTenantID holds samples from an IMEI no live fleet device claims, kept
+// by IMEI so they can be traced once someone maps the device.
+const UnmappedTenantID = "unmapped"
+
 func (u *IngestLocationUseCase) WithGate(gate *IngestGate) *IngestLocationUseCase {
 	u.gate = gate
 	return u
@@ -191,9 +195,14 @@ func (u *IngestLocationUseCase) Execute(
 		return IngestLocationResult{}, fmt.Errorf("%w: %v", ErrIdentityUnavailable, resolved.lookupErr)
 	}
 	if skipped, reason := u.screen(ctx, command, resolved); skipped {
+		if reason == SkipUnknownDevice {
+			u.keepRejected(ctx, command, UnmappedTenantID, command.IMEI, command.IMEI, true)
+		}
 		return IngestLocationResult{Skipped: true, SkipReason: reason}, nil
 	}
 	tenantID, vehicleID, deviceID := resolved.tenantID, resolved.vehicleID, resolved.deviceID
+	// An owner operator's sample is stored even when the live map refuses it.
+	owner := u.gate.OwnerOperator(tenantID)
 
 	fixTime := command.FixTime
 	if fixTime == "" {
@@ -225,6 +234,9 @@ func (u *IngestLocationUseCase) Execute(
 	// A fix dated ahead of now (a GPS week rollover, a bad RTC) would win every
 	// newest-wins comparison downstream and freeze the vehicle, so it is dropped.
 	if parsedFix.After(u.clock.Now().Add(maxFixClockSkew)) {
+		if owner {
+			u.keepRejected(ctx, command, tenantID, vehicleID, deviceID, false)
+		}
 		return IngestLocationResult{Skipped: true, SkipReason: "future_fix"}, nil
 	}
 
@@ -242,6 +254,9 @@ func (u *IngestLocationUseCase) Execute(
 	} else if last, ok := u.lastFix.Load(lastKey); ok {
 		// Hot path: skip Redis GET; pod-local stamp catches obvious OOO under flood.
 		if lastTime, ok := last.(time.Time); ok && !parsedFix.After(lastTime) {
+			if owner {
+				u.keepRejected(ctx, command, tenantID, vehicleID, deviceID, true)
+			}
 			return IngestLocationResult{Skipped: true, SkipReason: "out_of_order"}, nil
 		}
 	}
@@ -252,6 +267,10 @@ func (u *IngestLocationUseCase) Execute(
 
 	if r := applyTelemetryFilter(u.telemetry, prev, command, parsedFix); r.skip {
 		slog.Debug("ingest_filtered", "reason", r.reason, "tenant", tenantID, "device", deviceID)
+		if owner {
+			// A late fix is a real one (a buffered trip); the rest are kept as no_fix.
+			u.keepRejected(ctx, command, tenantID, vehicleID, deviceID, r.reason == "out_of_order")
+		}
 		return IngestLocationResult{Skipped: true, SkipReason: r.reason}, nil
 	}
 
@@ -373,6 +392,18 @@ func (u *IngestLocationUseCase) saveSample(ctx context.Context, command IngestLo
 		ObservedAt:      observed,
 		EventID:         eventID,
 	})
+}
+
+// keepRejected stores a sample the live path refused. asFix false marks it
+// no_fix, so it is kept but never drawn as a position or counted in a trip.
+func (u *IngestLocationUseCase) keepRejected(ctx context.Context, command IngestLocationCommand, tenantID, vehicleID, deviceID string, asFix bool) {
+	now := u.clock.Now()
+	fix, err := time.Parse(time.RFC3339, command.FixTime)
+	if err != nil {
+		fix = now
+	}
+	command.NoFix = command.NoFix || !asFix
+	u.saveSample(ctx, command, tenantID, vehicleID, deviceID, fix, now, "")
 }
 
 // locationUpdateBeginner starts a publish and returns an ack wait so Redis I/O

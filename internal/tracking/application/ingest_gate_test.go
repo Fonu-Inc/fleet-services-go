@@ -333,3 +333,51 @@ func TestIngestGate_NilGateAndDisabledPassThrough(t *testing.T) {
 		t.Fatal("nil gate must allow everything")
 	}
 }
+
+func TestIngestGate_OwnerOperatorIsNeverHeld(t *testing.T) {
+	const imei = "359779090012345"
+	h := newGateHarness()
+	store := &fakeTelemetryStore{}
+	h.ingest.telemetryStore = store
+	_ = h.resolver.Upsert(DeviceIdentity{IMEI: imei, TenantID: "oo", VehicleUUID: "v1", DeviceID: "d1", Suspended: true})
+	_ = h.resolver.Upsert(DeviceIdentity{IMEI: "222", TenantID: "ent", DeviceID: "d2", Suspended: true})
+	snapshot := snapshotOf([]string{"oo", "ent"}, []string{imei, "222"})
+	snapshot.OwnerOperators = map[string]struct{}{"oo": {}}
+	h.gate.Replace(snapshot, h.clock.now)
+
+	if r := h.send(IngestLocationCommand{IMEI: imei}); !r.Published {
+		t.Fatalf("a suspended owner operator's device must report, got %+v", r)
+	}
+	late := h.clock.now.Add(-time.Hour).Format(time.RFC3339)
+	if r := h.send(IngestLocationCommand{IMEI: imei, FixTime: late}); r.SkipReason != "out_of_order" {
+		t.Fatalf("late fix stays off the live map, got %+v", r)
+	}
+	if len(store.samples) != 2 {
+		t.Fatalf("both samples must be stored, got %d", len(store.samples))
+	}
+	kept := store.samples[1]
+	if kept.TenantID != "oo" || kept.VehicleID != "v1" || kept.DeviceID != "d1" || kept.IMEI != imei || kept.NoFix {
+		t.Fatalf("late fix must be stored as the owner operator's position, got %+v", kept)
+	}
+
+	if r := h.send(IngestLocationCommand{IMEI: "222"}); r.SkipReason != SkipTenantSuspended {
+		t.Fatalf("enterprise holds are unchanged, got %+v", r)
+	}
+	if len(store.samples) != 2 {
+		t.Fatal("a held enterprise sample must not be stored")
+	}
+}
+
+func TestIngest_UnknownIMEIIsKeptUnmapped(t *testing.T) {
+	h := newGateHarness()
+	store := &fakeTelemetryStore{}
+	h.ingest.telemetryStore = store
+	h.gate.Replace(snapshotOf(nil, nil), h.clock.now)
+
+	if r := h.send(IngestLocationCommand{IMEI: "999"}); r.SkipReason != SkipUnknownDevice {
+		t.Fatalf("got %+v", r)
+	}
+	if len(store.samples) != 1 || store.samples[0].TenantID != UnmappedTenantID || store.samples[0].IMEI != "999" {
+		t.Fatalf("unknown IMEI's sample must be kept unmapped, got %+v", store.samples)
+	}
+}

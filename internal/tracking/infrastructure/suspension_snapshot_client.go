@@ -48,7 +48,7 @@ func NewSuspensionSnapshotClient(authURL, fleetURL string, caller *identity.Call
 }
 
 func (c *SuspensionSnapshotClient) Load(ctx context.Context) (application.SuspensionSnapshot, error) {
-	tenants, err := c.loadTenants(ctx)
+	tenants, owners, err := c.loadTenants(ctx)
 	if err != nil {
 		return application.SuspensionSnapshot{}, fmt.Errorf("suspended tenants: %w", err)
 	}
@@ -56,17 +56,18 @@ func (c *SuspensionSnapshotClient) Load(ctx context.Context) (application.Suspen
 	if err != nil {
 		return application.SuspensionSnapshot{}, fmt.Errorf("suspended devices: %w", err)
 	}
-	return application.SuspensionSnapshot{Tenants: tenants, IMEIs: imeis}, nil
+	return application.SuspensionSnapshot{Tenants: tenants, IMEIs: imeis, OwnerOperators: owners}, nil
 }
 
-func (c *SuspensionSnapshotClient) loadTenants(ctx context.Context) (map[string]struct{}, error) {
+func (c *SuspensionSnapshotClient) loadTenants(ctx context.Context) (map[string]struct{}, map[string]struct{}, error) {
 	var page struct {
 		Tenants []struct {
 			TenantID string `json:"tenantId"`
 		} `json:"tenants"`
+		OwnerOperatorTenants []string `json:"ownerOperatorTenants"`
 	}
 	if err := c.getter.get(ctx, c.authURL+"/auth/internal/suspensions", "auth", &page); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	tenants := make(map[string]struct{}, len(page.Tenants))
 	for _, tenant := range page.Tenants {
@@ -74,7 +75,13 @@ func (c *SuspensionSnapshotClient) loadTenants(ctx context.Context) (map[string]
 			tenants[id] = struct{}{}
 		}
 	}
-	return tenants, nil
+	owners := make(map[string]struct{}, len(page.OwnerOperatorTenants))
+	for _, id := range page.OwnerOperatorTenants {
+		if id = strings.TrimSpace(id); id != "" {
+			owners[id] = struct{}{}
+		}
+	}
+	return tenants, owners, nil
 }
 
 func (c *SuspensionSnapshotClient) loadDevices(ctx context.Context) (map[string]struct{}, error) {

@@ -20,6 +20,8 @@ const (
 type SuspensionSnapshot struct {
 	Tenants map[string]struct{}
 	IMEIs   map[string]struct{}
+	// OwnerOperators are tenants whose GPS is never held, suspended or not.
+	OwnerOperators map[string]struct{}
 }
 
 type GateMetrics interface {
@@ -46,6 +48,7 @@ type IngestGate struct {
 	mu      sync.RWMutex
 	tenants map[string]struct{}
 	imeis   map[string]struct{}
+	owners  map[string]struct{}
 	marks   []tenantMark
 	loaded  bool
 
@@ -62,6 +65,7 @@ func NewIngestGate(seen SuspendedSeenStore, metrics GateMetrics, clock Clock, lo
 		log:       log,
 		tenants:   map[string]struct{}{},
 		imeis:     map[string]struct{}{},
+		owners:    map[string]struct{}{},
 		stats:     newGateStats(clock.Now()),
 		logLimit:  newRateLimiter(blockedLogEvery),
 		seenLimit: newRateLimiter(seenWriteEvery),
@@ -107,6 +111,7 @@ func (g *IngestGate) Replace(snapshot SuspensionSnapshot, startedAt time.Time) {
 	defer g.mu.Unlock()
 	g.tenants = copySet(snapshot.Tenants)
 	g.imeis = copySet(snapshot.IMEIs)
+	g.owners = copySet(snapshot.OwnerOperators)
 	kept := g.marks[:0]
 	for _, mark := range g.marks {
 		if mark.at.Before(startedAt) {
@@ -117,6 +122,18 @@ func (g *IngestGate) Replace(snapshot SuspensionSnapshot, startedAt time.Time) {
 	}
 	g.marks = kept
 	g.loaded = true
+}
+
+// OwnerOperator reports whether the last loaded list names this tenant as an
+// owner operator.
+func (g *IngestGate) OwnerOperator(tenantID string) bool {
+	if g == nil {
+		return false
+	}
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	_, owner := g.owners[strings.TrimSpace(tenantID)]
+	return owner
 }
 
 // DeviceSuspended reports whether the last loaded list holds this IMEI.
@@ -152,6 +169,9 @@ func (g *IngestGate) Evaluate(tenantID string, identity *DeviceIdentity, imei st
 func (g *IngestGate) decide(tenantID string, identity *DeviceIdentity, imei string) string {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
+	if _, owner := g.owners[tenantID]; owner {
+		return ""
+	}
 	if _, blocked := g.tenants[tenantID]; blocked {
 		return SkipTenantSuspended
 	}
