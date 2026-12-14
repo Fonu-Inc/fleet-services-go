@@ -28,6 +28,7 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	cfg := config.Load("NOTIFICATION", "3003")
 	log := logger.New("notification")
+	slog.SetDefault(log)
 	err := run(ctx, cfg, log)
 	stop()
 	if err != nil {

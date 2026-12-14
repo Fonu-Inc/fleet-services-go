@@ -44,6 +44,7 @@ func main() {
 
 	cfg := config.Load("TRACKING", "3004")
 	log := logger.New("tracking")
+	slog.SetDefault(log)
 	log.Info("jwt_key_id", "key_id", cfg.JWTKeyID)
 	if err := cfg.Validate(); err != nil {
 		fatal(log, "config_invalid", err)
