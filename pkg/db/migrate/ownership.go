@@ -11,33 +11,29 @@ import (
 	"strings"
 )
 
-// Table ownership is checked before the first migration of a service. A service
-// role only owns the tables it created itself, and Postgres checks ownership
-// before it checks whether a column already exists, so an admin-owned table
-// makes `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` fail with "must be owner of
-// table" even when the column is already there. Failing in the runner with the
-// table names and the fix is clearer than a failed migration, and it happens
-// before anything is written.
-//
-// The table list is read from the migrations rather than kept in a second list,
-// so a new file is covered automatically. The scan is deliberately simple: it
-// strips comments and string literals, then looks for the statements that name
-// a table. Schema-qualified names are treated as the bare table name, and
-// unknown names are harmless because only tables that already exist are
-// considered.
+// The ownership preflight runs before the first migration: Postgres checks
+// ownership before IF NOT EXISTS, so an admin-owned table fails even a no-op
+// ALTER. Table names come from the migrations themselves; unknown names are
+// harmless because only existing tables are checked.
 
-const identifier = `("?[A-Za-z_][A-Za-z0-9_$]*"?)`
+const (
+	identifier    = `("?[A-Za-z_][A-Za-z0-9_$]*"?)`
+	schemaQualify = `(?:[A-Za-z_][A-Za-z0-9_$]*\s*\.\s*)?`
+)
 
 var tablePatterns = []*regexp.Regexp{
-	regexp.MustCompile(`(?i)\bcreate\s+table\s+(?:if\s+not\s+exists\s+)?(?:only\s+)?(?:[A-Za-z_][A-Za-z0-9_$]*\s*\.\s*)?` + identifier),
-	regexp.MustCompile(`(?i)\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:[A-Za-z_][A-Za-z0-9_$]*\s*\.\s*)?` + identifier),
-	regexp.MustCompile(`(?i)\bupdate\s+(?:only\s+)?(?:[A-Za-z_][A-Za-z0-9_$]*\s*\.\s*)?` + identifier),
-	regexp.MustCompile(`(?i)\binsert\s+into\s+(?:[A-Za-z_][A-Za-z0-9_$]*\s*\.\s*)?` + identifier),
-	regexp.MustCompile(`(?i)\bdelete\s+from\s+(?:only\s+)?(?:[A-Za-z_][A-Za-z0-9_$]*\s*\.\s*)?` + identifier),
+	tablePattern(`create\s+table\s+(?:if\s+not\s+exists\s+)?(?:only\s+)?`),
+	tablePattern(`alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?`),
+	tablePattern(`update\s+(?:only\s+)?`),
+	tablePattern(`insert\s+into\s+`),
+	tablePattern(`delete\s+from\s+(?:only\s+)?`),
 }
 
-// notATable filters the words that follow UPDATE in statements such as
-// `ON CONFLICT ... DO UPDATE SET`, which are not table names.
+func tablePattern(statement string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)\b` + statement + schemaQualify + identifier)
+}
+
+// notATable drops words such as the SET in `ON CONFLICT ... DO UPDATE SET`.
 var notATable = map[string]bool{
 	"set": true, "only": true, "if": true, "or": true, "nowait": true,
 }
@@ -45,7 +41,7 @@ var notATable = map[string]bool{
 func touchedTables(fsys fs.FS) ([]string, error) {
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("list migrations: %w", err)
 	}
 
 	seen := map[string]bool{}
@@ -55,7 +51,7 @@ func touchedTables(fsys fs.FS) ([]string, error) {
 		}
 		data, err := fs.ReadFile(fsys, entry.Name())
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read %s: %w", entry.Name(), err)
 		}
 		statementText := stripCommentsAndLiterals(string(data))
 		for _, pattern := range tablePatterns {
@@ -77,9 +73,7 @@ func touchedTables(fsys fs.FS) ([]string, error) {
 	return tables, nil
 }
 
-// stripCommentsAndLiterals removes -- and /* */ comments and single-quoted
-// string contents, so prose that mentions "ALTER TABLE" cannot be mistaken for
-// a statement. Double quotes are kept: they quote identifiers, not values.
+// stripCommentsAndLiterals keeps double quotes: they quote identifiers, not values.
 func stripCommentsAndLiterals(statementText string) string {
 	var out strings.Builder
 	out.Grow(len(statementText))
@@ -101,7 +95,7 @@ func stripCommentsAndLiterals(statementText string) string {
 		case inString:
 			if c == '\'' {
 				if i+1 < len(statementText) && statementText[i+1] == '\'' {
-					i++ // escaped quote; stay in the string
+					i++
 					continue
 				}
 				inString = false
@@ -124,9 +118,6 @@ func stripCommentsAndLiterals(statementText string) string {
 	return out.String()
 }
 
-// checkTableOwnership fails when a table the migrations touch exists and is
-// owned by some other role. Tables that do not exist yet are ignored: the
-// service role is about to create and own them.
 func checkTableOwnership(ctx context.Context, db *sql.DB, service string, tables []string, log *slog.Logger) error {
 	if len(tables) == 0 {
 		return nil
@@ -150,7 +141,7 @@ ORDER BY c.relname`, args...)
 	if err != nil {
 		return fmt.Errorf("migrate: %s: check table ownership: %w", service, err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	var unowned []string
 	var role string
@@ -170,9 +161,6 @@ ORDER BY c.relname`, args...)
 		return nil
 	}
 
-	// The offending tables can have different owners (some created by an
-	// administrator, some by an earlier role), so report all of them rather
-	// than whichever row came last.
 	ownerNames := make([]string, 0, len(owners))
 	quotedOwners := make([]string, 0, len(owners))
 	for owner := range owners {
