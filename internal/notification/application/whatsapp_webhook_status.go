@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"strings"
-	"time"
 
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
@@ -165,20 +164,4 @@ func webhookStatusErrorText(status whatsAppWebhookStatus) string {
 		}
 	}
 	return strings.Join(parts, "; ")
-}
-
-func publishWebhookDeliveryEvent(ctx context.Context, eventPublisher DeliveryEventPublisher, idGenerator IDGenerator, occurredAt time.Time, message domain.OutboxMessage, errorText string) error {
-	event, err := domain.NewMessageDeliveryUpdated(domain.MessageDeliveryUpdated{
-		EventID:    idGenerator.New("evt"),
-		OccurredAt: occurredAt,
-		TenantID:   message.TenantID,
-		MessageID:  message.ID,
-		Channel:    message.Channel,
-		Status:     message.Status,
-		ErrorText:  strings.TrimSpace(errorText),
-	})
-	if err != nil {
-		return err
-	}
-	return eventPublisher.PublishDeliveryUpdated(ctx, event)
 }
