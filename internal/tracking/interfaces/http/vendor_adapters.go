@@ -13,16 +13,27 @@ import (
 	"github.com/truckmoov/services-go/internal/tracking/application"
 )
 
-// vendorAdapter normalises a vendor-specific payload to IngestLocationCommand.
+var errIMEIRequired = errors.New("imei is required")
+
 type vendorAdapter interface {
 	decode(r *http.Request) (application.IngestLocationCommand, error)
 }
 
-// genericAdapter — our standard normalised format. Identity is derived from the
-// IMEI only; body tenant/vehicle/device ids are never trusted.
-type genericAdapter struct{}
+type ingestRequest struct {
+	IMEI      string   `json:"imei"`
+	TenantID  string   `json:"tenant_id"`
+	VehicleID string   `json:"vehicle_id"`
+	DeviceID  string   `json:"device_id"`
+	Latitude  float64  `json:"lat"`
+	Longitude float64  `json:"lng"`
+	SpeedKPH  *float64 `json:"speed_kph,omitempty"`
+	Heading   *float64 `json:"heading,omitempty"`
+	AccuracyM *float64 `json:"accuracy_m,omitempty"`
+	FixTime   string   `json:"fix_time,omitempty"`
+}
 
-var errIMEIRequired = errors.New("imei is required")
+// genericAdapter derives identity from the IMEI only; body tenant/vehicle/device ids are never trusted.
+type genericAdapter struct{}
 
 func (genericAdapter) decode(r *http.Request) (application.IngestLocationCommand, error) {
 	var req ingestRequest
@@ -48,14 +59,13 @@ func (genericAdapter) decode(r *http.Request) (application.IngestLocationCommand
 	}, nil
 }
 
-// teltonikaPayload — Teltonika FMB series AVL data format.
 type teltonikaPayload struct {
 	IMEI      string  `json:"imei"`
-	Timestamp int64   `json:"timestamp"` // Unix seconds
+	Timestamp int64   `json:"timestamp"`
 	Lat       float64 `json:"lat"`
 	Lng       float64 `json:"lng"`
-	Speed     float64 `json:"speed"` // km/h
-	Angle     float64 `json:"angle"` // degrees
+	Speed     float64 `json:"speed"`
+	Angle     float64 `json:"angle"`
 	Altitude  float64 `json:"altitude"`
 	TenantID  string  `json:"tenant_id"`
 }
@@ -71,7 +81,6 @@ func (teltonikaAdapter) decode(r *http.Request) (application.IngestLocationComma
 	heading := p.Angle
 	var fixTime string
 	if p.Timestamp > 0 {
-		// Teltonika sends Unix seconds; the ingest pipeline requires RFC3339.
 		fixTime = time.Unix(p.Timestamp, 0).UTC().Format(time.RFC3339)
 	}
 	return application.IngestLocationCommand{
@@ -85,7 +94,6 @@ func (teltonikaAdapter) decode(r *http.Request) (application.IngestLocationComma
 	}, nil
 }
 
-// queclinkPayload — Queclink GV series format.
 type queclinkPayload struct {
 	UniqueID string  `json:"unique_id"`
 	Lat      float64 `json:"latitude"`
@@ -119,15 +127,14 @@ func (queclinkAdapter) decode(r *http.Request) (application.IngestLocationComman
 	}, nil
 }
 
-// traccarPayload — Traccar position-forwarding JSON (forward.json=true). The
-// device.uniqueId is the IMEI; speed arrives in knots.
+// traccarPayload is Traccar position forwarding (forward.json=true); device.uniqueId is the IMEI.
 type traccarPayload struct {
 	Position struct {
 		ID         int64          `json:"id"`
 		Protocol   string         `json:"protocol"`
 		Latitude   float64        `json:"latitude"`
 		Longitude  float64        `json:"longitude"`
-		Speed      float64        `json:"speed"` // knots
+		Speed      float64        `json:"speed"`
 		Course     float64        `json:"course"`
 		Valid      *bool          `json:"valid"`
 		DeviceTime string         `json:"deviceTime"`
@@ -143,12 +150,14 @@ type traccarPayload struct {
 
 type traccarAdapter struct{}
 
+const knotsToKPH = 1.852
+
 func (traccarAdapter) decode(r *http.Request) (application.IngestLocationCommand, error) {
 	var p traccarPayload
 	if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
 		return application.IngestLocationCommand{}, fmt.Errorf("invalid traccar payload: %w", err)
 	}
-	speed := p.Position.Speed * 1.852 // knots → km/h
+	speed := p.Position.Speed * knotsToKPH
 	heading := p.Position.Course
 	fixTime := p.Position.FixTime
 	if fixTime == "" {
@@ -159,8 +168,6 @@ func (traccarAdapter) decode(r *http.Request) (application.IngestLocationCommand
 	if p.Position.ID != 0 {
 		vendorPositionID = strconv.FormatInt(p.Position.ID, 10)
 	}
-	// Tenant is intentionally empty: it is resolved from the IMEI identity cache,
-	// since Traccar's forward payload carries no tenant.
 	return application.IngestLocationCommand{
 		IMEI:             p.Device.UniqueID,
 		Latitude:         p.Position.Latitude,

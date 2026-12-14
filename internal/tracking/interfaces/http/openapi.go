@@ -32,20 +32,15 @@ const swaggerUIHTML = `<!doctype html>
 </html>`
 
 func (h *Handler) docsUI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
+	if allowMethod(w, r, http.MethodGet) {
+		httpx.WriteHTML(w, swaggerUIHTML)
 	}
-
-	httpx.WriteHTML(w, swaggerUIHTML)
 }
 
 func (h *Handler) docsOpenAPI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
+	if allowMethod(w, r, http.MethodGet) {
+		httpx.WriteDocument(w, trackingOpenAPISpec())
 	}
-	httpx.WriteDocument(w, trackingOpenAPISpec())
 }
 
 func trackingOpenAPISpec() map[string]any {
