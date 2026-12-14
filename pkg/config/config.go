@@ -3,84 +3,46 @@ package config
 import (
 	"errors"
 	"fmt"
-	"net"
-	"net/url"
-	"os"
-	"strconv"
 	"strings"
 	"time"
-
-	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// defaultJWTSecret is the placeholder secret used for local/dev runs. It is
-// rejected at startup in production (see Config.Validate).
+// defaultJWTSecret is rejected at startup in production.
 const defaultJWTSecret = "replace-me"
 
-// DefaultMigrateLockTimeout is how long a replica waits for another replica's
-// migration run. It matches migrate.DefaultLockTimeout; the startup wait is
-// long because dispatch and notification share one lock and a data migration
-// can take a while on a large table.
-const DefaultMigrateLockTimeout = 5 * time.Minute
+// defaultMigrateLockTimeout matches migrate.DefaultLockTimeout.
+const defaultMigrateLockTimeout = 5 * time.Minute
 
 type Config struct {
-	ServiceName string
-	// Environment is the effective deployment environment (e.g. "production",
-	// "development"), resolved from APP_ENV/ENV/GO_ENV. Drives fail-closed
-	// validation.
-	Environment string
-	Port        string
-	NATSURL     string
-	NATSStream  string
-	// NATSUser and NATSPassword identify this service to the event bus, which
-	// limits what each service may publish. Empty connects anonymously.
-	NATSUser     string
-	NATSPassword string
-	// NATSNotificationStream, when set, moves notification sends to their own
-	// stream; only the notification service reads it.
+	ServiceName                    string
+	Environment                    string
+	Port                           string
+	NATSURL                        string
+	NATSStream                     string
+	NATSUser                       string
+	NATSPassword                   string
 	NATSNotificationStream         string
 	NATSNotificationStreamReplicas int
 	NATSNotificationStreamMaxBytes int
 	DefaultTenant                  string
 	JWTSecret                      string
-	// UserTokenPublicKeys verify user tokens; only auth holds the signing key.
-	// Only with LEGACY_TOKENS_ACCEPTED=true are shared-secret tokens signed with
-	// JWTSecret are accepted too, until tokens issued before the switch expire.
-	UserTokenPublicKeys  string
-	LegacyTokensAccepted bool
-	// ServiceTokenDir holds one Kubernetes service account token per service
-	// this one calls. ServiceAuthDevSecret stands in for them outside the
-	// cluster only.
-	ServiceTokenDir      string
-	ServiceAuthDevSecret string
-	// PortalEnforced refuses requests from outside a route's audience; off,
-	// they are only logged, to find any caller the route table missed.
-	PortalEnforced bool
-	// PermissionsEnforced refuses users lacking a route's permission; off,
-	// they are only logged.
+	UserTokenPublicKeys            string
+	LegacyTokensAccepted           bool
+	ServiceTokenDir                string
+	ServiceAuthDevSecret           string
+	// Off, portal and permission refusals are only logged.
+	PortalEnforced      bool
 	PermissionsEnforced bool
-	// JWTKeyID is an arbitrary label rotated alongside JWT_SECRET (not
-	// derived from it) — safe to log at startup so two services' logs can
-	// be diffed to confirm they're on the same secret generation, without
-	// ever deriving anything from the secret material itself.
-	JWTKeyID         string
-	PostgresHost     string
-	PostgresPort     string
-	PostgresUser     string
-	PostgresPassword string
-	PostgresDB       string
-	PostgresSSLMode  string
-	// MigrateOnStart applies the embedded schema migrations at startup. It is
-	// on in every deployed environment; turning it off is the escape hatch for
-	// a bad migration (boot on the previous image without touching the schema).
-	// Off also means no advisory lock, so the EnsureSchema DDL is no longer
-	// protected against a second replica running it at the same time.
-	MigrateOnStart bool
-	// MigrateLockTimeout bounds the wait for another replica's migration run
-	// (and the EnsureSchema call that runs under the same lock).
-	MigrateLockTimeout time.Duration
-	// migrateLockTimeoutErr records an invalid DB_MIGRATE_LOCK_TIMEOUT so
-	// Validate can fail startup with the setting's name.
+	JWTKeyID            string
+	PostgresHost        string
+	PostgresPort        string
+	PostgresUser        string
+	PostgresPassword    string
+	PostgresDB          string
+	PostgresSSLMode     string
+	// Off is the escape hatch for a bad migration; it also drops the lock around EnsureSchema.
+	MigrateOnStart        bool
+	MigrateLockTimeout    time.Duration
 	migrateLockTimeoutErr error
 	TimescaleHost         string
 	TimescalePort         string
@@ -92,31 +54,27 @@ type Config struct {
 	RedisPassword         string
 	RedisDB               string
 	CORSOrigins           []string
-	// CORSEnabled is false in every deployed environment: Kong answers CORS
-	// there, and two layers both setting Access-Control-Allow-Origin makes a
-	// browser reject the response for carrying two values.
-	CORSEnabled               bool
-	MaxAccuracyM              float64
-	MaxSpeedKPH               float64
-	TelemetryAsyncInflight    int
-	TelemetryRetentionDays    int
-	HistoryTTLSeconds         int
-	LatestTTLSeconds          int
-	IMEIIdentityTTLSeconds    int
-	SIMTTLSeconds             int
-	TrackingGateEnabled       bool
-	TrackingGateReloadSeconds int
-	StatusTimeoutSeconds      int
-	GPSAPIKey                 string
-	RateLimitRPS              int
-	RateLimitBurst            int
-	WhatsAppAPIBaseURL        string
-	WhatsAppAppID             string
-	EventSigningSecret        string
-	EventAcceptUnsigned       bool
-	WhatsAppAppSecret         string
-	// Language a campaign template is sent in. Meta resolves a template by name
-	// and language together, so the wrong one is a template that does not exist.
+	// Off when deployed: Kong answers CORS, and two Allow-Origin values make browsers reject the response.
+	CORSEnabled                  bool
+	MaxAccuracyM                 float64
+	MaxSpeedKPH                  float64
+	TelemetryAsyncInflight       int
+	TelemetryRetentionDays       int
+	HistoryTTLSeconds            int
+	LatestTTLSeconds             int
+	IMEIIdentityTTLSeconds       int
+	SIMTTLSeconds                int
+	TrackingGateEnabled          bool
+	TrackingGateReloadSeconds    int
+	StatusTimeoutSeconds         int
+	GPSAPIKey                    string
+	RateLimitRPS                 int
+	RateLimitBurst               int
+	WhatsAppAPIBaseURL           string
+	WhatsAppAppID                string
+	EventSigningSecret           string
+	EventAcceptUnsigned          bool
+	WhatsAppAppSecret            string
 	WhatsAppTemplateLanguage     string
 	WhatsAppAccountEncryptionKey string
 	NotificationServiceURL       string
@@ -126,9 +84,6 @@ type Config struct {
 	WhatsAppPhoneNumberID        string
 	WhatsAppBusinessAccountID    string
 	WhatsAppWebhookVerifyToken   string
-	// DotgoWebhookSecret authenticates delivery receipts. With
-	// DotgoTransactionalAPIToken set, notification calls Dotgo itself instead
-	// of relaying SMS through auth.
 	DotgoWebhookSecret           string
 	DotgoBaseURL                 string
 	DotgoTransactionalAccountID  string
@@ -143,21 +98,13 @@ type Config struct {
 	SMTPFromAddress              string
 	SMTPFromName                 string
 	RouteSolverAddr              string
-	// RouteSolverAuthToken, when set, is sent as a bearer token in gRPC call
-	// metadata on every route-solver request. Empty by default — matches
-	// the route-solver service's own rollout-safety default (see its
-	// config.py), since both sides need this provisioned identically before
-	// enforcement is safe to turn on.
-	RouteSolverAuthToken string
-	ValhallaURL          string
-	// How long a computed overview-map route line is reused before Valhalla is
-	// asked again. Stops rarely change mid-job, so this is a cache, not a limit.
-	ActiveJobsMapCacheSeconds int
-	NtfyErrorTopicURL         string
-	NtfyErrorAuthToken        string
-	FleetServiceURL           string
+	RouteSolverAuthToken         string
+	ValhallaURL                  string
+	ActiveJobsMapCacheSeconds    int
+	NtfyErrorTopicURL            string
+	NtfyErrorAuthToken           string
+	FleetServiceURL              string
 
-	// Road matching: which road each moving fix was on, via Valhalla.
 	RoadMatchEnabled            bool
 	RoadMatchMinSpeedKPH        float64
 	RoadMatchTracePoints        int
@@ -165,23 +112,18 @@ type Config struct {
 	RoadMatchTimeoutSeconds     int
 	RoadMatchConcurrency        int
 
-	FCMProjectID          string
-	FCMServiceAccountJSON string
-	// Push noise limits: one push per user per coalescing key per window, and
-	// at most PushUserCap pushes per user per cap window.
+	FCMProjectID              string
+	FCMServiceAccountJSON     string
 	PushCoalesceWindowSeconds int
 	PushUserCap               int
 	PushUserCapWindowSeconds  int
-	// The notification service skips an email identical to one sent to the
-	// same inbox within EmailDedupeWindow, and a repeat of the same event id
-	// or caller dedupe key within EmailEventDedupeWindow.
-	EmailDedupeWindow      time.Duration
-	EmailEventDedupeWindow time.Duration
-	emailDedupeErr         error
+	EmailDedupeWindow         time.Duration
+	EmailEventDedupeWindow    time.Duration
+	emailDedupeErr            error
 }
 
 func Load(serviceName, defaultPort string) Config {
-	migrateLockTimeout, migrateLockTimeoutErr := getEnvDuration("DB_MIGRATE_LOCK_TIMEOUT", DefaultMigrateLockTimeout)
+	migrateLockTimeout, migrateLockTimeoutErr := getEnvDuration("DB_MIGRATE_LOCK_TIMEOUT", defaultMigrateLockTimeout)
 	emailDedupeWindow, emailDedupeWindowErr := getEnvDuration("EMAIL_DEDUPE_WINDOW", 10*time.Minute)
 	emailEventDedupeWindow, emailEventDedupeWindowErr := getEnvDuration("EMAIL_EVENT_DEDUPE_WINDOW", 24*time.Hour)
 	return Config{
@@ -196,7 +138,7 @@ func Load(serviceName, defaultPort string) Config {
 		NATSNotificationStreamReplicas: getEnvInt("NATS_NOTIFICATION_STREAM_REPLICAS", 1),
 		NATSNotificationStreamMaxBytes: getEnvInt("NATS_NOTIFICATION_STREAM_MAX_BYTES", 512<<20),
 		DefaultTenant:                  getEnv("DEFAULT_TENANT", "default"),
-		JWTSecret:                      getEnv("JWT_SECRET", "replace-me"),
+		JWTSecret:                      getEnv("JWT_SECRET", defaultJWTSecret),
 		UserTokenPublicKeys:            getEnv("USER_TOKEN_PUBLIC_KEYS", ""),
 		LegacyTokensAccepted:           getEnvBoolStrict("LEGACY_TOKENS_ACCEPTED", false),
 		ServiceTokenDir:                getEnv("SERVICE_TOKEN_DIR", "/var/run/secrets/truckmoov/service-tokens"),
@@ -251,8 +193,7 @@ func Load(serviceName, defaultPort string) Config {
 		WhatsAppAccountEncryptionKey:   getEnv("WHATSAPP_ACCOUNT_ENCRYPTION_KEY", ""),
 		NotificationServiceURL:         getEnv("NOTIFICATION_SERVICE_URL", "http://localhost:3003"),
 		DispatchServiceURL:             getEnv("DISPATCH_SERVICE_URL", "http://localhost:3005"),
-		// In-cluster by default, not localhost: an unset variable must not leave
-		// the wallet uncharged for every message this service sends.
+		// Not localhost: an unset variable must not leave the wallet uncharged.
 		AuthServiceURL:               getEnv("AUTH_SERVICE_URL", "http://auth-service:3001"),
 		WhatsAppAccessToken:          getEnv("WHATSAPP_ACCESS_TOKEN", ""),
 		WhatsAppPhoneNumberID:        getFirstEnv([]string{"WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_BUSINESS_NUMBER_ID"}, ""),
@@ -269,8 +210,7 @@ func Load(serviceName, defaultPort string) Config {
 		SMTPPort:                     getEnvInt("SMTP_PORT", 465),
 		SMTPUsername:                 getEnv("SMTP_USERNAME", ""),
 		SMTPPassword:                 getEnv("SMTP_PASSWORD", ""),
-		// MAIL_FROM is what the auth service's mailer already reads, so both
-		// services send from one configured address.
+		// MAIL_FROM is what auth's mailer reads, so both send from one address.
 		SMTPFromAddress:           getFirstEnv([]string{"MAIL_FROM", "SMTP_FROM_ADDRESS"}, ""),
 		SMTPFromName:              getEnv("SMTP_FROM_NAME", "FleetPro"),
 		RouteSolverAddr:           getEnv("ROUTE_SOLVER_ADDR", ""),
@@ -297,24 +237,17 @@ func Load(serviceName, defaultPort string) Config {
 	}
 }
 
-func normalizeEnv(v string) string {
-	return strings.ToLower(strings.TrimSpace(v))
-}
-
 func (c Config) IsProduction() bool {
 	return c.Environment == "production" || c.Environment == "prod"
 }
 
-// UsingDefaultJWTSecret reports whether the JWT secret is empty or the shipped
-// placeholder. Callers use it to warn (and allow) in non-production.
 func (c Config) UsingDefaultJWTSecret() bool {
 	secret := strings.TrimSpace(c.JWTSecret)
 	return secret == "" || secret == defaultJWTSecret
 }
 
-// Validate fails closed: in production an empty or default JWT secret is a fatal
-// misconfiguration and callers must refuse to boot. In non-production the same
-// state is permitted so local/dev runs work without provisioning secrets.
+// Validate fails closed in production on an empty or default JWT secret, and
+// everywhere on an unparseable duration setting.
 func (c Config) Validate() error {
 	if c.IsProduction() && c.UsingDefaultJWTSecret() {
 		return fmt.Errorf("JWT_SECRET must be set to a non-default value in production (APP_ENV=%s)", c.Environment)
@@ -323,156 +256,4 @@ func (c Config) Validate() error {
 		return c.migrateLockTimeoutErr
 	}
 	return c.emailDedupeErr
-}
-
-// getEnvDuration parses a Go duration setting. An unset value falls back; a
-// value that cannot be parsed, or that is zero or negative, is returned as an
-// error so Validate rejects it instead of the runner silently substituting the
-// default.
-func getEnvDuration(key string, fallback time.Duration) (time.Duration, error) {
-	value := strings.TrimSpace(os.Getenv(key))
-	if value == "" {
-		return fallback, nil
-	}
-	parsed, err := time.ParseDuration(value)
-	if err != nil {
-		return fallback, fmt.Errorf("%s must be a Go duration such as 5m: %w", key, err)
-	}
-	if parsed <= 0 {
-		return fallback, fmt.Errorf("%s must be greater than zero, got %q", key, value)
-	}
-	return parsed, nil
-}
-
-func getEnvFloat(key string, fallback float64) float64 {
-	v := os.Getenv(key)
-	if v == "" {
-		return fallback
-	}
-	f, err := strconv.ParseFloat(v, 64)
-	if err != nil {
-		return fallback
-	}
-	return f
-}
-
-func getEnvInt(key string, fallback int) int {
-	v := os.Getenv(key)
-	if v == "" {
-		return fallback
-	}
-	i, err := strconv.Atoi(v)
-	if err != nil {
-		return fallback
-	}
-	return i
-}
-
-// getEnvEnforce is on unless the value is "log", so a missing setting never leaves a service open.
-func getEnvEnforce(key string) bool {
-	return !strings.EqualFold(strings.TrimSpace(os.Getenv(key)), "log")
-}
-
-func getEnvBoolStrict(key string, fallback bool) bool {
-	value := strings.TrimSpace(os.Getenv(key))
-	if value == "" {
-		return fallback
-	}
-	parsed, err := strconv.ParseBool(value)
-	if err != nil {
-		return fallback
-	}
-	return parsed
-}
-
-func getEnv(key, fallback string) string {
-	value := os.Getenv(key)
-	if value == "" {
-		return fallback
-	}
-	return value
-}
-
-func getFirstEnv(keys []string, fallback string) string {
-	for _, key := range keys {
-		if value := strings.TrimSpace(os.Getenv(key)); value != "" {
-			return value
-		}
-	}
-	return fallback
-}
-
-func (c Config) PostgresDSN() string {
-	return buildPostgresDSN(c.PostgresHost, c.PostgresPort, c.PostgresUser, c.PostgresPassword, c.PostgresDB, c.PostgresSSLMode)
-}
-
-// TimescaleDSN points at the dedicated TimescaleDB instance (db "telemetry")
-// that backs the tracking time-series, kept separate from the primary Postgres.
-func (c Config) TimescaleDSN() string {
-	return buildPostgresDSN(c.TimescaleHost, c.TimescalePort, c.TimescaleUser, c.TimescalePassword, c.TimescaleDB, c.TimescaleSSLMode)
-}
-
-func buildPostgresDSN(host, port, user, password, dbName, sslMode string) string {
-	query := url.Values{}
-	query.Set("sslmode", strings.TrimSpace(sslMode))
-
-	dsn := url.URL{
-		Scheme:   "postgres",
-		Host:     net.JoinHostPort(strings.TrimSpace(host), strings.TrimSpace(port)),
-		Path:     "/" + strings.TrimSpace(dbName),
-		RawQuery: query.Encode(),
-	}
-
-	if strings.TrimSpace(password) == "" {
-		dsn.User = url.User(strings.TrimSpace(user))
-	} else {
-		dsn.User = url.UserPassword(strings.TrimSpace(user), password)
-	}
-
-	return dsn.String()
-}
-
-func parseCSVEnv(key, fallback string) []string {
-	value := getEnv(key, fallback)
-	parts := strings.Split(value, ",")
-	filtered := make([]string, 0, len(parts))
-	for _, part := range parts {
-		trimmed := strings.TrimSpace(part)
-		if trimmed == "" {
-			continue
-		}
-		filtered = append(filtered, trimmed)
-	}
-
-	return filtered
-}
-
-// UserTokenVerifier checks the user tokens this service is presented with.
-func (c Config) UserTokenVerifier() (*identity.UserTokenVerifier, error) {
-	legacySecret := ""
-	if c.LegacyTokensAccepted {
-		legacySecret = c.JWTSecret
-	}
-	return identity.NewUserTokenVerifier(c.UserTokenPublicKeys, legacySecret)
-}
-
-// ServiceIdentity is the name other services know this one by: the
-// audience its incoming tokens carry and the account its outgoing ones name.
-func (c Config) ServiceIdentity() string {
-	return strings.ToLower(c.ServiceName)
-}
-
-// ServiceCaller identifies this service on its calls to others.
-func (c Config) ServiceCaller() *identity.Caller {
-	legacySecret := ""
-	if c.LegacyTokensAccepted {
-		legacySecret = c.JWTSecret
-	}
-	tokens := identity.NewServiceTokens(c.ServiceIdentity(), c.ServiceTokenDir, c.ServiceAuthDevSecret)
-	return identity.NewCaller(c.ServiceIdentity(), tokens, legacySecret)
-}
-
-// ServiceTokenVerifier checks the services calling this one.
-func (c Config) ServiceTokenVerifier() *identity.ServiceTokenVerifier {
-	return identity.NewServiceTokenVerifier(c.ServiceIdentity(), c.ServiceAuthDevSecret)
 }

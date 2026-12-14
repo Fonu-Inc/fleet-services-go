@@ -63,8 +63,8 @@ func TestLoadMigrateOnStart(t *testing.T) {
 func TestLoadMigrateLockTimeout(t *testing.T) {
 	t.Setenv("DB_MIGRATE_LOCK_TIMEOUT", "")
 	cfg := Load("DISPATCH", "3005")
-	if cfg.MigrateLockTimeout != DefaultMigrateLockTimeout {
-		t.Fatalf("default lock timeout = %v, want %v", cfg.MigrateLockTimeout, DefaultMigrateLockTimeout)
+	if cfg.MigrateLockTimeout != defaultMigrateLockTimeout {
+		t.Fatalf("default lock timeout = %v, want %v", cfg.MigrateLockTimeout, defaultMigrateLockTimeout)
 	}
 	if err := cfg.Validate(); err != nil {
 		t.Fatalf("default lock timeout must validate: %v", err)
