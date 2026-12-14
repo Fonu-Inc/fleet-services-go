@@ -126,23 +126,6 @@ func TestConsumeNotificationUseCase_Handle_UntypedSendIsGeneric(t *testing.T) {
 	}
 }
 
-type idempotentCharger struct {
-	settled map[string]bool
-	debits  int
-	err     error
-}
-
-func (c *idempotentCharger) Charge(_ context.Context, charge UsageCharge) error {
-	if c.err != nil {
-		return c.err
-	}
-	if !c.settled[charge.Reference] {
-		c.settled[charge.Reference] = true
-		c.debits++
-	}
-	return nil
-}
-
 func buildChargedConsumeUseCase(provider *fakeMessageProvider, charger UsageCharger) (*ConsumeNotificationUseCase, *fakeOutboxRepository) {
 	repo := newFakeOutboxRepository()
 	clock := fixedNotificationClock{now: time.Date(2026, 3, 1, 10, 0, 0, 0, time.UTC)}

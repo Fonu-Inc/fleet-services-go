@@ -21,7 +21,7 @@ func (r *PostgresWhatsAppConversationRepository) ListCannedReplies(ctx context.C
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	replies := make([]domain.CannedReply, 0)
 	for rows.Next() {
 		var reply domain.CannedReply

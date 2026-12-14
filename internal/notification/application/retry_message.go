@@ -66,8 +66,7 @@ func (u *RetryMessageUseCase) Execute(ctx context.Context, tenantID, id string) 
 		return domain.OutboxMessage{}, fmt.Errorf("save retried outbox message: %w", err)
 	}
 
-	if publishErr := u.publishDeliveryEvent(ctx, message, sendErr); publishErr != nil {
-	}
+	warnOnError("delivery_event_publish_failed", u.publishDeliveryEvent(ctx, message, sendErr))
 
 	return message, sendErr
 }

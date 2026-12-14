@@ -72,7 +72,7 @@ func (r *PostgresWhatsAppConversationRepository) ListConversationsFiltered(ctx c
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	conversations := make([]domain.WhatsAppConversation, 0, limit)
 	for rows.Next() {
@@ -108,7 +108,7 @@ LIMIT $4
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	messages := make([]domain.WhatsAppConversationMessage, 0, limit)
 	for rows.Next() {
@@ -342,7 +342,7 @@ LIMIT $3
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	messages := make([]domain.WhatsAppConversationMessage, 0, limit)
 	for rows.Next() {
 		message, err := scanConversationMessage(rows)

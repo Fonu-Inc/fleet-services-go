@@ -155,13 +155,13 @@ func TestInboxQueriesPageConversationsByKeysetAndFilterUnread(t *testing.T) {
 	kit := newInboxKit()
 	for index := range 5 {
 		at := inboxNow.Add(time.Duration(index) * time.Hour)
-		kit.repo.SaveConversation(context.Background(), domain.WhatsAppConversation{
+		_, _ = kit.repo.SaveConversation(context.Background(), domain.WhatsAppConversation{
 			ID: fmt.Sprintf("wac-%d", index), TenantID: identity.SystemTenantID, DriverPhone: fmt.Sprintf("23480000000%02d", index),
 			LastMessageAt: &at, CreatedAt: at, UpdatedAt: at,
 		})
 	}
-	kit.repo.SaveConversation(context.Background(), domain.WhatsAppConversation{ID: "other", TenantID: "tenant-a", DriverPhone: "1", CreatedAt: inboxNow, UpdatedAt: inboxNow})
-	kit.repo.SaveMessage(context.Background(), domain.WhatsAppConversationMessage{ID: "u1", TenantID: identity.SystemTenantID, ConversationID: "wac-1", Direction: "inbound", MessageType: "text", CreatedAt: inboxNow, UpdatedAt: inboxNow})
+	_, _ = kit.repo.SaveConversation(context.Background(), domain.WhatsAppConversation{ID: "other", TenantID: "tenant-a", DriverPhone: "1", CreatedAt: inboxNow, UpdatedAt: inboxNow})
+	_, _ = kit.repo.SaveMessage(context.Background(), domain.WhatsAppConversationMessage{ID: "u1", TenantID: identity.SystemTenantID, ConversationID: "wac-1", Direction: "inbound", MessageType: "text", CreatedAt: inboxNow, UpdatedAt: inboxNow})
 	queries := NewPlatformInboxQueries(kit.repo, fixedNotificationClock{now: inboxNow})
 
 	page1, err := queries.ListConversations(context.Background(), ListInboxQuery{Limit: 2})

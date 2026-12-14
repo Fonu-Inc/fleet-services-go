@@ -87,7 +87,7 @@ func (p *MetaWhatsAppMessageProvider) Send(ctx context.Context, tenantID, channe
 }
 
 func (p *MetaWhatsAppMessageProvider) SendTracked(ctx context.Context, tenantID, channel, recipient, content string) (domain.MessageSendResult, error) {
-	if strings.EqualFold(strings.TrimSpace(channel), "whatsapp") == false && strings.TrimSpace(channel) != "" {
+	if !strings.EqualFold(strings.TrimSpace(channel), "whatsapp") && strings.TrimSpace(channel) != "" {
 		return domain.MessageSendResult{Status: domain.StatusFailed}, fmt.Errorf("unsupported notification channel: %s", channel)
 	}
 	var result domain.WhatsAppSendResult
@@ -269,7 +269,7 @@ func (p *MetaWhatsAppMessageProvider) DownloadMedia(ctx context.Context, tenantI
 	if err != nil {
 		return nil, "", fmt.Errorf("download whatsapp media: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4*1024))
@@ -299,7 +299,7 @@ func (p *MetaWhatsAppMessageProvider) getJSON(ctx context.Context, url, accessTo
 	if err != nil {
 		return fmt.Errorf("call whatsapp api: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
@@ -374,7 +374,7 @@ func (p *MetaWhatsAppMessageProvider) send(ctx context.Context, phoneNumberID, a
 	if err != nil {
 		return domain.WhatsAppSendResult{Status: domain.StatusFailed}, fmt.Errorf("send whatsapp message: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {

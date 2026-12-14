@@ -1043,6 +1043,7 @@ func (h *Handler) publishActivity(r *http.Request, command activitylog.PublishCo
 	}
 
 	if err := h.activityPublisher.Publish(r.Context(), command); err != nil {
+		slog.Default().Warn("activity_publish_failed", "error", err)
 	}
 }
 

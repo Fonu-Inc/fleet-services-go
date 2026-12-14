@@ -125,7 +125,7 @@ func TestSendJobInstructionUseCaseRejectsTemplateThatIsNotApproved(t *testing.T)
 		CargoDescription: "Cargo",
 		Priority:         "high",
 	})
-	if errors.Is(err, ErrJobInstructionTemplateNotApproved) == false {
+	if !errors.Is(err, ErrJobInstructionTemplateNotApproved) {
 		t.Fatalf("expected template not approved error, got %v", err)
 	}
 }
@@ -151,7 +151,7 @@ func TestSendJobInstructionUseCaseRejectsTemplateWithoutRequiredPlaceholders(t *
 		CargoDescription: "Cargo",
 		Priority:         "high",
 	})
-	if errors.Is(err, ErrJobInstructionTemplateNotCompatible) == false {
+	if !errors.Is(err, ErrJobInstructionTemplateNotCompatible) {
 		t.Fatalf("expected template not compatible error, got %v", err)
 	}
 }
@@ -177,7 +177,7 @@ func TestSendJobInstructionUseCaseRequiresHeaderMediaWhenTemplateNeedsIt(t *test
 		CargoDescription: "Cargo",
 		Priority:         "high",
 	})
-	if errors.Is(err, ErrJobInstructionHeaderMediaRequired) == false {
+	if !errors.Is(err, ErrJobInstructionHeaderMediaRequired) {
 		t.Fatalf("expected header media required error, got %v", err)
 	}
 }

@@ -67,7 +67,7 @@ func (a *AuthAdminInbox) Record(ctx context.Context, alert application.AdminInbo
 	if err != nil {
 		return fmt.Errorf("record admin notification: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 
 	if response.StatusCode != http.StatusOK && response.StatusCode != http.StatusCreated {
 		return fmt.Errorf("record admin notification: auth returned %d", response.StatusCode)

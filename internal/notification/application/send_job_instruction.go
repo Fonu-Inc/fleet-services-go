@@ -164,8 +164,7 @@ func (u *SendJobInstructionUseCase) Execute(ctx context.Context, command SendJob
 	}
 	u.logDelivery(ctx, message, command, prepared.template.Name, sendErr)
 
-	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, message, sendErr); publishErr != nil {
-	}
+	warnOnError("delivery_event_publish_failed", publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, message, sendErr))
 	if sendErr != nil {
 		return message, sendErr
 	}
@@ -181,10 +180,10 @@ func (u *SendJobInstructionUseCase) prepare(ctx context.Context, tenantID string
 	if err != nil {
 		return preparedJobInstruction{}, err
 	}
-	if strings.EqualFold(strings.TrimSpace(template.Status), "APPROVED") == false {
+	if !strings.EqualFold(strings.TrimSpace(template.Status), "APPROVED") {
 		return preparedJobInstruction{}, ErrJobInstructionTemplateNotApproved
 	}
-	if hasMinimumJobAssignmentPlaceholders(template.Components) == false {
+	if !hasMinimumJobAssignmentPlaceholders(template.Components) {
 		return preparedJobInstruction{}, ErrJobInstructionTemplateNotCompatible
 	}
 	components, err := buildJobInstructionSendComponents(template, command)
@@ -372,7 +371,7 @@ func buildJobInstructionHeaderComponent(component map[string]any, command SendJo
 		if command.HeaderMedia == nil {
 			return nil, ErrJobInstructionHeaderMediaRequired
 		}
-		if strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), strings.ToLower(format)) == false && strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), format) == false {
+		if !strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), strings.ToLower(format)) && !strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), format) {
 			return nil, ErrJobInstructionHeaderMediaTypeMismatch
 		}
 		mediaPayload := map[string]any{}
@@ -429,7 +428,7 @@ func buildJobInstructionButtonComponents(component map[string]any, command SendJ
 		buttonText := stringValue(button["url"])
 		if buttonType == "URL" && len(extractPlaceholderIndices(buttonText)) > 0 {
 			parameter, ok := findJobInstructionButtonParameter(command.ButtonParameters, index)
-			if ok == false {
+			if !ok {
 				return nil, ErrJobInstructionButtonParameterRequired
 			}
 			if strings.TrimSpace(parameter.Text) == "" {

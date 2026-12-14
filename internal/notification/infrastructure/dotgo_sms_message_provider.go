@@ -103,7 +103,7 @@ func (p *DotgoSMSMessageProvider) SendTracked(ctx context.Context, _, channel, r
 
 	resp, err := p.httpClient.Do(req)
 	if err != nil {
-		return failed, fmt.Errorf("Dotgo SMS request failed: %w", err)
+		return failed, fmt.Errorf("Dotgo SMS request failed: %w", err) //nolint:staticcheck // stored as the failure reason
 	}
 	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, maxDotgoResponseBytes))
@@ -112,7 +112,7 @@ func (p *DotgoSMSMessageProvider) SendTracked(ctx context.Context, _, channel, r
 		if len(detail) > 300 {
 			detail = detail[:300]
 		}
-		return failed, fmt.Errorf("Dotgo SMS failed (%d): %s", resp.StatusCode, detail)
+		return failed, fmt.Errorf("Dotgo SMS failed (%d): %s", resp.StatusCode, detail) //nolint:staticcheck // stored as the failure reason
 	}
 
 	return domain.MessageSendResult{Status: domain.StatusSent, ProviderMessageID: reference}, nil

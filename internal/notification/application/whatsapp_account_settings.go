@@ -17,7 +17,7 @@ var (
 	ErrWhatsAppPhoneChoiceRequired          = errors.New("this WhatsApp Business Account has several phone numbers; choose one")
 	ErrWhatsAppPhoneNotOnAccount            = errors.New("that phone number does not belong to this WhatsApp Business Account")
 	ErrWhatsAppBusinessNotOwned             = errors.New("this signup did not grant access to that WhatsApp Business Account")
-	ErrWhatsAppBusinessUnknown              = errors.New("Meta did not say which WhatsApp Business Account was set up; try the signup again")
+	ErrWhatsAppBusinessUnknown              = errors.New("Meta did not say which WhatsApp Business Account was set up; try the signup again") //nolint:staticcheck // shown to staff verbatim
 )
 
 type ConnectWhatsAppAccountCommand struct {

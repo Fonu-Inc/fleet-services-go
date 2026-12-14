@@ -280,8 +280,7 @@ func (u *SendWhatsAppTextMessageUseCase) deliver(ctx context.Context, tenantID s
 	if err := u.repository.Save(outboxMessage); err != nil {
 		return textDelivery{}, fmt.Errorf("save delivered outbox message: %w", err)
 	}
-	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, outboxMessage, sendErr); publishErr != nil {
-	}
+	warnOnError("delivery_event_publish_failed", publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, outboxMessage, sendErr))
 	return textDelivery{Outbox: outboxMessage, Result: result, SendErr: sendErr}, nil
 }
 
@@ -346,8 +345,7 @@ func (u *SendWhatsAppMediaMessageUseCase) Execute(ctx context.Context, command S
 	if err := u.repository.Save(outboxMessage); err != nil {
 		return domain.OutboxMessage{}, domain.WhatsAppConversation{}, domain.WhatsAppConversationMessage{}, fmt.Errorf("save delivered outbox message: %w", err)
 	}
-	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, outboxMessage, sendErr); publishErr != nil {
-	}
+	warnOnError("delivery_event_publish_failed", publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, outboxMessage, sendErr))
 	if sendErr != nil {
 		return outboxMessage, conversation, domain.WhatsAppConversationMessage{}, sendErr
 	}
@@ -423,7 +421,7 @@ func (u *GetWhatsAppConversationUseCase) Execute(ctx context.Context, query GetW
 }
 
 func (u *ListWhatsAppConversationMessagesUseCase) Execute(ctx context.Context, query ListWhatsAppConversationMessagesQuery) (domain.WhatsAppConversation, []domain.WhatsAppConversationMessage, error) {
-	conversation, err := NewGetWhatsAppConversationUseCase(u.repository, u.defaultTenant).Execute(ctx, GetWhatsAppConversationQuery{TenantID: query.TenantID, ConversationID: query.ConversationID})
+	conversation, err := NewGetWhatsAppConversationUseCase(u.repository, u.defaultTenant).Execute(ctx, GetWhatsAppConversationQuery(query))
 	if err != nil {
 		return domain.WhatsAppConversation{}, nil, err
 	}
@@ -710,12 +708,10 @@ func (u *HandleWhatsAppWebhookUseCase) applyWebhookStatus(ctx context.Context, s
 		if err := u.outboxRepository.Save(outboxMessage); err != nil {
 			return 0, err
 		}
-		if publishErr := publishWebhookDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, receivedAt, outboxMessage, webhookStatusErrorText(status)); publishErr != nil {
-		}
+		warnOnError("delivery_event_publish_failed", publishWebhookDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, receivedAt, outboxMessage, webhookStatusErrorText(status)))
 		handled = true
 		if normalizedStatus == domain.StatusFailed {
-			if err := u.trySMSFallbackForFailedJobInstruction(ctx, outboxMessage, conversationMessage, receivedAt, webhookStatusErrorText(status)); err != nil {
-			}
+			warnOnError("whatsapp_sms_fallback_failed", u.trySMSFallbackForFailedJobInstruction(ctx, outboxMessage, conversationMessage, receivedAt, webhookStatusErrorText(status)))
 		}
 	}
 
@@ -824,8 +820,7 @@ func (u *HandleWhatsAppWebhookUseCase) trySMSFallbackForFailedJobInstruction(ctx
 	if err := u.outboxRepository.Save(smsOutbox); err != nil {
 		return err
 	}
-	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, fixedClock{at: receivedAt}, smsOutbox, sendErr); publishErr != nil {
-	}
+	warnOnError("delivery_event_publish_failed", publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, fixedClock{at: receivedAt}, smsOutbox, sendErr))
 
 	conversationMessage.Payload = mergeAnyMap(payload, map[string]any{
 		"sms_fallback_attempted":    true,

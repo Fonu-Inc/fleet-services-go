@@ -202,10 +202,10 @@ func (s *netSMTPSender) Send(ctx context.Context, from string, to []string, mess
 
 	client, err := smtp.NewClient(conn, s.host)
 	if err != nil {
-		conn.Close()
+		_ = conn.Close()
 		return fmt.Errorf("smtp handshake: %w", err)
 	}
-	defer client.Close()
+	defer func() { _ = client.Close() }()
 
 	if s.port != implicitTLSPort {
 		if ok, _ := client.Extension("STARTTLS"); ok {
@@ -236,7 +236,7 @@ func (s *netSMTPSender) Send(ctx context.Context, from string, to []string, mess
 		return fmt.Errorf("smtp data: %w", err)
 	}
 	if _, err := writer.Write(message); err != nil {
-		writer.Close()
+		_ = writer.Close()
 		return fmt.Errorf("smtp write: %w", err)
 	}
 	if err := writer.Close(); err != nil {

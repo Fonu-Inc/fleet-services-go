@@ -92,7 +92,7 @@ func (r *PostgresVoiceRepository) ListPrompts(ctx context.Context) ([]domain.IVR
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	prompts := []domain.IVRPrompt{}
 	for rows.Next() {
 		prompt, err := scanPrompt(rows)
@@ -182,7 +182,7 @@ func (r *PostgresVoiceRepository) ListCalls(ctx context.Context, filter domain.V
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	calls := []domain.VoiceCall{}
 	for rows.Next() {
 		call, err := scanCall(rows)
@@ -199,7 +199,7 @@ func (r *PostgresVoiceRepository) CallsSince(ctx context.Context, since time.Tim
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	calls := []domain.VoiceCall{}
 	for rows.Next() {
 		call, err := scanCall(rows)

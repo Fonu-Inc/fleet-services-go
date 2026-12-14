@@ -67,7 +67,7 @@ func (r *PostgresSMSTemplateRepository) ListSMSTemplates(ctx context.Context) ([
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	templates := []domain.SMSTemplate{}
 	for rows.Next() {
 		template, err := scanSMSTemplate(rows)

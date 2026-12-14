@@ -43,7 +43,7 @@ func (p *MetaWhatsAppMessageProvider) UploadMedia(ctx context.Context, tenantID,
 	if err != nil {
 		return "", fmt.Errorf("upload whatsapp media: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	payload, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 	if err != nil {
 		return "", fmt.Errorf("read whatsapp media upload: %w", err)

@@ -466,8 +466,8 @@ func (f *PushFanout) pushWithLimits(ctx context.Context, event pushEvent, userID
 }
 
 func digestStep(held int64) bool {
-	switch {
-	case held == 1, held == 5, held == 10, held == 25, held == 50:
+	switch held {
+	case 1, 5, 10, 25, 50:
 		return true
 	default:
 		return held >= 100 && held%100 == 0

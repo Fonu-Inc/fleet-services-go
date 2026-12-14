@@ -184,7 +184,7 @@ func (r *PostgresCampaignRepository) ListCampaigns(
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	campaigns := []domain.Campaign{}
 	for rows.Next() {
@@ -230,7 +230,7 @@ func (r *PostgresCampaignRepository) ListDueCampaigns(ctx context.Context, now, 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	campaigns := []domain.Campaign{}
 	for rows.Next() {
@@ -276,7 +276,7 @@ func (r *PostgresCampaignRepository) ClaimInterruptedForRetry(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	recipients := []domain.CampaignRecipient{}
 	for rows.Next() {
@@ -382,7 +382,7 @@ func (r *PostgresCampaignRepository) ListRecipients(ctx context.Context, tenantI
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	recipients := []domain.CampaignRecipient{}
 	for rows.Next() {
@@ -421,7 +421,7 @@ func (r *PostgresCampaignRepository) SummarizeAll(ctx context.Context, tenantID 
 	if err != nil {
 		return domain.CampaignProgress{}, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	synthetic := []domain.CampaignRecipient{}
 	for rows.Next() {

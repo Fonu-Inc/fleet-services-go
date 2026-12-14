@@ -151,8 +151,7 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 
 	u.recordDelivery(ctx, message, command.NotificationType, sendErr)
 
-	if publishErr := u.publishDeliveryEvent(ctx, message, sendErr); publishErr != nil {
-	}
+	warnOnError("delivery_event_publish_failed", u.publishDeliveryEvent(ctx, message, sendErr))
 
 	return message, sendErr
 }

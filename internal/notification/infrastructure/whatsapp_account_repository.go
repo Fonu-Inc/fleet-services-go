@@ -206,7 +206,7 @@ func (r *PostgresWhatsAppAccountRepository) ListAccounts(ctx context.Context) ([
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	var accounts []domain.WhatsAppAccount
 	for rows.Next() {
 		account, err := scanWhatsAppAccount(rows)

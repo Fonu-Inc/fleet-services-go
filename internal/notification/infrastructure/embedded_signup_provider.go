@@ -223,7 +223,7 @@ func (p *MetaWhatsAppEmbeddedSignupProvider) send(ctx context.Context, method, e
 	if err != nil {
 		return graphTransportError(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return fmt.Errorf("read whatsapp graph response: %w", err)
@@ -286,7 +286,7 @@ func (p *MetaWhatsAppEmbeddedSignupProvider) getJSON(ctx context.Context, endpoi
 	if err != nil {
 		return graphTransportError(err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return fmt.Errorf("read whatsapp graph response: %w", err)

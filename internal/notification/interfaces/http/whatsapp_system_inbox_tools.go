@@ -133,7 +133,7 @@ func readMediaForm(w http.ResponseWriter, r *http.Request, conversationID string
 		httpx.WriteError(w, http.StatusBadRequest, "a file is required")
 		return application.PlatformMediaCommand{}, false
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	data, err := io.ReadAll(io.LimitReader(file, application.MaxPlatformMediaBytes+1))
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "the file could not be read")

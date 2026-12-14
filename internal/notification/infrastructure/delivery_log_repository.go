@@ -171,7 +171,7 @@ func (r *PostgresDeliveryLogRepository) List(
 	if err != nil {
 		return nil, 0, fmt.Errorf("list delivery log: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	entries := make([]domain.DeliveryLogEntry, 0, limit)
 	for rows.Next() {

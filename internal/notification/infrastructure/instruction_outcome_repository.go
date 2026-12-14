@@ -102,7 +102,7 @@ func (r *PostgresInstructionOutcomeRepository) ClaimDue(ctx context.Context, now
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	claimed := []application.PendingInstructionOutcome{}
 	for rows.Next() {

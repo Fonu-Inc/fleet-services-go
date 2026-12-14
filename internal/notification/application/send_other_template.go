@@ -70,7 +70,7 @@ func (u *SendOtherTemplateUseCase) Execute(ctx context.Context, command SendOthe
 		}
 		return domain.OutboxMessage{}, err
 	}
-	if strings.EqualFold(strings.TrimSpace(template.Status), "APPROVED") == false {
+	if !strings.EqualFold(strings.TrimSpace(template.Status), "APPROVED") {
 		return domain.OutboxMessage{}, ErrOtherTemplateTemplateNotApproved
 	}
 	if hasMinimumJobAssignmentPlaceholders(template.Components) {
@@ -135,8 +135,7 @@ func (u *SendOtherTemplateUseCase) Execute(ctx context.Context, command SendOthe
 		return domain.OutboxMessage{}, fmt.Errorf("save delivered outbox message: %w", err)
 	}
 
-	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, message, sendErr); publishErr != nil {
-	}
+	warnOnError("delivery_event_publish_failed", publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, message, sendErr))
 	if sendErr != nil {
 		return message, sendErr
 	}
@@ -206,7 +205,7 @@ func buildOtherTemplateHeaderComponent(component map[string]any, variables map[i
 		if command.HeaderMedia == nil {
 			return nil, ErrJobInstructionHeaderMediaRequired
 		}
-		if strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), strings.ToLower(format)) == false && strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), format) == false {
+		if !strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), strings.ToLower(format)) && !strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), format) {
 			return nil, ErrJobInstructionHeaderMediaTypeMismatch
 		}
 		mediaPayload := map[string]any{}
@@ -266,7 +265,7 @@ func buildOtherTemplateButtonComponents(component map[string]any, command SendOt
 				continue
 			}
 			parameter, ok := findJobInstructionButtonParameter(command.ButtonParameters, index)
-			if ok == false {
+			if !ok {
 				return nil, ErrJobInstructionButtonParameterRequired
 			}
 			if strings.TrimSpace(parameter.Text) == "" {
@@ -283,7 +282,7 @@ func buildOtherTemplateButtonComponents(component map[string]any, command SendOt
 			})
 		case "COPY_CODE":
 			parameter, ok := findJobInstructionButtonParameter(command.ButtonParameters, index)
-			if ok == false {
+			if !ok {
 				return nil, ErrJobInstructionButtonParameterRequired
 			}
 			value := strings.TrimSpace(parameter.Payload)

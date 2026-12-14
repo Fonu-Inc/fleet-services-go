@@ -160,7 +160,7 @@ func (c *WhatsAppConnector) confirmSubscription(ctx context.Context, token, busi
 		return err
 	}
 	if !subscribed {
-		return errors.New("Meta accepted the subscription but does not list the app for this account yet")
+		return errors.New("Meta accepted the subscription but does not list the app for this account yet") //nolint:staticcheck // shown to staff verbatim
 	}
 	return nil
 }

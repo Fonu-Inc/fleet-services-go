@@ -60,8 +60,8 @@ type fakeFCM struct {
 func newFakeFCM(t *testing.T) *fakeFCM {
 	f := &fakeFCM{reply: func(string) (int, string) { return http.StatusOK, `{"name":"projects/p/messages/1"}` }}
 	f.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case r.URL.Path == "/token":
+		switch r.URL.Path {
+		case "/token":
 			_ = r.ParseForm()
 			parts := strings.Split(r.PostForm.Get("assertion"), ".")
 			claims, _ := base64.RawURLEncoding.DecodeString(parts[1])
@@ -72,7 +72,7 @@ func newFakeFCM(t *testing.T) *fakeFCM {
 			}
 			f.tokenCalls++
 			_, _ = w.Write([]byte(`{"access_token":"ya29.token","expires_in":3600}`))
-		case r.URL.Path == "/v1/projects/fonudev/messages:send":
+		case "/v1/projects/fonudev/messages:send":
 			if r.Header.Get("Authorization") != "Bearer ya29.token" {
 				t.Errorf("missing access token")
 			}

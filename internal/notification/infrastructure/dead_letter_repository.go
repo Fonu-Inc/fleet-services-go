@@ -92,7 +92,7 @@ func (r *PostgresDeadLetterRepository) List(ctx context.Context, limit, offset i
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	letters := []application.DeadLetter{}
 	for rows.Next() {

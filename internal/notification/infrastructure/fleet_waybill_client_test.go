@@ -28,7 +28,7 @@ func TestFleetWaybillClient_CaptureWaybillFromWhatsApp_Success(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read form file: %v", err)
 		}
-		defer file.Close()
+		defer func() { _ = file.Close() }()
 		buf := make([]byte, 1024)
 		n, _ := file.Read(buf)
 		gotFileBytes = buf[:n]

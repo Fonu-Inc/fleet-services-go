@@ -25,7 +25,7 @@ var (
 	ErrWhatsAppTemplateJobAssignmentVariablesRequired = errors.New("job assignment templates must include placeholders {{1}} to {{6}} across their components")
 	ErrTenantIDRequired                               = errors.New("tenant id is required")
 
-	whatsAppTemplatePlaceholderPattern = regexp.MustCompile("\\{\\{\\s*(\\d+)\\s*\\}\\}")
+	whatsAppTemplatePlaceholderPattern = regexp.MustCompile(`\{\{\s*(\d+)\s*\}\}`)
 )
 
 type CreateWhatsAppTemplateCommand struct {

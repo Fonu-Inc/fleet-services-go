@@ -69,7 +69,7 @@ func (c *AuthUsageCharger) Charge(ctx context.Context, charge application.UsageC
 		// Fail closed: letting the send through would spend money nobody recorded.
 		return fmt.Errorf("charge wallet: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 
 	switch response.StatusCode {
 	case http.StatusOK, http.StatusCreated:

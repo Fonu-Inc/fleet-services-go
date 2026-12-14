@@ -554,7 +554,7 @@ func main() {
 		"dispatch": "DISPATCHER",
 	}), userTokens)
 	handlerWithAuth = httpx.WithErrorAlerts(handlerWithAuth, alert.NewNtfyClient(cfg.NtfyErrorTopicURL, cfg.NtfyErrorAuthToken), httpx.NewRecentRequests(3), cfg.ServiceName)
-	var handlerWithCORS http.Handler = handlerWithAuth
+	handlerWithCORS := handlerWithAuth
 	if cfg.CORSEnabled {
 		handlerWithCORS = httpx.WithCORS(handlerWithCORS, cfg.CORSOrigins)
 	}

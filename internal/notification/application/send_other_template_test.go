@@ -91,7 +91,7 @@ func TestSendOtherTemplateUseCaseRejectsMissingConfiguredVariables(t *testing.T)
 			"1": "Driver",
 		},
 	})
-	if errors.Is(err, ErrOtherTemplateVariableRequired) == false {
+	if !errors.Is(err, ErrOtherTemplateVariableRequired) {
 		t.Fatalf("expected missing variable error, got %v", err)
 	}
 }
@@ -119,7 +119,7 @@ func TestSendOtherTemplateUseCaseRejectsJobAssignmentTemplate(t *testing.T) {
 			"6": "high",
 		},
 	})
-	if errors.Is(err, ErrOtherTemplateJobAssignmentNotAllowed) == false {
+	if !errors.Is(err, ErrOtherTemplateJobAssignmentNotAllowed) {
 		t.Fatalf("expected job assignment rejection, got %v", err)
 	}
 }

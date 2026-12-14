@@ -240,7 +240,7 @@ ORDER BY COALESCE(last_message_at, created_at) DESC, updated_at DESC
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	conversations := make([]domain.WhatsAppConversation, 0)
 	for rows.Next() {
@@ -352,7 +352,7 @@ ORDER BY created_at ASC, updated_at ASC
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	messages := make([]domain.WhatsAppConversationMessage, 0)
 	for rows.Next() {

@@ -79,7 +79,7 @@ func (p *MetaWhatsAppTemplateProvider) CreateTemplate(ctx context.Context, reque
 	if err != nil {
 		return domain.WhatsAppTemplateCreateResponse{}, fmt.Errorf("create whatsapp template: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 
 	responseBody, err := io.ReadAll(response.Body)
 	if err != nil {
@@ -126,7 +126,7 @@ func (p *MetaWhatsAppTemplateProvider) ListTemplates(ctx context.Context, reques
 	if err != nil {
 		return domain.WhatsAppTemplateListResponse{}, fmt.Errorf("list whatsapp templates: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 
 	responseBody, err := io.ReadAll(response.Body)
 	if err != nil {
@@ -163,7 +163,7 @@ func (p *MetaWhatsAppTemplateProvider) DeleteTemplate(ctx context.Context, reque
 	if err != nil {
 		return fmt.Errorf("delete whatsapp template: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	responseBody, err := io.ReadAll(response.Body)
 	if err != nil {
 		return fmt.Errorf("read whatsapp template delete response: %w", err)

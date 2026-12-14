@@ -86,7 +86,7 @@ func (r *AuthAlertSettingsReader) ForAlertType(
 	if err != nil {
 		return nil, fmt.Errorf("read alert settings: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 
 	if response.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("read alert settings: auth returned %d", response.StatusCode)
