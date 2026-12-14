@@ -17,11 +17,9 @@ import (
 // without an account: the token names the tenant, job and driver and is signed.
 // It stops working once the job is given to another driver or is finished.
 
-var driverTripSteps = map[domain.JobStatus]domain.JobStatus{
-	"assigned": "en-route",
-	"en-route": "arrived",
-	"arrived":  "loaded",
-	"loaded":   "delivered",
+func nextTripStep(status domain.JobStatus) domain.JobStatus {
+	next, _ := domain.NextDriverReportedStatus(status)
+	return next
 }
 
 func (h *Handler) driverTripToken(tenantID, jobID, driverID string) string {
@@ -65,7 +63,7 @@ func tripView(job domain.Job) driverTripView {
 	return driverTripView{
 		Reference: firstNonEmpty(job.Reference, job.ID),
 		Status:    job.Status,
-		Next:      driverTripSteps[job.Status],
+		Next:      nextTripStep(job.Status),
 		Pickup:    job.Pickup,
 		Stops:     job.Stops,
 		Dropoff:   job.Dropoff,
@@ -119,7 +117,7 @@ func (h *Handler) driverTrip(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Status domain.JobStatus `json:"status"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil || req.Status == "" || driverTripSteps[job.Status] != req.Status {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&req); err != nil || req.Status == "" || nextTripStep(job.Status) != req.Status {
 			httpx.WriteError(w, http.StatusConflict, "that step is not next for this trip")
 			return
 		}

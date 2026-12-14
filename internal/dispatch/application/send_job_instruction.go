@@ -141,7 +141,7 @@ func (u *SendJobInstructionUseCase) Execute(ctx context.Context, command SendJob
 		TemplateName:     strings.TrimSpace(command.TemplateName),
 		Language:         strings.TrimSpace(command.Language),
 		DriverName:       strings.TrimSpace(command.DriverName),
-		JobReference:     firstNonEmptyDispatchValue(job.Reference, job.ID),
+		JobReference:     firstNonEmpty(job.Reference, job.ID),
 		PickupLocation:   strings.TrimSpace(job.Pickup.Address),
 		DeliveryLocation: strings.TrimSpace(job.Dropoff.Address),
 		CargoDescription: cargoDescription,
@@ -194,7 +194,7 @@ func buildDispatchCargoDescription(job domain.Job) string {
 	return fmt.Sprintf("%s, %.0fkg", cargoType, job.LoadWeightKg)
 }
 
-func firstNonEmptyDispatchValue(values ...string) string {
+func firstNonEmpty(values ...string) string {
 	for _, value := range values {
 		if strings.TrimSpace(value) != "" {
 			return strings.TrimSpace(value)
