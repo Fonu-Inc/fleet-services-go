@@ -17,8 +17,7 @@ type UserClaims struct {
 	TenantID string
 	Portal   Portal
 	Expires  time.Time
-	// Legacy tokens predate signed portals; their portal is inferred from the role.
-	Legacy bool
+	Legacy   bool
 }
 
 type userTokenPayload struct {
@@ -31,16 +30,13 @@ type userTokenPayload struct {
 	Expiry   int64  `json:"exp"`
 }
 
-// UserTokenVerifier holds only auth's public keys, so it can never mint a token.
 type UserTokenVerifier struct {
 	keys         map[string]ed25519.PublicKey
 	legacySecret []byte
 	now          func() time.Time
 }
 
-// NewUserTokenVerifier takes publicKeys as "kid:base64url,..." so a new key can
-// be published alongside the old. A non-empty legacySecret also accepts the
-// older shared-secret tokens until they expire.
+// publicKeys is "kid:base64url,..." so a new key can be published alongside the old.
 func NewUserTokenVerifier(publicKeys, legacySecret string) (*UserTokenVerifier, error) {
 	keys, err := parsePublicKeys(publicKeys)
 	if err != nil {
@@ -49,7 +45,6 @@ func NewUserTokenVerifier(publicKeys, legacySecret string) (*UserTokenVerifier, 
 	return &UserTokenVerifier{keys: keys, legacySecret: []byte(strings.TrimSpace(legacySecret)), now: time.Now}, nil
 }
 
-// SharedSecretVerifier accepts only legacy shared-secret tokens, for local runs without keys.
 func SharedSecretVerifier(secret string) *UserTokenVerifier {
 	return &UserTokenVerifier{keys: map[string]ed25519.PublicKey{}, legacySecret: []byte(strings.TrimSpace(secret)), now: time.Now}
 }

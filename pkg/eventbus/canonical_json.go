@@ -15,9 +15,7 @@ const maxSafeInteger = 1<<53 - 1
 
 var errUnsupportedValue = errors.New("value cannot be canonicalised")
 
-// CanonicalJSON must produce the same bytes as canonicalJson in the TypeScript
-// eventbus library. Round-tripping through json.Marshal first makes typed Go
-// values and decoded payloads sign identically.
+// Must match canonicalJson in the TypeScript eventbus library byte for byte.
 func CanonicalJSON(v any) ([]byte, error) {
 	wire, err := json.Marshal(v)
 	if err != nil {

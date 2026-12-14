@@ -30,7 +30,7 @@ type TracePoint struct {
 type Edge struct {
 	Names     []string `json:"names"`
 	RoadClass string   `json:"road_class"`
-	// SpeedLimit is in km/h; 0 when OSM has none.
+	// km/h; 0 when OSM has none.
 	SpeedLimit SpeedLimit `json:"speed_limit"`
 	WayID      int64      `json:"way_id"`
 }

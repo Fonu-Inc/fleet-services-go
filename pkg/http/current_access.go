@@ -6,10 +6,7 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// WithCurrentAccess drops the claims of a suspended or deleted account, answers
-// 404 to a user whose organisation gives no access, and 503 when something
-// other than auth answers. When auth cannot be asked the verified token
-// stands, rather than refusing everyone while auth is down.
+// When auth cannot be asked the verified token stands, rather than refusing everyone.
 func WithCurrentAccess(next http.Handler, client *identity.AccessClient) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := ClaimsFromRequest(r)

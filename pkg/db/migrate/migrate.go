@@ -1,5 +1,3 @@
-// Package migrate applies a service's embedded SQL migrations at startup,
-// under a Postgres advisory lock so concurrent replicas apply each one once.
 package migrate
 
 import (
@@ -34,8 +32,7 @@ func Up(ctx context.Context, db *sql.DB, service string, fsys fs.FS, opts Option
 	return UpWithCallback(ctx, db, service, fsys, opts, nil)
 }
 
-// UpWithCallback runs afterMigrations while the advisory lock is still held,
-// so a caller's EnsureSchema cannot race another replica's migration run.
+// afterMigrations runs under the lock, so EnsureSchema cannot race another replica.
 func UpWithCallback(ctx context.Context, db *sql.DB, service string, fsys fs.FS, opts Options, afterMigrations func(context.Context) error) error {
 	if db == nil {
 		return errors.New("migrate: nil database")

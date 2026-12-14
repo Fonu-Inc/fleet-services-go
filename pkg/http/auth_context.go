@@ -17,15 +17,13 @@ type AuthClaims struct {
 	TenantID string
 	Portal   identity.Portal
 	Expires  time.Time
-	// Service is set only on a service call.
-	Service string
+	Service  string
 	// Permissions, OrganizationType and Features come from auth and are empty when auth could not be asked.
 	Permissions      []string
 	OrganizationType string
 	Features         []string
 }
 
-// HasFeature is false for a flag nobody could read.
 func (c *AuthClaims) HasFeature(key string) bool {
 	return slices.Contains(c.Features, key)
 }
@@ -39,8 +37,6 @@ func setClaims(ctx context.Context, claims *AuthClaims) context.Context {
 	return context.WithValue(ctx, authClaimsContextKey{}, claims)
 }
 
-// WithAuthContext attaches claims for a valid token and passes every request on;
-// the route guard decides what an anonymous caller may reach.
 func WithAuthContext(next http.Handler, verifier *identity.UserTokenVerifier) http.Handler {
 	if verifier == nil {
 		return next

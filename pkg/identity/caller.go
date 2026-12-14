@@ -6,16 +6,12 @@ import (
 	"time"
 )
 
-// ActingFor is whose behalf a service call is made on. The receiver decides
-// what the calling service may do for them.
 type ActingFor struct {
-	TenantID string
-	UserID   string
-	// LegacyRole is sent only while receivers still accept the older tokens.
+	TenantID   string
+	UserID     string
 	LegacyRole string
 }
 
-// Caller identifies this service on its calls to others.
 type Caller struct {
 	self         string
 	tokens       *ServiceTokens
@@ -23,13 +19,10 @@ type Caller struct {
 	now          func() time.Time
 }
 
-// NewCaller also sends the older user-shaped token when legacySecret is set,
-// for receivers that do not read service tokens yet.
 func NewCaller(self string, tokens *ServiceTokens, legacySecret string) *Caller {
 	return &Caller{self: self, tokens: tokens, legacySecret: []byte(strings.TrimSpace(legacySecret)), now: time.Now}
 }
 
-// Authorize reports whether this service could identify itself to callee at all.
 func (c *Caller) Authorize(req *http.Request, callee string, on ActingFor) bool {
 	if c == nil {
 		return false

@@ -27,10 +27,8 @@ type Refusal struct {
 	Reason   string
 }
 
-// RefusalReporter must not block the request.
 type RefusalReporter func(Refusal)
 
-// Routes cannot register a route without saying who it serves, so nothing is reachable by omission.
 type Routes struct {
 	mux                *http.ServeMux
 	enforce            bool
@@ -40,7 +38,6 @@ type Routes struct {
 	needs              map[string]Requirement
 }
 
-// NewRoutes only logs what it would refuse unless enforce is set.
 func NewRoutes(mux *http.ServeMux, enforce bool, log *slog.Logger, report RefusalReporter) *Routes {
 	mux.HandleFunc("/", NotFound)
 	return &Routes{mux: mux, enforce: enforce, log: log, report: report, needs: map[string]Requirement{}}
@@ -51,7 +48,6 @@ func (r *Routes) EnforcePermissions(on bool) *Routes {
 	return r
 }
 
-// Handle panics at start-up on a route with no audience, or a user route with no permission.
 func (r *Routes) Handle(pattern string, audiences []Audience, need Requirement, handler http.Handler) {
 	if len(audiences) == 0 {
 		panic("route " + pattern + " declares no audience")
@@ -67,7 +63,6 @@ func (r *Routes) HandleFunc(pattern string, audiences []Audience, need Requireme
 	r.Handle(pattern, audiences, need, handler)
 }
 
-// Permissions lets tests check every route permission is one some role can hold.
 func (r *Routes) Permissions() []string {
 	var all []string
 	for _, need := range r.needs {
@@ -142,7 +137,6 @@ func (r *Routes) lacksPermission(req *http.Request, caller Audience, audiences [
 	return !ok || !permitted(claims, need, req.Method)
 }
 
-// lacksFeature applies to tenant users only.
 func lacksFeature(req *http.Request, caller Audience, need Requirement) bool {
 	if len(need.features) == 0 || caller != Tenant {
 		return false
@@ -164,8 +158,7 @@ func admits(audiences []Audience, caller Audience) bool {
 	return false
 }
 
-// CallerAudience treats an unknown portal as nobody: falling back to tenant
-// would let another portal's token onto tenant routes.
+// An unknown portal is nobody: falling back to tenant would admit other portals' tokens.
 func CallerAudience(req *http.Request) Audience {
 	claims, ok := ClaimsFromRequest(req)
 	switch {
@@ -184,8 +177,7 @@ func CallerAudience(req *http.Request) Audience {
 	}
 }
 
-// hidingForbidden turns a handler's own 403 into the not-found answer. 401 is
-// left alone: the portals rely on it to refresh tokens.
+// 401 is left alone: the portals rely on it to refresh tokens.
 func (r *Routes) hidingForbidden(w http.ResponseWriter, req *http.Request, caller Audience) http.ResponseWriter {
 	return &forbiddenHider{passThroughWriter: passThroughWriter{w}, routes: r, req: req, caller: caller}
 }

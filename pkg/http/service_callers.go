@@ -7,12 +7,9 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// ServiceRoles maps each service allowed to call this one to the role its calls
-// act with; the receiver decides it, not the caller.
 type ServiceRoles map[string]string
 
-// WithServiceCallers runs inside WithAuthContext, so a valid service token wins
-// over the legacy user-shaped token callers also send.
+// Runs inside WithAuthContext, so a valid service token wins over the legacy token.
 func WithServiceCallers(next http.Handler, verifier *identity.ServiceTokenVerifier, roles ServiceRoles) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if claims, ok := serviceClaims(r, verifier, roles); ok {

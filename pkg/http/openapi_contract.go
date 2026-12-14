@@ -33,8 +33,6 @@ func envelopeSchema(data map[string]any) map[string]any {
 	}
 }
 
-// ApplyContract wraps every documented 2xx JSON body in the envelope and every
-// error in ErrorResponse, so no spec can document another shape. Docs routes are left alone.
 func ApplyContract(spec map[string]any) map[string]any {
 	schemas := componentSchemas(spec)
 	schemas["ErrorResponse"] = errorResponseSchema()

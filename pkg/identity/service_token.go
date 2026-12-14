@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-// The token says which service is calling; the acting-for headers say on whose
-// behalf, and the receiver decides what that caller may do there.
 const (
 	ServiceTokenHeader     = "X-Service-Token"
 	ActingForTenantHeader  = "X-Acting-For-Tenant"
@@ -27,9 +25,7 @@ type ServiceCaller struct {
 	Service string
 }
 
-// ServiceTokens reads the per-callee Kubernetes service account token the
-// kubelet mounts, so a token stolen from one call cannot be replayed against
-// another service. Outside the cluster a dev secret signs short-lived tokens.
+// Per-callee kubelet tokens stop a token stolen from one call being replayed elsewhere.
 type ServiceTokens struct {
 	self      string
 	dir       string
@@ -41,7 +37,6 @@ func NewServiceTokens(self, dir, devSecret string) *ServiceTokens {
 	return &ServiceTokens{self: self, dir: dir, devSecret: devSecretOutsideCluster(devSecret), now: time.Now}
 }
 
-// For returns "" when this process has no way to identify itself to callee.
 func (s *ServiceTokens) For(callee string) string {
 	if s == nil {
 		return ""
@@ -66,16 +61,13 @@ func (s *ServiceTokens) For(callee string) string {
 }
 
 type ServiceTokenVerifier struct {
-	self string
-	keys *clusterKeys
-	// namespace is this pod's own: only service accounts from it are callers.
+	self      string
+	keys      *clusterKeys
 	namespace string
 	devSecret []byte
 	now       func() time.Time
 }
 
-// NewServiceTokenVerifier trusts the cluster's service account keys inside
-// Kubernetes, and the dev secret only outside it.
 func NewServiceTokenVerifier(self, devSecret string) *ServiceTokenVerifier {
 	v := &ServiceTokenVerifier{self: self, devSecret: devSecretOutsideCluster(devSecret), now: time.Now}
 	if inCluster() {
@@ -120,7 +112,6 @@ func (v *ServiceTokenVerifier) Verify(token string) (ServiceCaller, error) {
 	}
 }
 
-// caller accepts any namespace when given "", which only the dev path passes.
 func (v *ServiceTokenVerifier) caller(p serviceTokenPayload, namespace string) (ServiceCaller, error) {
 	now := v.now().Unix()
 	if p.Expiry <= now || p.NotBefore > now || !audienceIncludes(p.Audience, v.self) {

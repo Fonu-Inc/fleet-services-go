@@ -41,8 +41,7 @@ func objectOrEmpty(m map[string]any) any {
 	return m
 }
 
-// BusSignature must match busSignature in the TypeScript eventbus library.
-// occurred_at is unsigned, so consumers with side effects dedupe by id against replays.
+// Must match busSignature in TypeScript. occurred_at is unsigned, so consumers dedupe by id.
 func BusSignature(secret, subject string, e EventEnvelope) (string, error) {
 	data, err := digest(objectOrEmpty(e.Data))
 	if err != nil {
@@ -66,7 +65,6 @@ func subjectTenant(subject string) (string, bool) {
 	return parts[1], true
 }
 
-// VerifyBus refuses a wrong signature always, and a missing one unless AcceptUnsigned.
 func VerifyBus(secret string, e EventEnvelope, opts VerifyOptions) error {
 	if secret == "" {
 		return ErrSecretUnset
@@ -94,8 +92,7 @@ func VerifyBus(secret string, e EventEnvelope, opts VerifyOptions) error {
 	return nil
 }
 
-// Verified returns nil for a rejected event so the bus acks it instead of
-// redelivering a forgery forever.
+// Verified acks rejected events, or a forgery would be redelivered forever.
 func Verified(handler Handler, secret string, opts VerifyOptions, log *slog.Logger) Handler {
 	if secret == "" {
 		log.Error("event_signing_secret_unset", "effect", "every verified event is rejected")

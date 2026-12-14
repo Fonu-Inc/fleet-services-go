@@ -14,7 +14,6 @@ import (
 	"time"
 )
 
-// AccessChangedSubject carries a userId, or all, whose cached access every instance drops.
 const AccessChangedSubject = "tm.system.access.changed"
 
 const (
@@ -54,8 +53,6 @@ type cachedAccess struct {
 	at     time.Time
 }
 
-// AccessClient asks auth what a user may do, so a suspension or role change
-// applies on the next request instead of when the token expires.
 type AccessClient struct {
 	authURL string
 	caller  *Caller
@@ -95,7 +92,7 @@ func (c *AccessClient) Changed(data map[string]any) {
 	}
 }
 
-// Get falls back to the last cached answer, possibly stale, when auth cannot be asked.
+// Get serves the last cached answer, however stale, when auth cannot be asked.
 func (c *AccessClient) Get(ctx context.Context, userID string) (Access, AccessLookup) {
 	c.mu.Lock()
 	cached, ok := c.cache[userID]

@@ -30,8 +30,6 @@ func postgresDSN(host, port, user, password, dbName, sslMode string) string {
 	return dsn.String()
 }
 
-// ServiceIdentity is the audience this service's incoming tokens carry and the
-// account its outgoing ones name.
 func (c Config) ServiceIdentity() string {
 	return strings.ToLower(c.ServiceName)
 }

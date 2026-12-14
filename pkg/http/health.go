@@ -14,8 +14,6 @@ type ReadinessCheck struct {
 
 const readinessProbeTimeout = 3 * time.Second
 
-// ReadinessHandler answers 503 naming each failed dependency. Liveness stays
-// dependency-free, so a dependency outage never restarts the pod.
 func ReadinessHandler(service string, checks ...ReadinessCheck) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		results := make(map[string]string, len(checks))

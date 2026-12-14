@@ -11,11 +11,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// lockRetryWindow splits the wait so a replica queued behind another logs while it waits.
+// Waiting in windows lets a replica queued behind another log while it waits.
 const lockRetryWindow = 3 * time.Second
 
-// advisoryLock blocks on pg_advisory_lock under lock_timeout, so a stuck run
-// becomes a clear error instead of a startup that hangs.
 type advisoryLock struct {
 	id      int64
 	timeout time.Duration
@@ -75,7 +73,7 @@ func resetLockTimeout(ctx context.Context, conn *sql.Conn) error {
 	return err
 }
 
-// isLockTimeout matches SQLSTATE 55P03, lock_not_available.
+// SQLSTATE 55P03 is lock_not_available.
 func isLockTimeout(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "55P03"

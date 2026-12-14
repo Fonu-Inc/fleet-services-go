@@ -9,7 +9,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// AccessRefusedSubject feeds auth's per-IP record for automatic IP blocking.
 const AccessRefusedSubject = "tm.system.access.refused"
 
 func RefusalPublisher(bus eventbus.EventBus, service string) RefusalReporter {

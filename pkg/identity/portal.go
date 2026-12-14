@@ -1,11 +1,8 @@
-// Package identity defines who is calling: which portal a user signed in
-// through, and which service a service call comes from. It mirrors
-// @shared/identity in the TypeScript services; shared token fixtures keep them in step.
+// Package identity mirrors @shared/identity in the TypeScript services.
 package identity
 
 const SystemTenantID = "system"
 
-// Portal is the front end a user signed in through; a token acts only inside its own.
 type Portal string
 
 const (
@@ -30,7 +27,6 @@ func IsSystemRole(role string) bool {
 	return systemRoles[role]
 }
 
-// IsPlatformActor needs both halves: a system role inside a customer tenant is not platform staff.
 func IsPlatformActor(role, tenantID string) bool {
 	return tenantID == SystemTenantID && IsSystemRole(role)
 }

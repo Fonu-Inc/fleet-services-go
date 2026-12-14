@@ -41,7 +41,6 @@ func (k jwk) rsaKey() (*rsa.PublicKey, error) {
 	return &rsa.PublicKey{N: new(big.Int).SetBytes(n), E: int(new(big.Int).SetBytes(e).Int64())}, nil
 }
 
-// clusterKeys refetches when a token names an unseen key, at most once a minute.
 type clusterKeys struct {
 	fetch     func() (issuer string, keys []jwk, err error)
 	mu        sync.Mutex

@@ -9,7 +9,6 @@ import (
 	"github.com/nats-io/nats.go"
 )
 
-// IngestPublishWait is how long BeginPublishCore waits; under a GPS flood the wait is pure added latency.
 type IngestPublishWait string
 
 const (
@@ -18,7 +17,6 @@ const (
 	IngestPublishWaitNone  IngestPublishWait = "none"
 )
 
-// WithIngestPublishWait keeps "flush" for an unknown value rather than going fire-and-forget.
 func WithIngestPublishWait(wait IngestPublishWait) Option {
 	return func(b *natsEventBus) {
 		switch wait {

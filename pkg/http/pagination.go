@@ -24,7 +24,6 @@ type PageRequest struct {
 	Limit int
 }
 
-// ParsePageRequest errors on a malformed or out-of-range value, for a 400 as the TS services answer.
 func ParsePageRequest(query url.Values) (PageRequest, error) {
 	page, err := positiveIntParam(query, "page", 1)
 	if err != nil {

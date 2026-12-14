@@ -7,7 +7,6 @@ import (
 	"net/http"
 )
 
-// passThroughWriter keeps flushing and WebSocket upgrades working through a wrapper.
 type passThroughWriter struct {
 	http.ResponseWriter
 }

@@ -18,8 +18,7 @@ type pooledConn struct {
 	reader *bufio.Reader
 }
 
-// withRetry retries once on a dead socket: after a Redis restart every pooled
-// connection is stale and would otherwise fail until the pool drained.
+// After a Redis restart every pooled socket is stale, so retry once on a fresh one.
 func (s *Store) withRetry(commands [][]string) ([]any, error) {
 	replies, err := s.run(commands)
 	if err == nil || !retryableConnErr(err) {
@@ -92,7 +91,6 @@ func (s *Store) acquire() (*pooledConn, error) {
 	}
 }
 
-// release closes a connection whose reply stream may be out of step, and any beyond the idle cap.
 func (s *Store) release(pc *pooledConn, healthy bool) {
 	if healthy {
 		select {

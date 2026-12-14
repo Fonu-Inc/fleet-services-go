@@ -8,8 +8,7 @@ import (
 	"errors"
 )
 
-// ErrInvalidToken is the only failure a verifier reports: why a token was
-// refused is not the caller's business.
+// Why a token was refused is not the caller's business.
 var ErrInvalidToken = errors.New("invalid token")
 
 type tokenHeader struct {
@@ -28,8 +27,6 @@ func hmacSHA256(secret []byte, value string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// hmacToken is the two-part payload.signature format of dev service tokens
-// and legacy user tokens. It returns "" if claims cannot be encoded.
 func hmacToken(secret []byte, claims map[string]any) string {
 	payload, err := json.Marshal(claims)
 	if err != nil {

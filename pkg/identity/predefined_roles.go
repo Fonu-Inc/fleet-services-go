@@ -23,7 +23,7 @@ var predefinedRoles = func() map[string]predefinedRole {
 	return roles
 }()
 
-// RolePermissions is empty outside the role's own portal: a system role inside a tenant is worth nothing.
+// A system role held inside a tenant is worth nothing.
 func RolePermissions(role, tenantID string) []string {
 	bundle, ok := predefinedRoles[role]
 	if !ok || bundle.Portal != PortalFor(role, tenantID) {

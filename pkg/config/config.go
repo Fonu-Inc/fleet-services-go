@@ -7,10 +7,9 @@ import (
 	"time"
 )
 
-// defaultJWTSecret is rejected at startup in production.
 const defaultJWTSecret = "replace-me"
 
-// defaultMigrateLockTimeout matches migrate.DefaultLockTimeout.
+// Mirrors migrate.DefaultLockTimeout without importing goose into config.
 const defaultMigrateLockTimeout = 5 * time.Minute
 
 type Config struct {
@@ -30,17 +29,16 @@ type Config struct {
 	LegacyTokensAccepted           bool
 	ServiceTokenDir                string
 	ServiceAuthDevSecret           string
-	// Off, portal and permission refusals are only logged.
-	PortalEnforced      bool
-	PermissionsEnforced bool
-	JWTKeyID            string
-	PostgresHost        string
-	PostgresPort        string
-	PostgresUser        string
-	PostgresPassword    string
-	PostgresDB          string
-	PostgresSSLMode     string
-	// Off is the escape hatch for a bad migration; it also drops the lock around EnsureSchema.
+	PortalEnforced                 bool
+	PermissionsEnforced            bool
+	JWTKeyID                       string
+	PostgresHost                   string
+	PostgresPort                   string
+	PostgresUser                   string
+	PostgresPassword               string
+	PostgresDB                     string
+	PostgresSSLMode                string
+	// Off is the escape hatch for a bad migration, and also drops the lock around EnsureSchema.
 	MigrateOnStart        bool
 	MigrateLockTimeout    time.Duration
 	migrateLockTimeoutErr error
@@ -246,8 +244,6 @@ func (c Config) UsingDefaultJWTSecret() bool {
 	return secret == "" || secret == defaultJWTSecret
 }
 
-// Validate fails closed in production on an empty or default JWT secret, and
-// everywhere on an unparseable duration setting.
 func (c Config) Validate() error {
 	if c.IsProduction() && c.UsingDefaultJWTSecret() {
 		return fmt.Errorf("JWT_SECRET must be set to a non-default value in production (APP_ENV=%s)", c.Environment)

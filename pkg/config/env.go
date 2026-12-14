@@ -56,7 +56,7 @@ func getEnvEnforce(key string) bool {
 	return !strings.EqualFold(strings.TrimSpace(os.Getenv(key)), "log")
 }
 
-// getEnvDuration returns an error rather than the fallback for a bad value, so Validate can refuse to start.
+// A bad duration is an error, not the fallback, so Validate can refuse to start.
 func getEnvDuration(key string, fallback time.Duration) (time.Duration, error) {
 	value := strings.TrimSpace(os.Getenv(key))
 	if value == "" {

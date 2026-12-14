@@ -60,8 +60,7 @@ func (rl *rateLimiter) bucket(ip string) *tokenBucket {
 	return b
 }
 
-// WithRateLimit is a per-IP token bucket, off when rps <= 0. GPS ingest is
-// exempt: device traffic arrives through a few gateway IPs.
+// GPS ingest is exempt: device traffic arrives through a few gateway IPs.
 func WithRateLimit(next http.Handler, rps, burst int) http.Handler {
 	if rps <= 0 {
 		return next

@@ -7,7 +7,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// Requirement is what a user must hold; services are admitted by audience instead.
 type Requirement struct {
 	resource string
 	exact    []string
@@ -16,14 +15,12 @@ type Requirement struct {
 	features []string
 }
 
-// On needs the resource's read permission for GET and HEAD, its manage one otherwise.
 func On(resource string) Requirement { return Requirement{resource: resource} }
 
 func Needs(permissions ...string) Requirement { return Requirement{exact: permissions} }
 
 func SignedIn() Requirement { return Requirement{signedIn: true} }
 
-// None is for routes serving only the public or services.
 func None() Requirement { return Requirement{open: true} }
 
 // Feature is refused even while permissions only log.
@@ -49,8 +46,7 @@ func (q Requirement) declared() bool {
 	return q.signedIn || q.resource != "" || len(q.exact) > 0
 }
 
-// permitted falls back to the role bundle when auth could not be asked, less
-// anything feature-gated for a tenant user, whose features are then unknown.
+// Without auth, a tenant user's features are unknown, so feature-gated permissions are dropped.
 func permitted(claims *AuthClaims, q Requirement, method string) bool {
 	held := claims.Permissions
 	if held == nil {

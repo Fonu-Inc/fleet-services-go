@@ -17,8 +17,7 @@ const alertStackCapBytes = 4000
 
 type alertRequestKey struct{}
 
-// alertRequest is where inner handlers, which run on copied requests, leave
-// the tenant and mux pattern for the alert middleware outside them.
+// Inner handlers run on copied requests, so they report tenant and pattern through this holder.
 type alertRequest struct {
 	mu       sync.Mutex
 	tenantID string
@@ -61,7 +60,6 @@ func noteAlertTenant(ctx context.Context, tenantID string) {
 	}
 }
 
-// AlertRoute wraps the router so the error alert can name the matched mux pattern.
 func AlertRoute(mux http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
@@ -73,8 +71,7 @@ func AlertRoute(mux http.Handler) http.Handler {
 	})
 }
 
-// WithErrorAlerts pushes an alert for every 4xx/5xx response and panic, with
-// the same tenant's recent requests for context. Wrap it outermost.
+// WithErrorAlerts must wrap outermost.
 func WithErrorAlerts(next http.Handler, notifier *alert.NtfyClient, recent *RecentRequests, serviceName string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		prior := recent.Snapshot()

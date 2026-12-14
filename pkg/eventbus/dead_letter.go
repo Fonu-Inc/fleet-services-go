@@ -21,8 +21,6 @@ func newEventID() string {
 	return hex.EncodeToString(raw)
 }
 
-// deadLetterSubject keeps the event part of the original subject inside the
-// stream's tm.*.> capture, and refuses to dead-letter a dead letter.
 func deadLetterSubject(original string) (string, bool) {
 	parts := strings.Split(original, ".")
 	if len(parts) < 3 || strings.HasPrefix(original, dlqPrefix) {

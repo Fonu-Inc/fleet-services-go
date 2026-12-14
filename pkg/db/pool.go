@@ -13,8 +13,6 @@ type poolSettings struct {
 	ConnMaxLifetime time.Duration
 }
 
-// ConfigurePool bounds the pool so a burst in one service cannot take every
-// connection the Postgres server allows.
 func ConfigurePool(pool *sql.DB) {
 	s := poolSettingsFromEnv()
 	pool.SetMaxOpenConns(s.MaxOpenConns)

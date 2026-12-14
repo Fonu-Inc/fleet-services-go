@@ -94,8 +94,7 @@ func IsNotificationSubject(subject string) bool {
 }
 
 func buildNotificationStreamConfig(stream NotificationStream) *nats.StreamConfig {
-	// WorkQueue keeps unsent work while no consumer exists; DiscardNew makes a
-	// full stream refuse the publish instead of dropping the oldest unsent message.
+	// WorkQueue keeps unsent work with no consumer; DiscardNew refuses rather than drop unsent work.
 	return &nats.StreamConfig{
 		Name:      stream.Name,
 		Subjects:  []string{NotificationSubjects},
@@ -173,7 +172,6 @@ func ensureMainStream(js streamManager, name string) (bool, error) {
 	return false, lastErr
 }
 
-// ensureNotificationStream never fails start-up: on failure notifications stay on the main stream.
 func ensureNotificationStream(js streamManager, mainName string, mainSplit bool, stream NotificationStream, log *slog.Logger) bool {
 	cfg := buildNotificationStreamConfig(stream)
 	if mainSplit {

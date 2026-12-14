@@ -11,10 +11,7 @@ import (
 	"strings"
 )
 
-// The ownership preflight runs before the first migration: Postgres checks
-// ownership before IF NOT EXISTS, so an admin-owned table fails even a no-op
-// ALTER. Table names come from the migrations themselves; unknown names are
-// harmless because only existing tables are checked.
+// Postgres checks ownership before IF NOT EXISTS, so an admin-owned table fails even a no-op ALTER.
 
 const (
 	identifier    = `("?[A-Za-z_][A-Za-z0-9_$]*"?)`
@@ -73,7 +70,6 @@ func touchedTables(fsys fs.FS) ([]string, error) {
 	return tables, nil
 }
 
-// stripCommentsAndLiterals keeps double quotes: they quote identifiers, not values.
 func stripCommentsAndLiterals(statementText string) string {
 	var out strings.Builder
 	out.Grow(len(statementText))

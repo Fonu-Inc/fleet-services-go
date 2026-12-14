@@ -17,9 +17,7 @@ func knownOrganisationType(organizationType string) bool {
 	}
 }
 
-// NoTenantAccess refuses anyone in an organisation of unknown type, and an
-// owner operator anywhere but an owner-operator organisation. An empty type
-// counts as unknown for an owner operator, so missing data never widens access.
+// An empty type is unknown for an owner operator, so missing data never widens access.
 func NoTenantAccess(role, organizationType string) bool {
 	if strings.EqualFold(strings.TrimSpace(role), ownerOperatorRole) {
 		return !OwnerOperatorLedOrganisation(organizationType)

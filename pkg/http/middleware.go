@@ -39,7 +39,6 @@ func WithLogging(next http.Handler, log *slog.Logger) http.Handler {
 	})
 }
 
-// WithAPIKey refuses everything when no key is configured, unless allowOpen (development only).
 func WithAPIKey(next http.Handler, apiKey string, allowOpen bool) http.Handler {
 	if apiKey == "" {
 		if allowOpen {

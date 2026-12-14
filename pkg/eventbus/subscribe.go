@@ -25,9 +25,7 @@ func (b *natsEventBus) Subscribe(_ context.Context, subject, durable string, han
 	return sub, nil
 }
 
-// subscribeNotification reads the work-queue stream from its first message,
-// and drains the durable left on the main stream from before the split. Each
-// message lives in one stream only, so nothing is sent twice.
+// Each message lives in one stream only, so draining the pre-split durable sends nothing twice.
 func (b *natsEventBus) subscribeNotification(subject, durable string, handler Handler) (Subscription, error) {
 	sub, err := b.js.QueueSubscribe(subject, durable, b.deliver(subject, handler),
 		nats.BindStream(b.notification.Name),
@@ -47,7 +45,6 @@ func (b *natsEventBus) subscribeNotification(subject, durable string, handler Ha
 	return subs, nil
 }
 
-// drainLegacy deletes the pre-split durable once it is empty.
 func (b *natsEventBus) drainLegacy(subject, durable string, handler Handler) Subscription {
 	info, err := b.js.ConsumerInfo(b.streamName, durable)
 	if err != nil {
@@ -107,7 +104,6 @@ func (b *natsEventBus) SubscribeEveryInstance(subject string, handler Handler) (
 	return sub, nil
 }
 
-// decode drops a payload that is not an envelope: redelivering it cannot help.
 func (b *natsEventBus) decode(msg *nats.Msg) (EventEnvelope, bool) {
 	var envelope EventEnvelope
 	if err := json.Unmarshal(msg.Data, &envelope); err != nil {

@@ -43,13 +43,11 @@ func NewMetrics(service string) *Metrics {
 	return &Metrics{registry: registry, requests: requests, durations: durations}
 }
 
-// Handler must be mounted outside any authentication gate.
 func (m *Metrics) Handler() http.Handler {
 	return promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})
 }
 
-// Middleware must wrap the ServeMux directly, so it sees the r.Pattern the mux
-// sets and the route label stays bounded to registered patterns.
+// Must wrap the ServeMux directly to see r.Pattern and keep the route label bounded.
 func (m *Metrics) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()

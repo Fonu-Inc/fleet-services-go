@@ -25,9 +25,7 @@ func redeliveryDelay(delivered uint64) time.Duration {
 	return redeliveryBackoff[index]
 }
 
-// retryOrTerminate backs off between redeliveries and, after maxDeliveries,
-// dead-letters the event and terminates it, so a poison event cannot loop hot.
-// An event whose dead letter fails is kept for another try.
+// A dead letter that fails to publish keeps the event for another try.
 func retryOrTerminate(msg failedDelivery, log *slog.Logger, subject string, deadLetter func(attempts uint64) error) {
 	meta, err := msg.Metadata()
 	if err != nil {

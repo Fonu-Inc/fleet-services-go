@@ -9,8 +9,7 @@ import (
 	"time"
 )
 
-// NtfyClient posts push notifications to an ntfy topic. An empty topic URL
-// makes Send a no-op, so services can wire it unconditionally.
+// An empty topic URL makes Send a no-op, so services can wire it unconditionally.
 type NtfyClient struct {
 	topicURL  string
 	authToken string

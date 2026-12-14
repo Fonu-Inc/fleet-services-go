@@ -33,8 +33,7 @@ type EventBus interface {
 	Close() error
 }
 
-// Broadcaster delivers to every running instance and keeps nothing for one
-// that was down: for dropping in-memory caches, not for work that must happen once.
+// Broadcaster keeps nothing for a down instance: for cache drops, not work that must happen once.
 type Broadcaster interface {
 	SubscribeEveryInstance(subject string, handler Handler) (Subscription, error)
 }

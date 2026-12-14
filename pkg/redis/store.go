@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// Store is a minimal RESP client that reuses idle connections, so hot write
-// paths do not dial and AUTH on every command.
 type Store struct {
 	addr     string
 	password string
@@ -17,7 +15,6 @@ type Store struct {
 	idle     chan *pooledConn
 }
 
-// NewStore returns a client for addr. An empty password skips AUTH.
 func NewStore(addr, password, db string) *Store {
 	return &Store{
 		addr:     strings.TrimSpace(addr),
@@ -62,7 +59,6 @@ func (s *Store) Get(key string) ([]byte, bool, error) {
 	return bulkValue("GET", reply, err)
 }
 
-// GetEX reads a value and pushes its expiry out to ttlSeconds from now.
 func (s *Store) GetEX(key string, ttlSeconds int) ([]byte, bool, error) {
 	reply, err := s.do("GETEX", key, "EX", strconv.Itoa(ttlSeconds))
 	return bulkValue("GETEX", reply, err)
@@ -105,7 +101,6 @@ func (s *Store) SMembers(key string) ([]string, error) {
 	return members, nil
 }
 
-// MGet returns nil entries for missing keys.
 func (s *Store) MGet(keys ...string) ([][]byte, error) {
 	if len(keys) == 0 {
 		return nil, nil
@@ -124,14 +119,11 @@ const pushCappedScript = `redis.call('LPUSH', KEYS[1], ARGV[1])
 redis.call('LTRIM', KEYS[1], 0, tonumber(ARGV[2]) - 1)
 return redis.call('EXPIRE', KEYS[1], ARGV[3])`
 
-// PushCapped atomically pushes value to the head of a list, keeps the newest
-// max entries and refreshes the expiry.
 func (s *Store) PushCapped(key string, value []byte, max, ttlSeconds int) error {
 	_, err := s.do("EVAL", pushCappedScript, "1", key, string(value), strconv.Itoa(max), strconv.Itoa(ttlSeconds))
 	return err
 }
 
-// Range returns the first count entries of a list, head first.
 func (s *Store) Range(key string, count int) ([][]byte, error) {
 	reply, err := s.do("LRANGE", key, "0", strconv.Itoa(count-1))
 	if err != nil || reply == nil {
@@ -140,7 +132,6 @@ func (s *Store) Range(key string, count int) ([][]byte, error) {
 	return arrayItems("LRANGE", reply, false)
 }
 
-// Pipeline runs commands on one connection and returns one reply per command.
 func (s *Store) Pipeline(commands ...[]string) ([]any, error) {
 	if len(commands) == 0 {
 		return nil, nil

@@ -23,7 +23,6 @@ func (s RequestSnapshot) String() string {
 	return fmt.Sprintf("%s  %s %s -> %d (tenant=%s)", s.At.Format(time.RFC3339), s.Method, s.Path, s.Status, tenant)
 }
 
-// RecentRequests holds the last few requests of the whole process, every tenant's.
 type RecentRequests struct {
 	mu    sync.Mutex
 	items []RequestSnapshot
@@ -47,7 +46,6 @@ func (r *RecentRequests) Add(s RequestSnapshot) {
 	}
 }
 
-// Snapshot returns the recorded requests, oldest first.
 func (r *RecentRequests) Snapshot() []RequestSnapshot {
 	r.mu.Lock()
 	defer r.mu.Unlock()

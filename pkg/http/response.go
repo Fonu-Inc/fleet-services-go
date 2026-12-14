@@ -5,9 +5,6 @@ import (
 	"net/http"
 )
 
-// Every TruckMoov service answers with these bodies; contract_test.go fails
-// when a handler writes JSON any other way.
-
 type SuccessBody struct {
 	Status  bool      `json:"status"`
 	Message string    `json:"message"`
@@ -35,7 +32,6 @@ func WriteSuccess(w http.ResponseWriter, status int, message string, data any) {
 	writeJSON(w, status, SuccessBody{Status: true, Message: message, Data: data})
 }
 
-// WriteError's message is the one line a client shows; details list every problem.
 func WriteError(w http.ResponseWriter, status int, message string, details ...string) {
 	writeJSON(w, status, ErrorBody{
 		Status:     false,
@@ -51,7 +47,6 @@ func NotFound(w http.ResponseWriter, _ *http.Request) {
 	WriteError(w, http.StatusNotFound, "not found")
 }
 
-// WriteDocument and WriteHTML bypass the envelope, for specs and the Swagger UI only.
 func WriteDocument(w http.ResponseWriter, document any) {
 	writeJSON(w, http.StatusOK, document)
 }
