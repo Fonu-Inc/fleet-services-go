@@ -3,6 +3,7 @@ package trackingws
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -42,11 +43,9 @@ func (b *Bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 
-	// The http.Server's ReadTimeout/WriteTimeout deadlines are inherited by the
-	// hijacked connection; clear them so this long-lived WebSocket is not torn
-	// down after those windows elapse.
+	// The hijacked connection inherits the server's read/write deadlines; clear them for a long-lived socket.
 	_ = conn.SetReadDeadline(time.Time{})
 	_ = conn.SetWriteDeadline(time.Time{})
 
@@ -129,7 +128,7 @@ func (b *Bridge) dispatch(ctx context.Context, conn *websocket.Conn, pt parsedTo
 			b.writeError(conn, "unknown device: "+pt.imei)
 			return
 		}
-		_, _ = b.alert.Execute(ctx, application.PublishAlertCommand{
+		_, err = b.alert.Execute(ctx, application.PublishAlertCommand{
 			TenantID:  device.TenantID,
 			AlertType: p.Type,
 			Severity:  p.Severity,
@@ -141,6 +140,10 @@ func (b *Bridge) dispatch(ctx context.Context, conn *websocket.Conn, pt parsedTo
 				"geofence_name": p.GeofenceName,
 			},
 		})
+		if err != nil {
+			// The device cannot act on a publish failure, so it is acked regardless.
+			slog.Warn("ws_alert_publish_failed", "imei", pt.imei, "error", err.Error())
+		}
 		b.write(conn, OutboundMessage{
 			Type:       "puback",
 			Topic:      msg.Topic,

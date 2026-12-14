@@ -10,15 +10,6 @@ type InboundMessage struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
-type ConnectPayload struct {
-	TenantID        string  `json:"tenant_id"`
-	Manufacturer    string  `json:"manufacturer"`
-	Model           string  `json:"model"`
-	FirmwareVersion string  `json:"firmware_version"`
-	SignalStrength  float64 `json:"signal_strength"`
-	BatteryVoltage  float64 `json:"battery_voltage"`
-}
-
 type TelemetryPayload struct {
 	Latitude       float64 `json:"latitude"`
 	Longitude      float64 `json:"longitude"`
