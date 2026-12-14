@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -327,7 +328,9 @@ func (p *MetaWhatsAppMessageProvider) sendTracked(ctx context.Context, tenantID,
 
 func (p *MetaWhatsAppMessageProvider) markTokenInvalid(ctx context.Context, tenantID string) {
 	if marker, ok := p.accountRepository.(whatsAppTokenStatusMarker); ok && strings.TrimSpace(tenantID) != "" {
-		_ = marker.SetTokenStatus(ctx, tenantID, domain.WhatsAppTokenNeedsReconnect)
+		if err := marker.SetTokenStatus(ctx, tenantID, domain.WhatsAppTokenNeedsReconnect); err != nil {
+			slog.Default().Warn("whatsapp_token_status_save_failed", "tenant_id", tenantID, "error", err)
+		}
 	}
 }
 

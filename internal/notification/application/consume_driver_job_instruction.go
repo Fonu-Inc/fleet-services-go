@@ -170,7 +170,7 @@ func (u *ConsumeDriverJobInstructionUseCase) Handle(ctx context.Context, envelop
 
 	attempts, err := u.deliver(ctx, instruction)
 	if err != nil {
-		_ = u.claims.Release(ctx, "driver_instruction|"+envelope.ID)
+		warnOnError("event_claim_release_failed", u.claims.Release(ctx, "driver_instruction|"+envelope.ID))
 		return err
 	}
 	for i, attempt := range attempts {

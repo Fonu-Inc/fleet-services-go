@@ -186,7 +186,7 @@ func (f *PushFanout) deliverSMS(ctx context.Context, event pushEvent, severity s
 				SystemManaged:    true,
 			})
 			if sendErr != nil {
-				_ = f.claims.Release(ctx, coalesce)
+				warnOnError("event_claim_release_failed", f.claims.Release(ctx, coalesce))
 			}
 			return sendErr
 		}); sendErr != nil {
@@ -431,7 +431,7 @@ func (f *PushFanout) pushWithLimits(ctx context.Context, event pushEvent, userID
 	capKey := "push-cap|" + userID
 	count, err := f.counter.Increment(ctx, capKey, f.limits.UserCapWindow)
 	if err != nil {
-		_ = f.claims.Release(ctx, coalesce)
+		warnOnError("event_claim_release_failed", f.claims.Release(ctx, coalesce))
 		return err
 	}
 	message := event.message
@@ -459,8 +459,8 @@ func (f *PushFanout) pushWithLimits(ctx context.Context, event pushEvent, userID
 	}
 	if err != nil {
 		// A failed attempt must not use up the cap, or retries of one event silence the window.
-		_ = f.claims.Release(ctx, coalesce)
-		_ = f.counter.Decrement(ctx, capKey)
+		warnOnError("event_claim_release_failed", f.claims.Release(ctx, coalesce))
+		warnOnError("push_cap_decrement_failed", f.counter.Decrement(ctx, capKey))
 	}
 	return err
 }

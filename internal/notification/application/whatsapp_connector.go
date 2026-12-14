@@ -222,9 +222,11 @@ func (c *WhatsAppConnector) pinFor(account *domain.WhatsAppAccount) (string, err
 		return "", errWhatsAppCipherMissing
 	}
 	if account.EncryptedPIN != "" {
-		if pin, err := c.cipher.Decrypt(account.EncryptedPIN, account.PINIV); err == nil {
+		pin, err := c.cipher.Decrypt(account.EncryptedPIN, account.PINIV)
+		if err == nil {
 			return pin, nil
 		}
+		warnOnError("whatsapp_pin_decrypt_failed", err, "tenant_id", account.TenantID)
 	}
 	number, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {
@@ -256,8 +258,14 @@ func (c *WhatsAppConnector) CheckAll(ctx context.Context) (checked int, err erro
 
 func (c *WhatsAppConnector) RefreshForBusinessAccount(ctx context.Context, businessAccountID string) {
 	account, ok, err := c.repository.FindAccountByBusinessAccountID(ctx, strings.TrimSpace(businessAccountID))
-	if err != nil || !ok {
+	if err != nil {
+		warnOnError("whatsapp_account_lookup_failed", err)
 		return
 	}
-	_, _ = c.Refresh(ctx, account.TenantID)
+	if !ok {
+		return
+	}
+	if _, err := c.Refresh(ctx, account.TenantID); err != nil {
+		warnOnError("whatsapp_account_refresh_failed", err, "tenant_id", account.TenantID)
+	}
 }

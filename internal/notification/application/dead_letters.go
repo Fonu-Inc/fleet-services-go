@@ -134,7 +134,7 @@ func (u *DeadLetters) alertOnFlood(ctx context.Context) error {
 	}
 	body := fmt.Sprintf("%d events were dead-lettered in the last hour. Open the dead letters list to see what failed.", count)
 	if err := u.alerts.Raise(ctx, "system_errors", "high", "Many events are failing to process", body); err != nil {
-		_ = u.claims.Release(ctx, key)
+		warnOnError("event_claim_release_failed", u.claims.Release(ctx, key))
 		return fmt.Errorf("raise dead letter alert: %w", err)
 	}
 	return nil

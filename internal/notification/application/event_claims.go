@@ -18,7 +18,7 @@ func sendOnce(ctx context.Context, claims EventClaimStore, key string, send func
 		return false, err
 	}
 	if sendErr := send(); sendErr != nil {
-		_ = claims.Release(ctx, key)
+		warnOnError("event_claim_release_failed", claims.Release(ctx, key))
 		return false, sendErr
 	}
 	return true, nil

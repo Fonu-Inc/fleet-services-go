@@ -92,7 +92,7 @@ func (u *InternalSendUseCase) Execute(ctx context.Context, command InternalSendC
 	})
 	if err != nil {
 		if dedupeKey != "" {
-			_ = u.dedupe.Release(ctx, dedupeKey)
+			warnOnError("dedupe_release_failed", u.dedupe.Release(ctx, dedupeKey))
 		}
 		return InternalSendResult{MessageID: message.ID, Status: domain.StatusFailed}, err
 	}

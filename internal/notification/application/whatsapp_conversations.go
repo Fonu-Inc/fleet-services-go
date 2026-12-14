@@ -590,7 +590,7 @@ func (u *HandleWhatsAppWebhookUseCase) publishActivity(ctx context.Context, comm
 	if command.OccurredAt.IsZero() {
 		command.OccurredAt = u.clock.Now()
 	}
-	_ = u.activityPublisher.Publish(ctx, command)
+	warnOnError("activity_publish_failed", u.activityPublisher.Publish(ctx, command))
 }
 
 // Best-effort: a failure here must not fail the webhook, which Meta would retry.

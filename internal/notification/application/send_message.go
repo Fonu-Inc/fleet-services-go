@@ -222,9 +222,10 @@ func appendDeliveryLog(
 		UpdatedAt:         message.UpdatedAt,
 	})
 	if err != nil {
+		warnOnError("delivery_log_entry_invalid", err, "message_id", message.ID)
 		return
 	}
-	_ = deliveryLog.Append(ctx, entry)
+	warnOnError("delivery_log_append_failed", deliveryLog.Append(ctx, entry), "message_id", message.ID)
 }
 
 func splitSubjectAndBody(content string) (string, string) {

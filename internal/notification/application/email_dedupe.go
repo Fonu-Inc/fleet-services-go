@@ -75,7 +75,9 @@ func (d *EmailDeduper) claim(ctx context.Context, key string, ttl time.Duration,
 		d.log.Info("email_deduplicated", "kind", kind, "reason", reason, "recipient_hash", HashRecipient(recipient))
 		return false, noop
 	}
-	return true, func() { _ = d.claims.Release(context.WithoutCancel(ctx), key) }
+	return true, func() {
+		warnOnError("dedupe_release_failed", d.claims.Release(context.WithoutCancel(ctx), key))
+	}
 }
 
 func HashRecipient(recipient string) string {

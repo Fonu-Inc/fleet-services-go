@@ -65,9 +65,7 @@ func (u *HandleSMSDeliveryReceiptUseCase) Execute(ctx context.Context, receipt S
 		if err := u.outbox.Save(message); err != nil {
 			return matched, err
 		}
-		if publishErr := publishWebhookDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, now, message, failureReason); publishErr != nil {
-			_ = publishErr
-		}
+		warnOnError("delivery_event_publish_failed", publishWebhookDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, now, message, failureReason))
 	}
 
 	if u.deliveryLog != nil {

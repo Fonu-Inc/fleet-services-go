@@ -32,28 +32,20 @@ func NewAESTokenCipher(hexKey string) (*AESTokenCipher, error) {
 }
 
 func (c *AESTokenCipher) Encrypt(token string) (string, string, error) {
-	block, err := aes.NewCipher(c.key)
-	if err != nil {
-		return "", "", err
-	}
-	gcm, err := cipher.NewGCM(block)
+	gcm, err := c.gcm()
 	if err != nil {
 		return "", "", err
 	}
 	iv := make([]byte, gcm.NonceSize())
 	if _, err := io.ReadFull(rand.Reader, iv); err != nil {
-		return "", "", err
+		return "", "", fmt.Errorf("generate whatsapp token iv: %w", err)
 	}
 	ciphertext := gcm.Seal(nil, iv, []byte(token), nil)
 	return hex.EncodeToString(ciphertext), hex.EncodeToString(iv), nil
 }
 
 func (c *AESTokenCipher) Decrypt(ciphertextHex, ivHex string) (string, error) {
-	block, err := aes.NewCipher(c.key)
-	if err != nil {
-		return "", err
-	}
-	gcm, err := cipher.NewGCM(block)
+	gcm, err := c.gcm()
 	if err != nil {
 		return "", err
 	}
@@ -67,9 +59,21 @@ func (c *AESTokenCipher) Decrypt(ciphertextHex, ivHex string) (string, error) {
 	}
 	plaintext, err := gcm.Open(nil, iv, ciphertext, nil)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("open whatsapp encrypted token: %w", err)
 	}
 	return string(plaintext), nil
+}
+
+func (c *AESTokenCipher) gcm() (cipher.AEAD, error) {
+	block, err := aes.NewCipher(c.key)
+	if err != nil {
+		return nil, fmt.Errorf("whatsapp token cipher: %w", err)
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return nil, fmt.Errorf("whatsapp token cipher: %w", err)
+	}
+	return gcm, nil
 }
 
 func (c *AESTokenCipher) KeyID() string {

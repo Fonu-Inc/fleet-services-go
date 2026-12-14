@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -168,7 +169,9 @@ func (p *FCMPushProvider) Send(ctx context.Context, tenantID, _, userID, content
 
 func (p *FCMPushProvider) release(ctx context.Context, claim string) {
 	if claim != "" {
-		_ = p.claims.Release(ctx, claim)
+		if err := p.claims.Release(ctx, claim); err != nil {
+			slog.Default().Warn("event_claim_release_failed", "error", err)
+		}
 	}
 }
 
