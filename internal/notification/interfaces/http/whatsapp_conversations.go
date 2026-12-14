@@ -2,7 +2,6 @@ package notificationhttp
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -186,10 +185,7 @@ func (h *Handler) sendWhatsAppTextMessage(w http.ResponseWriter, r *http.Request
 	}
 
 	var req sendWhatsAppTextMessageRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -236,10 +232,7 @@ func (h *Handler) sendWhatsAppMediaMessage(w http.ResponseWriter, r *http.Reques
 	}
 
 	var req sendWhatsAppMediaMessageRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 

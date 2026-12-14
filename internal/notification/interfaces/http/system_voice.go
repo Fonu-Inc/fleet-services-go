@@ -60,7 +60,7 @@ func (h *Handler) voiceStatus(w http.ResponseWriter, r *http.Request, voice *app
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	inboxJSON(w, http.StatusOK, voice.Status())
+	httpx.WriteOK(w, http.StatusOK, voice.Status())
 }
 
 func (h *Handler) voiceStats(w http.ResponseWriter, r *http.Request, voice *application.PlatformVoice) {
@@ -69,7 +69,7 @@ func (h *Handler) voiceStats(w http.ResponseWriter, r *http.Request, voice *appl
 		return
 	}
 	stats, err := voice.Stats(r.Context(), parsePositiveInt(r.URL.Query().Get("days")))
-	respondInbox(w, http.StatusOK, stats, err)
+	respond(w, http.StatusOK, stats, err)
 }
 
 func (h *Handler) voicePrompts(w http.ResponseWriter, r *http.Request, voice *application.PlatformVoice, rest []string) {
@@ -80,14 +80,14 @@ func (h *Handler) voicePrompts(w http.ResponseWriter, r *http.Request, voice *ap
 	switch {
 	case id == "" && r.Method == http.MethodGet:
 		prompts, err := voice.ListPrompts(r.Context())
-		respondInbox(w, http.StatusOK, map[string]any{"items": prompts}, err)
+		respond(w, http.StatusOK, map[string]any{"items": prompts}, err)
 	case id == "" && r.Method == http.MethodPost:
 		h.savePrompt(w, r, voice, "", http.StatusCreated)
 	case id != "" && len(rest) == 1 && r.Method == http.MethodPatch:
 		h.savePrompt(w, r, voice, id, http.StatusOK)
 	case id != "" && len(rest) == 1 && r.Method == http.MethodDelete:
 		if err := voice.DeletePrompt(r.Context(), id); err != nil {
-			respondInboxError(w, err)
+			respondError(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent) // contract:raw 204 has no body
@@ -98,13 +98,13 @@ func (h *Handler) voicePrompts(w http.ResponseWriter, r *http.Request, voice *ap
 
 func (h *Handler) savePrompt(w http.ResponseWriter, r *http.Request, voice *application.PlatformVoice, id string, status int) {
 	var body ivrPromptRequest
-	if !decodeInboxBody(w, r, &body) {
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	prompt, err := voice.SavePrompt(r.Context(), application.IVRPromptInput{
 		ID: id, Name: body.Name, Category: body.Category, Translations: body.Translations, KeyPress: body.KeyPress, IsActive: body.IsActive, ActorID: actorSubject(r),
 	})
-	respondInbox(w, status, prompt, err)
+	respond(w, status, prompt, err)
 }
 
 func (h *Handler) voiceCalls(w http.ResponseWriter, r *http.Request, voice *application.PlatformVoice, rest []string) {
@@ -119,26 +119,26 @@ func (h *Handler) voiceCalls(w http.ResponseWriter, r *http.Request, voice *appl
 			Page:         parsePositiveInt(query.Get("page")),
 			Limit:        parsePositiveInt(query.Get("limit")),
 		})
-		respondInbox(w, http.StatusOK, list, err)
+		respond(w, http.StatusOK, list, err)
 	case len(rest) == 0 && r.Method == http.MethodPost:
 		var body initiateCallRequest
-		if !decodeInboxBody(w, r, &body) {
+		if !decodeJSON(w, r, &body) {
 			return
 		}
 		call, err := voice.Initiate(r.Context(), application.InitiateCallCommand{
 			To: body.To, ContactName: body.ContactName, Language: body.Language, Message: body.Message, Record: body.Record, ActorID: actorSubject(r),
 		})
-		respondInbox(w, http.StatusCreated, call, err)
+		respond(w, http.StatusCreated, call, err)
 	case len(rest) == 1 && r.Method == http.MethodGet:
 		call, err := voice.GetCall(r.Context(), rest[0])
-		respondInbox(w, http.StatusOK, call, err)
+		respond(w, http.StatusOK, call, err)
 	case len(rest) == 1 && r.Method == http.MethodPatch:
 		var body callNotesRequest
-		if !decodeInboxBody(w, r, &body) {
+		if !decodeJSON(w, r, &body) {
 			return
 		}
 		call, err := voice.UpdateNotes(r.Context(), rest[0], body.Notes)
-		respondInbox(w, http.StatusOK, call, err)
+		respond(w, http.StatusOK, call, err)
 	default:
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}

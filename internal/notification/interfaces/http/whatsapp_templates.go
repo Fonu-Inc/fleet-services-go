@@ -1,7 +1,6 @@
 package notificationhttp
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -98,10 +97,7 @@ func (h *Handler) createWhatsAppTemplate(w http.ResponseWriter, r *http.Request)
 
 func (h *Handler) createWhatsAppTemplateFor(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var req createWhatsAppTemplateRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -178,10 +174,7 @@ func (h *Handler) sendOtherTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req sendOtherTemplateRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 
@@ -246,10 +239,7 @@ func (h *Handler) sendJobInstruction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req sendJobInstructionRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 

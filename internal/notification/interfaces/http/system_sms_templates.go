@@ -41,7 +41,7 @@ func (h *Handler) systemSMSTemplates(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		items, err := templates.List(r.Context())
-		respondInbox(w, http.StatusOK, map[string]any{"items": items}, err)
+		respond(w, http.StatusOK, map[string]any{"items": items}, err)
 	case http.MethodPost:
 		h.saveSMSTemplate(w, r, templates, "")
 	default:
@@ -60,16 +60,16 @@ func (h *Handler) systemSMSTemplateByPath(w http.ResponseWriter, r *http.Request
 		httpx.WriteError(w, http.StatusNotFound, "not found")
 	case len(parts) == 2 && parts[1] == "test" && r.Method == http.MethodPost:
 		var body smsTemplateTestRequest
-		if !decodeInboxBody(w, r, &body) {
+		if !decodeJSON(w, r, &body) {
 			return
 		}
 		result, err := templates.Test(r.Context(), application.SMSTemplateTest{TemplateID: parts[0], To: body.To, Values: body.Values})
-		respondInbox(w, http.StatusOK, result, err)
+		respond(w, http.StatusOK, result, err)
 	case len(parts) == 1 && r.Method == http.MethodPatch:
 		h.saveSMSTemplate(w, r, templates, parts[0])
 	case len(parts) == 1 && r.Method == http.MethodDelete:
 		if err := templates.Delete(r.Context(), parts[0]); err != nil {
-			respondInboxError(w, err)
+			respondError(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent) // contract:raw 204 has no body
@@ -80,7 +80,7 @@ func (h *Handler) systemSMSTemplateByPath(w http.ResponseWriter, r *http.Request
 
 func (h *Handler) saveSMSTemplate(w http.ResponseWriter, r *http.Request, templates *application.PlatformSMSTemplates, id string) {
 	var body smsTemplateRequest
-	if !decodeInboxBody(w, r, &body) {
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	status := http.StatusCreated
@@ -88,5 +88,5 @@ func (h *Handler) saveSMSTemplate(w http.ResponseWriter, r *http.Request, templa
 		status = http.StatusOK
 	}
 	template, err := templates.Save(r.Context(), application.SMSTemplateInput{ID: id, Name: body.Name, Category: body.Category, Content: body.Content, IsActive: body.IsActive, ActorID: actorSubject(r)})
-	respondInbox(w, status, template, err)
+	respond(w, status, template, err)
 }

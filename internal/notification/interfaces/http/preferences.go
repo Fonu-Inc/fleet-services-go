@@ -1,7 +1,6 @@
 package notificationhttp
 
 import (
-	"encoding/json"
 	"net/http"
 
 	"github.com/truckmoov/services-go/internal/notification/application"
@@ -55,10 +54,8 @@ func (h *Handler) getNotificationPreferences(w http.ResponseWriter, r *http.Requ
 
 func (h *Handler) putNotificationPreferences(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var request notificationPreferencesRequest
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	httpx.LimitBody(w, r, 4096)
+	if !decodeJSON(w, r, &request) {
 		return
 	}
 	preferences, err := h.preferences.Update(r.Context(), application.UpdateNotificationPreferencesCommand{

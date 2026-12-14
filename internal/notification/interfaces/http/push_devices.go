@@ -1,7 +1,6 @@
 package notificationhttp
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 
@@ -35,14 +34,12 @@ func (h *Handler) pushDevicesRoute(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "push devices are not configured")
 		return
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
-	decoder.DisallowUnknownFields()
+	httpx.LimitBody(w, r, 8192)
 	var err error
 	switch r.Method {
 	case http.MethodPut:
 		var request pushDeviceRequest
-		if decoder.Decode(&request) != nil {
-			httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		if !decodeJSON(w, r, &request) {
 			return
 		}
 		err = h.pushDevices.Register(r.Context(), domain.PushDevice{
@@ -54,8 +51,7 @@ func (h *Handler) pushDevicesRoute(w http.ResponseWriter, r *http.Request) {
 		})
 	case http.MethodDelete:
 		var request pushDeviceDeleteRequest
-		if decoder.Decode(&request) != nil {
-			httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+		if !decodeJSON(w, r, &request) {
 			return
 		}
 		err = h.pushDevices.Unregister(r.Context(), claims.TenantID, claims.Subject, request.Token)

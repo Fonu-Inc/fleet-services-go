@@ -1,7 +1,6 @@
 package notificationhttp
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -58,10 +57,7 @@ func (h *Handler) connectWhatsAppSettings(w http.ResponseWriter, r *http.Request
 
 func (h *Handler) connectWhatsAppAccountFor(w http.ResponseWriter, r *http.Request, tenantID string) {
 	var req connectWhatsAppSettingsRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 

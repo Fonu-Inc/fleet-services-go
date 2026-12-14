@@ -53,11 +53,11 @@ func (h *Handler) systemWhatsAppUpdateConversation(w http.ResponseWriter, r *htt
 		return
 	}
 	var body conversationUpdateRequest
-	if !decodeInboxBody(w, r, &body) {
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	view, err := tools.Admin.Update(r.Context(), id, body.update())
-	respondInbox(w, http.StatusOK, view, err)
+	respond(w, http.StatusOK, view, err)
 }
 
 type bulkRequest struct {
@@ -76,11 +76,11 @@ func (h *Handler) systemWhatsAppBulk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body bulkRequest
-	if !decodeInboxBody(w, r, &body) {
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	changed, err := tools.Admin.Bulk(r.Context(), body.IDs, application.BulkOperation{Mark: body.Action, Update: body.Update.update()})
-	respondInbox(w, http.StatusOK, map[string]int{"changed": changed}, err)
+	respond(w, http.StatusOK, map[string]int{"changed": changed}, err)
 }
 
 type noteRequest struct {
@@ -97,11 +97,11 @@ func (h *Handler) systemWhatsAppNote(w http.ResponseWriter, r *http.Request, id 
 		return
 	}
 	var body noteRequest
-	if !decodeInboxBody(w, r, &body) {
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	view, err := tools.Admin.AddNote(r.Context(), id, actorSubject(r), body.Text)
-	respondInbox(w, http.StatusCreated, view, err)
+	respond(w, http.StatusCreated, view, err)
 }
 
 func (h *Handler) systemWhatsAppSendMedia(w http.ResponseWriter, r *http.Request, id string) {
@@ -119,7 +119,7 @@ func (h *Handler) systemWhatsAppSendMedia(w http.ResponseWriter, r *http.Request
 	}
 	command.ActorID = actorSubject(r)
 	view, err := tools.Media.Execute(r.Context(), command)
-	respondInbox(w, http.StatusCreated, view, err)
+	respond(w, http.StatusCreated, view, err)
 }
 
 func readMediaForm(w http.ResponseWriter, r *http.Request, conversationID string) (application.PlatformMediaCommand, bool) {
@@ -165,7 +165,7 @@ func (h *Handler) systemWhatsAppSchedule(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	var body scheduleRequest
-	if !decodeInboxBody(w, r, &body) {
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	view, err := tools.Scheduled.Schedule(r.Context(), application.ScheduleCommand{
@@ -175,7 +175,7 @@ func (h *Handler) systemWhatsAppSchedule(w http.ResponseWriter, r *http.Request,
 		SendAt:          body.SendAt,
 		ActorID:         actorSubject(r),
 	})
-	respondInbox(w, http.StatusCreated, view, err)
+	respond(w, http.StatusCreated, view, err)
 }
 
 func (h *Handler) systemWhatsAppCancelScheduled(w http.ResponseWriter, r *http.Request, messageID string) {
@@ -188,7 +188,7 @@ func (h *Handler) systemWhatsAppCancelScheduled(w http.ResponseWriter, r *http.R
 		return
 	}
 	if err := tools.Scheduled.Cancel(r.Context(), messageID); err != nil {
-		respondInboxError(w, err)
+		respondError(w, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent) // contract:raw 204 has no body
@@ -204,7 +204,7 @@ func (h *Handler) systemWhatsAppRetry(w http.ResponseWriter, r *http.Request, me
 		return
 	}
 	view, err := tools.Retry.Execute(r.Context(), messageID, actorSubject(r))
-	respondInbox(w, http.StatusOK, view, err)
+	respond(w, http.StatusOK, view, err)
 }
 
 func (h *Handler) systemWhatsAppMedia(w http.ResponseWriter, r *http.Request) {
@@ -222,7 +222,7 @@ func (h *Handler) systemWhatsAppMedia(w http.ResponseWriter, r *http.Request) {
 	messageID := strings.Trim(strings.TrimPrefix(r.URL.Path, application.SystemMediaPathPrefix), "/")
 	media, err := tools.MediaGet.Execute(r.Context(), messageID)
 	if err != nil {
-		respondInboxError(w, err)
+		respondError(w, err)
 		return
 	}
 	writeMedia(w, media)
@@ -278,7 +278,7 @@ func (h *Handler) systemCannedReplies(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
 		replies, err := tools.Canned.List(r.Context())
-		respondInbox(w, http.StatusOK, map[string]any{"items": replies}, err)
+		respond(w, http.StatusOK, map[string]any{"items": replies}, err)
 	case http.MethodPost:
 		h.saveCannedReply(w, r, "")
 	default:
@@ -302,7 +302,7 @@ func (h *Handler) systemCannedReplyByPath(w http.ResponseWriter, r *http.Request
 		h.saveCannedReply(w, r, id)
 	case r.Method == http.MethodDelete:
 		if err := tools.Canned.Delete(r.Context(), id); err != nil {
-			respondInboxError(w, err)
+			respondError(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent) // contract:raw 204 has no body
@@ -313,7 +313,7 @@ func (h *Handler) systemCannedReplyByPath(w http.ResponseWriter, r *http.Request
 
 func (h *Handler) saveCannedReply(w http.ResponseWriter, r *http.Request, id string) {
 	var body cannedReplyRequest
-	if !decodeInboxBody(w, r, &body) {
+	if !decodeJSON(w, r, &body) {
 		return
 	}
 	status := http.StatusCreated
@@ -321,7 +321,7 @@ func (h *Handler) saveCannedReply(w http.ResponseWriter, r *http.Request, id str
 		status = http.StatusOK
 	}
 	reply, err := h.inboxTools.Canned.Save(r.Context(), application.CannedReplyInput{ID: id, Shortcut: body.Shortcut, Title: body.Title, Body: body.Body, ActorID: actorSubject(r)})
-	respondInbox(w, status, reply, err)
+	respond(w, status, reply, err)
 }
 
 func (h *Handler) systemWhatsAppLinks(w http.ResponseWriter, r *http.Request, id string) {
@@ -334,5 +334,5 @@ func (h *Handler) systemWhatsAppLinks(w http.ResponseWriter, r *http.Request, id
 		return
 	}
 	links, err := tools.Links.Execute(r.Context(), id)
-	respondInbox(w, http.StatusOK, links, err)
+	respond(w, http.StatusOK, links, err)
 }

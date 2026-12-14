@@ -1,7 +1,6 @@
 package notificationhttp
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -153,10 +152,7 @@ func (h *Handler) systemWhatsAppOutreach(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var req outreachRequest
-	decoder := json.NewDecoder(r.Body)
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	if !decodeJSON(w, r, &req) {
 		return
 	}
 	result, err := h.platformOutreach.Execute(r.Context(), application.PlatformTemplateSendCommand{

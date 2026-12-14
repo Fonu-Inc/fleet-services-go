@@ -2,7 +2,6 @@ package notificationhttp
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -96,12 +95,4 @@ func buildDeliveryLogEntryResponse(entry domain.DeliveryLogEntry) deliveryLogEnt
 		response.DeliveredAt = &delivered
 	}
 	return response
-}
-
-func parsePositiveInt(raw string) int {
-	value, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil || value < 0 {
-		return 0
-	}
-	return value
 }

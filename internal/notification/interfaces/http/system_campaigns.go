@@ -57,14 +57,14 @@ func (h *Handler) systemCampaigns(w http.ResponseWriter, r *http.Request) {
 			Page:   parsePositiveInt(query.Get("page")),
 			Limit:  parsePositiveInt(query.Get("limit")),
 		})
-		respondInbox(w, http.StatusOK, list, err)
+		respond(w, http.StatusOK, list, err)
 	case http.MethodPost:
 		var body systemCampaignRequest
-		if !decodeInboxBody(w, r, &body) {
+		if !decodeJSON(w, r, &body) {
 			return
 		}
 		view, err := campaigns.Create(r.Context(), body.command())
-		respondInbox(w, http.StatusCreated, view, err)
+		respond(w, http.StatusCreated, view, err)
 	default:
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}
@@ -85,13 +85,13 @@ func (h *Handler) systemCampaignByPath(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusNotFound, "not found")
 	case action == "" && r.Method == http.MethodGet:
 		detail, err := campaigns.Get(r.Context(), parts[0])
-		respondInbox(w, http.StatusOK, detail, err)
+		respond(w, http.StatusOK, detail, err)
 	case (action == "send" || action == "retry") && r.Method == http.MethodPost:
 		result, err := campaigns.Send(r.Context(), parts[0], action == "retry")
-		respondInbox(w, http.StatusOK, result, err)
+		respond(w, http.StatusOK, result, err)
 	case action == "cancel" && r.Method == http.MethodPost:
 		view, err := campaigns.Cancel(r.Context(), parts[0])
-		respondInbox(w, http.StatusOK, view, err)
+		respond(w, http.StatusOK, view, err)
 	default:
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
 	}

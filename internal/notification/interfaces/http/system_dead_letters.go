@@ -57,7 +57,7 @@ func (h *Handler) systemDeadLetters(w http.ResponseWriter, r *http.Request) {
 	page := parsePositiveInt(r.URL.Query().Get("page"))
 	letters, total, err := deadLetters.List(r.Context(), page)
 	if err != nil {
-		respondInboxError(w, err)
+		respondError(w, err)
 		return
 	}
 	items := make([]deadLetterResponse, 0, len(letters))

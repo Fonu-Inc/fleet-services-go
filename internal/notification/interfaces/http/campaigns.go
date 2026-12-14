@@ -1,9 +1,7 @@
 package notificationhttp
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -80,7 +78,7 @@ func (h *Handler) createCampaign(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var request createCampaignRequest
-	if !decodeCampaignBody(w, r, &request) {
+	if !decodeLenientJSON(w, r, &request) {
 		return
 	}
 
@@ -230,7 +228,7 @@ func (h *Handler) campaignSuppressions(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var request suppressionRequest
-	if !decodeCampaignBody(w, r, &request) {
+	if !decodeLenientJSON(w, r, &request) {
 		return
 	}
 
@@ -250,17 +248,4 @@ func (h *Handler) campaignSuppressions(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteSuccess(w, http.StatusOK, "success", map[string]any{"destination": request.Destination})
-}
-
-func decodeCampaignBody(w http.ResponseWriter, r *http.Request, target any) bool {
-	payload, err := io.ReadAll(r.Body)
-	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return false
-	}
-	if err := json.Unmarshal(payload, target); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return false
-	}
-	return true
 }

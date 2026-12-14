@@ -1,20 +1,15 @@
 package notificationhttp
 
 import (
-	"encoding/json"
-	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/truckmoov/services-go/internal/notification/application"
-	"github.com/truckmoov/services-go/internal/notification/domain"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 )
 
 const (
 	systemConversationsPrefix = "/notify/system/whatsapp/conversations/"
-	maxInboxBodyBytes         = 1 << 20
 )
 
 func (h *Handler) WithPlatformInbox(queries *application.PlatformInboxQueries) *Handler {
@@ -38,13 +33,13 @@ func (h *Handler) systemWhatsAppConversations(w http.ResponseWriter, r *http.Req
 		Assignee: assignee,
 		Tag:      values.Get("tag"),
 		Cursor:   values.Get("cursor"),
-		Limit:    parseLimit(values.Get("limit")),
+		Limit:    parsePositiveInt(values.Get("limit")),
 	})
 	if err != nil {
-		respondInboxError(w, err)
+		respondError(w, err)
 		return
 	}
-	inboxJSON(w, http.StatusOK, page)
+	httpx.WriteOK(w, http.StatusOK, page)
 }
 
 func (h *Handler) systemWhatsAppConversationByPath(w http.ResponseWriter, r *http.Request) {
@@ -88,14 +83,14 @@ func (h *Handler) systemWhatsAppUnreadSummary(w http.ResponseWriter, r *http.Req
 		return
 	}
 	summary, err := h.platformInbox.UnreadSummary(r.Context())
-	respondInbox(w, http.StatusOK, summary, err)
+	respond(w, http.StatusOK, summary, err)
 }
 
 func (h *Handler) systemWhatsAppConversation(w http.ResponseWriter, r *http.Request, id string) {
 	switch r.Method {
 	case http.MethodGet:
 		conversation, err := h.platformInbox.GetConversation(r.Context(), id)
-		respondInbox(w, http.StatusOK, conversation, err)
+		respond(w, http.StatusOK, conversation, err)
 	case http.MethodPatch:
 		h.systemWhatsAppUpdateConversation(w, r, id)
 	default:
@@ -109,8 +104,8 @@ func (h *Handler) systemWhatsAppMessages(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	values := r.URL.Query()
-	page, err := h.platformInbox.ListMessages(r.Context(), id, values.Get("before"), parseLimit(values.Get("limit")))
-	respondInbox(w, http.StatusOK, page, err)
+	page, err := h.platformInbox.ListMessages(r.Context(), id, values.Get("before"), parsePositiveInt(values.Get("limit")))
+	respond(w, http.StatusOK, page, err)
 }
 
 func (h *Handler) allowInboxRead(w http.ResponseWriter, r *http.Request) bool {
@@ -126,81 +121,4 @@ func (h *Handler) allowInboxRead(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
-}
-
-func parseLimit(raw string) int {
-	limit, err := strconv.Atoi(strings.TrimSpace(raw))
-	if err != nil || limit < 0 {
-		return 0
-	}
-	return limit
-}
-
-func inboxJSON(w http.ResponseWriter, status int, body any) {
-	httpx.WriteOK(w, status, body)
-}
-
-func respondInbox(w http.ResponseWriter, status int, body any, err error) {
-	if err != nil {
-		respondInboxError(w, err)
-		return
-	}
-	inboxJSON(w, status, body)
-}
-
-func decodeInboxBody(w http.ResponseWriter, r *http.Request, into any) bool {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxInboxBodyBytes))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(into); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
-		return false
-	}
-	return true
-}
-
-func respondInboxError(w http.ResponseWriter, err error) {
-	var input application.InboxInputError
-	switch {
-	case isNotFound(err):
-		httpx.WriteError(w, http.StatusNotFound, "not found")
-	case errors.Is(err, application.ErrInvalidInboxCursor):
-		httpx.WriteError(w, http.StatusBadRequest, err.Error())
-	case errors.As(err, &input):
-		httpx.WriteError(w, http.StatusBadRequest, input.Error())
-	case errors.Is(err, application.ErrWhatsAppConversationLocked):
-		httpx.WriteError(w, http.StatusConflict, "The 24-hour window has closed. Send an approved template to reopen it.", application.ErrorCodeWindowLocked)
-	case errors.Is(err, application.ErrSMSTemplateNameTaken), errors.Is(err, application.ErrCannedReplyShortcutTaken), errors.Is(err, application.ErrCampaignAlreadyRunning):
-		httpx.WriteError(w, http.StatusConflict, err.Error())
-	case errors.Is(err, application.ErrOutreachPhoneInvalid):
-		httpx.WriteError(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, application.ErrVoiceNotConfigured):
-		httpx.WriteError(w, http.StatusServiceUnavailable, err.Error())
-	default:
-		respondInboxUpstream(w, err)
-	}
-}
-
-func isNotFound(err error) bool {
-	for _, missing := range []error{
-		application.ErrWhatsAppConversationNotFound,
-		application.ErrPlatformMediaNotFound,
-		application.ErrCannedReplyNotFound,
-		application.ErrCampaignNotFound,
-		application.ErrSMSTemplateNotFound,
-		application.ErrVoicePromptNotFound,
-		application.ErrVoiceCallNotFound,
-	} {
-		if errors.Is(err, missing) {
-			return true
-		}
-	}
-	return false
-}
-
-func respondInboxUpstream(w http.ResponseWriter, err error) {
-	if _, isMeta := domain.AsWhatsAppAPIError(err); isMeta {
-		httpx.WriteError(w, http.StatusBadGateway, domain.PlainErrorText(err))
-		return
-	}
-	httpx.WriteError(w, http.StatusBadGateway, "could not complete the request")
 }
