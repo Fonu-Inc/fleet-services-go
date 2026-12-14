@@ -40,7 +40,7 @@ func (r *platformRepo) ListConversationsByTenantPage(ctx context.Context, tenant
 	for index := range all {
 		all[index].UnreadCount = domain.UnreadInbound(r.messagesOf(tenantID, all[index].ID), all[index].LastReadAt)
 	}
-	return domain.PageConversations(all, query, state, cursor, limit), nil
+	return domain.PageConversationsFiltered(all, domain.InboxFilter{Query: query, State: state}, cursor, limit), nil
 }
 
 func (r *platformRepo) ListConversationsFiltered(ctx context.Context, tenantID string, filter domain.InboxFilter, cursor *domain.ConversationCursor, limit int) ([]domain.WhatsAppConversation, error) {

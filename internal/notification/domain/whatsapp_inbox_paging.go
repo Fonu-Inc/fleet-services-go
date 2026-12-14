@@ -75,10 +75,6 @@ func ConversationMatches(c WhatsAppConversation, needle string) bool {
 	return false
 }
 
-func PageConversations(all []WhatsAppConversation, query, state string, cursor *ConversationCursor, limit int) []WhatsAppConversation {
-	return PageConversationsFiltered(all, InboxFilter{Query: query, State: state}, cursor, limit)
-}
-
 func PageConversationsFiltered(all []WhatsAppConversation, filter InboxFilter, cursor *ConversationCursor, limit int) []WhatsAppConversation {
 	matched := make([]WhatsAppConversation, 0, len(all))
 	for _, c := range all {

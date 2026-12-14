@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/truckmoov/services-go/internal/notification/application"
@@ -488,36 +487,4 @@ func (r *PostgresSuppressionRepository) Release(ctx context.Context, tenantID, d
 		tenantID, strings.TrimSpace(destination),
 	)
 	return err
-}
-
-type InMemorySuppressionRepository struct {
-	mu      sync.RWMutex
-	blocked map[string]string
-}
-
-func NewInMemorySuppressionRepository() *InMemorySuppressionRepository {
-	return &InMemorySuppressionRepository{blocked: map[string]string{}}
-}
-
-func (r *InMemorySuppressionRepository) EnsureSchema(context.Context) error { return nil }
-
-func (r *InMemorySuppressionRepository) IsSuppressed(_ context.Context, tenantID, destination string) (bool, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	_, ok := r.blocked[tenantID+":"+strings.TrimSpace(destination)]
-	return ok, nil
-}
-
-func (r *InMemorySuppressionRepository) Suppress(_ context.Context, tenantID, destination, reason string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.blocked[tenantID+":"+strings.TrimSpace(destination)] = reason
-	return nil
-}
-
-func (r *InMemorySuppressionRepository) Release(_ context.Context, tenantID, destination string) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	delete(r.blocked, tenantID+":"+strings.TrimSpace(destination))
-	return nil
 }
