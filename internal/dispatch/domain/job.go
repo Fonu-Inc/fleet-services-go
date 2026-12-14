@@ -734,7 +734,7 @@ func (j Job) ConfirmDriverStatusRequest(requestID, confirmedBy string, now time.
 		}
 	}
 	if requestIndex == -1 {
-		return Job{}, DriverStatusRequest{}, errors.New("driver status request not found")
+		return Job{}, DriverStatusRequest{}, ErrDriverStatusRequestNotFound
 	}
 	if j.DriverStatusRequests[requestIndex].State != DriverStatusRequestPending {
 		return Job{}, DriverStatusRequest{}, errors.New("driver status request is not pending")

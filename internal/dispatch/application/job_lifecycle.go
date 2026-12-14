@@ -176,7 +176,7 @@ type ListJobsFilter struct {
 }
 
 var (
-	ErrDriverStatusRequestNotFound     = errors.New("driver status request not found")
+	ErrDriverStatusRequestNotFound     = domain.ErrDriverStatusRequestNotFound
 	ErrDriverInstructionOutcomeInvalid = errors.New("outcome must be sent, failed or not_sent")
 )
 
@@ -624,9 +624,6 @@ func (u *JobLifecycleUseCase) ConfirmDriverStatusRequest(ctx context.Context, co
 		u.idGenerator.New(),
 	)
 	if err != nil {
-		if strings.Contains(err.Error(), "driver status request not found") {
-			return domain.Job{}, domain.DriverStatusRequest{}, ErrDriverStatusRequestNotFound
-		}
 		return domain.Job{}, domain.DriverStatusRequest{}, err
 	}
 	if err := u.repository.Save(updatedJob); err != nil {

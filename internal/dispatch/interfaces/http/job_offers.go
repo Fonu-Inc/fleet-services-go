@@ -1,9 +1,8 @@
 package dispatchhttp
 
 import (
-	"errors"
+	"context"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +21,27 @@ type respondToJobOfferRequest struct {
 	Note string `json:"note,omitempty"`
 }
 
+func writeJobOffersUnconfigured(w http.ResponseWriter) {
+	httpx.WriteError(w, http.StatusServiceUnavailable, "job offers are not configured")
+}
+
+// serveTenantRead answers a GET with fetch's result for the caller's tenant, or 502 when it fails.
+func serveTenantRead[T any](w http.ResponseWriter, r *http.Request, fetch func(ctx context.Context, tenantID string) (T, error)) {
+	if !allowMethods(w, r, http.MethodGet) {
+		return
+	}
+	tenantID, ok := requireTenantID(w, r)
+	if !ok {
+		return
+	}
+	result, err := fetch(r.Context(), tenantID)
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	httpx.WriteOK(w, http.StatusOK, result)
+}
+
 func (h *Handler) jobOffers(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -35,10 +55,10 @@ func (h *Handler) jobOffers(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listJobOffers(w http.ResponseWriter, r *http.Request) {
 	if h.listJobOffersUseCase == nil {
-		httpx.WriteError(w, http.StatusServiceUnavailable, "job offers are not configured")
+		writeJobOffersUnconfigured(w)
 		return
 	}
-	tenantID, ok := h.requireTenantID(w, r)
+	tenantID, ok := requireTenantID(w, r)
 	if !ok {
 		return
 	}
@@ -64,27 +84,23 @@ func (h *Handler) listJobOffers(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadGateway, err.Error())
 		return
 	}
-
 	httpx.WriteOK(w, http.StatusOK, result)
 }
 
 func (h *Handler) createJobOffer(w http.ResponseWriter, r *http.Request) {
 	if h.createJobOfferUseCase == nil {
-		httpx.WriteError(w, http.StatusServiceUnavailable, "job offers are not configured")
+		writeJobOffersUnconfigured(w)
 		return
 	}
-	tenantID, ok := h.requireTenantID(w, r)
+	tenantID, ok := requireTenantID(w, r)
 	if !ok {
 		return
 	}
-
-	var request createJobOfferRequest
-	if err := decodeJSONBody(r, &request); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	req, ok := decodeRequest[createJobOfferRequest](w, r)
+	if !ok {
 		return
 	}
-
-	expiresAt, err := time.Parse(time.RFC3339, strings.TrimSpace(request.ExpiresAt))
+	expiresAt, err := time.Parse(time.RFC3339, strings.TrimSpace(req.ExpiresAt))
 	if err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "expires_at must be an RFC3339 timestamp")
 		return
@@ -92,117 +108,71 @@ func (h *Handler) createJobOffer(w http.ResponseWriter, r *http.Request) {
 
 	offer, err := h.createJobOfferUseCase.Execute(r.Context(), application.CreateJobOfferCommand{
 		OfferingTenantID: tenantID,
-		JobID:            strings.TrimSpace(request.JobID),
-		TargetTenantID:   strings.TrimSpace(request.TargetTenantID),
-		OfferedRateNgn:   request.OfferedRateNgn,
+		JobID:            strings.TrimSpace(req.JobID),
+		TargetTenantID:   strings.TrimSpace(req.TargetTenantID),
+		OfferedRateNgn:   req.OfferedRateNgn,
 		ExpiresAt:        expiresAt,
 	})
 	if err != nil {
-		respondJobOfferError(w, err)
+		writeBadRequestError(w, err)
 		return
 	}
-
 	httpx.WriteOK(w, http.StatusCreated, offer)
 }
 
-// jobOfferByPath handles /dispatch/job-offers/{id}/accept and .../decline.
-func (h *Handler) jobOfferByPath(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
+// respondToJobOffer handles /dispatch/job-offers/{id}/accept and .../decline.
+func (h *Handler) respondToJobOffer(w http.ResponseWriter, r *http.Request) {
+	if !allowMethods(w, r, http.MethodPost) {
 		return
 	}
-	tenantID, ok := h.requireTenantID(w, r)
+	tenantID, ok := requireTenantID(w, r)
 	if !ok {
 		return
 	}
-
-	rest := strings.Trim(strings.TrimPrefix(r.URL.Path, "/dispatch/job-offers/"), "/")
-	parts := strings.Split(rest, "/")
+	parts := strings.Split(strings.Trim(strings.TrimPrefix(r.URL.Path, "/dispatch/job-offers/"), "/"), "/")
 	if len(parts) != 2 {
 		httpx.WriteError(w, http.StatusNotFound, "job offer not found")
 		return
 	}
 	offerID, action := parts[0], parts[1]
-
-	var request respondToJobOfferRequest
-	if err := decodeJSONBody(r, &request); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
+	req, ok := decodeRequest[respondToJobOfferRequest](w, r)
+	if !ok {
 		return
 	}
+	command := application.RespondToJobOfferCommand{OfferID: offerID, TenantID: tenantID, Note: req.Note}
 
-	command := application.RespondToJobOfferCommand{OfferID: offerID, TenantID: tenantID, Note: request.Note}
-
+	var (
+		result any
+		err    error
+	)
 	switch action {
 	case "accept":
 		if h.acceptJobOfferUseCase == nil {
-			httpx.WriteError(w, http.StatusServiceUnavailable, "job offers are not configured")
+			writeJobOffersUnconfigured(w)
 			return
 		}
-		result, err := h.acceptJobOfferUseCase.Execute(r.Context(), command)
-		if err != nil {
-			respondJobOfferError(w, err)
-			return
-		}
-		httpx.WriteOK(w, http.StatusOK, result)
+		result, err = h.acceptJobOfferUseCase.Execute(r.Context(), command)
 	case "decline":
 		if h.declineJobOfferUseCase == nil {
-			httpx.WriteError(w, http.StatusServiceUnavailable, "job offers are not configured")
+			writeJobOffersUnconfigured(w)
 			return
 		}
-		offer, err := h.declineJobOfferUseCase.Execute(r.Context(), command)
-		if err != nil {
-			respondJobOfferError(w, err)
-			return
-		}
-		httpx.WriteOK(w, http.StatusOK, offer)
+		result, err = h.declineJobOfferUseCase.Execute(r.Context(), command)
 	default:
 		httpx.WriteError(w, http.StatusNotFound, "job offer not found")
+		return
 	}
+	if err != nil {
+		writeBadRequestError(w, err)
+		return
+	}
+	httpx.WriteOK(w, http.StatusOK, result)
 }
 
 func (h *Handler) jobOfferCapacity(w http.ResponseWriter, r *http.Request) {
 	if h.activeJobCapacityUseCase == nil {
-		httpx.WriteError(w, http.StatusServiceUnavailable, "job offers are not configured")
+		writeJobOffersUnconfigured(w)
 		return
 	}
-	if r.Method != http.MethodGet {
-		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
-	}
-	tenantID, ok := h.requireTenantID(w, r)
-	if !ok {
-		return
-	}
-
-	capacity, err := h.activeJobCapacityUseCase.Execute(r.Context(), tenantID)
-	if err != nil {
-		httpx.WriteError(w, http.StatusBadGateway, err.Error())
-		return
-	}
-	httpx.WriteOK(w, http.StatusOK, capacity)
-}
-
-func respondJobOfferError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, application.ErrJobOfferNotFound), errors.Is(err, application.ErrJobNotFound):
-		httpx.WriteError(w, http.StatusNotFound, err.Error())
-	case errors.Is(err, application.ErrNotYourOffer), errors.Is(err, application.ErrSubDispatchRelationshipNotActive):
-		httpx.WriteError(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, application.ErrOverActiveJobCap), errors.Is(err, application.ErrPendingOfferExists),
-		errors.Is(err, application.ErrJobOfferChanged):
-		httpx.WriteError(w, http.StatusConflict, err.Error())
-	default:
-		httpx.WriteError(w, http.StatusBadRequest, err.Error())
-	}
-}
-
-func parsePositiveIntOrZero(value string) int {
-	if strings.TrimSpace(value) == "" {
-		return 0
-	}
-	parsed, err := strconv.Atoi(value)
-	if err != nil || parsed < 0 {
-		return 0
-	}
-	return parsed
+	serveTenantRead(w, r, h.activeJobCapacityUseCase.Execute)
 }

@@ -24,11 +24,6 @@ var driverTripSteps = map[domain.JobStatus]domain.JobStatus{
 	"loaded":   "delivered",
 }
 
-func (h *Handler) WithDriverTripSecret(secret string) *Handler {
-	h.driverTripSecret = []byte(secret)
-	return h
-}
-
 func (h *Handler) driverTripToken(tenantID, jobID, driverID string) string {
 	payload := base64.RawURLEncoding.EncodeToString([]byte(tenantID + "|" + jobID + "|" + driverID))
 	return payload + "." + h.driverTripSig(payload)
@@ -68,23 +63,22 @@ type driverTripView struct {
 
 func tripView(job domain.Job) driverTripView {
 	return driverTripView{
-		Reference: firstNonEmptyDispatchValue(job.Reference, job.ID),
+		Reference: firstNonEmpty(job.Reference, job.ID),
 		Status:    job.Status,
 		Next:      driverTripSteps[job.Status],
 		Pickup:    job.Pickup,
 		Stops:     job.Stops,
 		Dropoff:   job.Dropoff,
-		Cargo:     firstNonEmptyDispatchValue(job.CargoDescription, job.CargoType),
+		Cargo:     firstNonEmpty(job.CargoDescription, job.CargoType),
 	}
 }
 
 // driverTripLink answers GET /dispatch/jobs/{id}/driver-link for the job's dispatcher.
 func (h *Handler) driverTripLink(w http.ResponseWriter, r *http.Request, jobID string) {
-	if r.Method != http.MethodGet {
-		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
+	if !allowMethods(w, r, http.MethodGet) {
 		return
 	}
-	tenantID, ok := h.jobActorTenantID(w, r, jobID)
+	tenantID, ok := requireDispatcher(w, r)
 	if !ok {
 		return
 	}
@@ -94,7 +88,7 @@ func (h *Handler) driverTripLink(w http.ResponseWriter, r *http.Request, jobID s
 	}
 	job, err := h.jobLifecycleUseCase.GetJob(r.Context(), tenantID, jobID)
 	if err != nil {
-		respondLifecycleError(w, err)
+		writeBadRequestError(w, err)
 		return
 	}
 	if job.AssignedDriverID == "" {
@@ -135,7 +129,7 @@ func (h *Handler) driverTrip(w http.ResponseWriter, r *http.Request) {
 			Status:   string(req.Status),
 		})
 		if err != nil {
-			respondLifecycleError(w, err)
+			writeBadRequestError(w, err)
 			return
 		}
 		httpx.WriteOK(w, http.StatusOK, tripView(updated))

@@ -9,13 +9,6 @@ import (
 	httpx "github.com/truckmoov/services-go/pkg/http"
 )
 
-// WithRoadRouter enables /dispatch/routes/preview and /dispatch/routes/matrix; without it they report
-// unconfigured, so a deployment without Valhalla still starts.
-func (h *Handler) WithRoadRouter(router application.RoadRouter) *Handler {
-	h.roadRouter = router
-	return h
-}
-
 type routePointsRequest struct {
 	Points       []application.RoutePoint `json:"points"`
 	Alternatives int                      `json:"alternatives,omitempty"`
