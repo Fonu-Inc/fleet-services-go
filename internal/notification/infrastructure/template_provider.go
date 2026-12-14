@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -175,28 +174,7 @@ func (p *MetaWhatsAppTemplateProvider) DeleteTemplate(ctx context.Context, reque
 }
 
 func (p *MetaWhatsAppTemplateProvider) resolveCredentials(ctx context.Context, tenantID string) (string, string, error) {
-	trimmedTenantID := strings.TrimSpace(tenantID)
-	if trimmedTenantID != "" && p.accountRepository != nil {
-		account, ok, err := p.accountRepository.FindAccountByTenantID(ctx, trimmedTenantID)
-		if err != nil {
-			return "", "", fmt.Errorf("load whatsapp account: %w", err)
-		}
-		if ok {
-			if p.tokenCipher == nil {
-				return "", "", errors.New("whatsapp account cipher is not configured")
-			}
-			accessToken, err := p.tokenCipher.Decrypt(account.EncryptedAccessToken, account.AccessTokenIV)
-			if err != nil {
-				return "", "", fmt.Errorf("decrypt whatsapp access token: %w", err)
-			}
-			if strings.TrimSpace(account.BusinessAccountID) == "" || strings.TrimSpace(accessToken) == "" {
-				return "", "", errors.New("whatsapp account is incomplete for this tenant")
-			}
-			return strings.TrimSpace(account.BusinessAccountID), strings.TrimSpace(accessToken), nil
-		}
-	}
-	if p.legacyAccessToken != "" && p.legacyBusinessAccountID != "" {
-		return p.legacyBusinessAccountID, p.legacyAccessToken, nil
-	}
-	return "", "", errors.New("whatsapp account is not connected for this tenant")
+	return resolveWhatsAppCredentials(ctx, p.accountRepository, p.tokenCipher, tenantID,
+		func(account domain.WhatsAppAccount) string { return account.BusinessAccountID },
+		p.legacyBusinessAccountID, p.legacyAccessToken)
 }

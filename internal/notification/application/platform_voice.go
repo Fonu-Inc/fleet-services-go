@@ -98,6 +98,7 @@ func (u *PlatformVoice) ListPrompts(ctx context.Context) ([]domain.IVRPrompt, er
 	return u.repository.ListPrompts(ctx)
 }
 
+//nolint:dupl // same upsert shape as SMS templates over a different type
 func (u *PlatformVoice) SavePrompt(ctx context.Context, input IVRPromptInput) (domain.IVRPrompt, error) {
 	prompt, err := validPrompt(input)
 	if err != nil {
@@ -105,21 +106,19 @@ func (u *PlatformVoice) SavePrompt(ctx context.Context, input IVRPromptInput) (d
 	}
 	now := u.clock.Now().UTC()
 	prompt.UpdatedAt = now
-	if id := strings.TrimSpace(input.ID); id != "" {
-		existing, found, err := u.repository.FindPrompt(ctx, id)
-		if err != nil {
-			return domain.IVRPrompt{}, err
-		}
-		if !found {
-			return domain.IVRPrompt{}, ErrVoicePromptNotFound
-		}
-		prompt.ID, prompt.CreatedAt, prompt.CreatedBy = existing.ID, existing.CreatedAt, existing.CreatedBy
-		if input.IsActive == nil {
-			prompt.IsActive = existing.IsActive
-		}
+	id := strings.TrimSpace(input.ID)
+	if id == "" {
+		prompt.ID, prompt.CreatedAt, prompt.CreatedBy = u.ids.New("ivr"), now, input.ActorID
 		return u.repository.SavePrompt(ctx, prompt)
 	}
-	prompt.ID, prompt.CreatedAt, prompt.CreatedBy = u.ids.New("ivr"), now, input.ActorID
+	existing, err := findExisting(ctx, id, u.repository.FindPrompt, ErrVoicePromptNotFound)
+	if err != nil {
+		return domain.IVRPrompt{}, err
+	}
+	prompt.ID, prompt.CreatedAt, prompt.CreatedBy = existing.ID, existing.CreatedAt, existing.CreatedBy
+	if input.IsActive == nil {
+		prompt.IsActive = existing.IsActive
+	}
 	return u.repository.SavePrompt(ctx, prompt)
 }
 

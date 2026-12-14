@@ -62,6 +62,7 @@ func (u *PlatformSMSTemplates) List(ctx context.Context) ([]domain.SMSTemplate, 
 	return u.repository.ListSMSTemplates(ctx)
 }
 
+//nolint:dupl // same upsert shape as IVR prompts over a different type
 func (u *PlatformSMSTemplates) Save(ctx context.Context, input SMSTemplateInput) (domain.SMSTemplate, error) {
 	template, err := validSMSTemplate(input)
 	if err != nil {
@@ -69,21 +70,19 @@ func (u *PlatformSMSTemplates) Save(ctx context.Context, input SMSTemplateInput)
 	}
 	now := u.clock.Now().UTC()
 	template.UpdatedAt = now
-	if id := strings.TrimSpace(input.ID); id != "" {
-		existing, found, err := u.repository.FindSMSTemplate(ctx, id)
-		if err != nil {
-			return domain.SMSTemplate{}, err
-		}
-		if !found {
-			return domain.SMSTemplate{}, ErrSMSTemplateNotFound
-		}
-		template.ID, template.CreatedAt, template.CreatedBy = existing.ID, existing.CreatedAt, existing.CreatedBy
-		if input.IsActive == nil {
-			template.IsActive = existing.IsActive
-		}
+	id := strings.TrimSpace(input.ID)
+	if id == "" {
+		template.ID, template.CreatedAt, template.CreatedBy = u.ids.New("sms"), now, input.ActorID
 		return u.repository.SaveSMSTemplate(ctx, template)
 	}
-	template.ID, template.CreatedAt, template.CreatedBy = u.ids.New("sms"), now, input.ActorID
+	existing, err := findExisting(ctx, id, u.repository.FindSMSTemplate, ErrSMSTemplateNotFound)
+	if err != nil {
+		return domain.SMSTemplate{}, err
+	}
+	template.ID, template.CreatedAt, template.CreatedBy = existing.ID, existing.CreatedAt, existing.CreatedBy
+	if input.IsActive == nil {
+		template.IsActive = existing.IsActive
+	}
 	return u.repository.SaveSMSTemplate(ctx, template)
 }
 
@@ -137,4 +136,12 @@ func validSMSTemplate(input SMSTemplateInput) (domain.SMSTemplate, error) {
 		active = *input.IsActive
 	}
 	return domain.SMSTemplate{Name: name, Category: category, Content: content, Variables: domain.SMSTemplateVariables(content), IsActive: active}, nil
+}
+
+func findExisting[T any](ctx context.Context, id string, find func(context.Context, string) (T, bool, error), notFound error) (T, error) {
+	existing, found, err := find(ctx, id)
+	if err == nil && !found {
+		err = notFound
+	}
+	return existing, err
 }

@@ -368,31 +368,7 @@ func buildJobInstructionHeaderComponent(component map[string]any, command SendJo
 	case "", "TEXT":
 		return buildJobInstructionTextComponent("header", stringValue(component["text"]), command)
 	case "IMAGE", "VIDEO", "DOCUMENT":
-		if command.HeaderMedia == nil {
-			return nil, ErrJobInstructionHeaderMediaRequired
-		}
-		if !strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), strings.ToLower(format)) && !strings.EqualFold(strings.TrimSpace(command.HeaderMedia.Type), format) {
-			return nil, ErrJobInstructionHeaderMediaTypeMismatch
-		}
-		mediaPayload := map[string]any{}
-		if strings.TrimSpace(command.HeaderMedia.Link) != "" {
-			mediaPayload["link"] = strings.TrimSpace(command.HeaderMedia.Link)
-		} else if strings.TrimSpace(command.HeaderMedia.ID) != "" {
-			mediaPayload["id"] = strings.TrimSpace(command.HeaderMedia.ID)
-		} else {
-			return nil, ErrJobInstructionHeaderMediaValueRequired
-		}
-		if format == "DOCUMENT" && strings.TrimSpace(command.HeaderMedia.Filename) != "" {
-			mediaPayload["filename"] = strings.TrimSpace(command.HeaderMedia.Filename)
-		}
-		parameterType := strings.ToLower(format)
-		return map[string]any{
-			"type": "header",
-			"parameters": []map[string]any{{
-				"type":        parameterType,
-				parameterType: mediaPayload,
-			}},
-		}, nil
+		return buildMediaHeaderComponent(format, command.HeaderMedia)
 	default:
 		return nil, nil
 	}
@@ -579,4 +555,32 @@ func publishNotificationDeliveryEvent(ctx context.Context, eventPublisher Delive
 		event.ErrorText = sendErr.Error()
 	}
 	return eventPublisher.PublishDeliveryUpdated(ctx, event)
+}
+
+func buildMediaHeaderComponent(format string, media *JobInstructionHeaderMedia) (map[string]any, error) {
+	if media == nil {
+		return nil, ErrJobInstructionHeaderMediaRequired
+	}
+	if !strings.EqualFold(strings.TrimSpace(media.Type), format) {
+		return nil, ErrJobInstructionHeaderMediaTypeMismatch
+	}
+	mediaPayload := map[string]any{}
+	if strings.TrimSpace(media.Link) != "" {
+		mediaPayload["link"] = strings.TrimSpace(media.Link)
+	} else if strings.TrimSpace(media.ID) != "" {
+		mediaPayload["id"] = strings.TrimSpace(media.ID)
+	} else {
+		return nil, ErrJobInstructionHeaderMediaValueRequired
+	}
+	if format == "DOCUMENT" && strings.TrimSpace(media.Filename) != "" {
+		mediaPayload["filename"] = strings.TrimSpace(media.Filename)
+	}
+	parameterType := strings.ToLower(format)
+	return map[string]any{
+		"type": "header",
+		"parameters": []map[string]any{{
+			"type":        parameterType,
+			parameterType: mediaPayload,
+		}},
+	}, nil
 }
