@@ -8,9 +8,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// PlatformMessagingNotifier emits inbox events for the platform number. Every
-// method is best effort and safe on a nil receiver: the REST history is the
-// source of truth, events only remove latency.
 type PlatformMessagingNotifier struct {
 	repository PlatformMessagingRepository
 	publisher  PlatformMessagingPublisher

@@ -8,8 +8,6 @@ import (
 
 var _ application.VoiceProvider = NullVoiceProvider{}
 
-// NullVoiceProvider stands in until a voice carrier is connected. It never
-// places a call and says so, instead of pretending to.
 type NullVoiceProvider struct{}
 
 func (NullVoiceProvider) Name() string { return "none" }

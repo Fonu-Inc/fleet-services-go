@@ -13,8 +13,6 @@ const (
 	whatsAppSweepDelay    = time.Minute
 )
 
-// runWhatsAppTokenSweep re-checks every connected account once a day, so a
-// token that died quietly shows as needing a reconnect before staff send.
 func runWhatsAppTokenSweep(ctx context.Context, connector *application.WhatsAppConnector, log *slog.Logger) {
 	timer := time.NewTimer(whatsAppSweepDelay)
 	defer timer.Stop()

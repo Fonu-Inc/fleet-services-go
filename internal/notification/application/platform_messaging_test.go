@@ -297,7 +297,6 @@ func wireEnvelope(t *testing.T, raw, subject string) eventbus.EventEnvelope {
 	return envelope
 }
 
-// The realtime gateway signs in TypeScript; this is that exact envelope.
 func TestGatewaySignedSendCommandIsAcceptedAndForgeriesAreNot(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	run := func(raw, subject, secret string) *inboxKit {

@@ -13,7 +13,7 @@ type fakeWhatsAppMediaDownloader struct {
 	data        []byte
 	contentType string
 	err         error
-	calls       []string // media ids asked for
+	calls       []string
 }
 
 func (d *fakeWhatsAppMediaDownloader) DownloadMedia(_ context.Context, _, mediaID string) ([]byte, string, error) {
@@ -84,8 +84,6 @@ func textWebhookPayload(phoneNumberID, from, body string) []byte {
 
 func newTestWebhookUseCase() (*HandleWhatsAppWebhookUseCase, *fakeWhatsAppConversationRepository) {
 	repository := newFakeWhatsAppConversationRepository()
-	// The webhook only ever attaches an inbound message to a conversation that
-	// already exists for that tenant and phone number.
 	if _, err := repository.SaveConversation(context.Background(), domain.WhatsAppConversation{
 		ID:          "conv-1",
 		TenantID:    "tenant-a",

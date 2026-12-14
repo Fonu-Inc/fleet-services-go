@@ -11,7 +11,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/eventbus"
 )
 
-// ConsumeNotificationUseCase handles tm.*.notification.send events from the bus.
 type ConsumeNotificationUseCase struct {
 	send          *SendMessageUseCase
 	signingSecret string
@@ -103,7 +102,6 @@ func (u *ConsumeNotificationUseCase) Handle(ctx context.Context, envelope eventb
 	return nil
 }
 
-// systemMessageID keeps redeliveries on one id and marks the notice as system-managed, so a retry is free too.
 func systemMessageID(envelopeID string) string {
 	if envelopeID == "" {
 		return ""
@@ -125,8 +123,6 @@ func stableConversationMessageID(envelopeID string) string {
 	return "wam-" + envelopeID
 }
 
-// A refused charge never succeeds on redelivery, and the message is already
-// recorded as failed, so it is acked rather than looped.
 func isTerminalChargeRefusal(err error) bool {
 	return errors.Is(err, ErrInsufficientFunds) || errors.Is(err, ErrChannelDisabled)
 }

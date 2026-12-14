@@ -13,9 +13,7 @@ import (
 var (
 	ErrVoicePromptNotFound = errors.New("ivr prompt not found")
 	ErrVoiceCallNotFound   = errors.New("call not found")
-	// ErrVoiceNotConfigured means no voice carrier is connected, so a call
-	// cannot be placed. Everything else about voice still works.
-	ErrVoiceNotConfigured = errors.New("voice calling is not connected to a carrier yet")
+	ErrVoiceNotConfigured  = errors.New("voice calling is not connected to a carrier yet")
 )
 
 const (
@@ -39,8 +37,6 @@ type VoiceRepository interface {
 	CallsSince(ctx context.Context, since time.Time) ([]domain.VoiceCall, error)
 }
 
-// VoiceProvider places calls. The carrier behind it is an external system, so
-// the platform ships with one that says it is not connected.
 type VoiceProvider interface {
 	Name() string
 	Configured() bool
@@ -83,8 +79,6 @@ type VoiceStatus struct {
 	Configured bool   `json:"configured"`
 }
 
-// PlatformVoice is the platform's phone line: the spoken menu, the call log
-// and the dashboard over it.
 type PlatformVoice struct {
 	repository VoiceRepository
 	provider   VoiceProvider
@@ -175,9 +169,6 @@ func (u *PlatformVoice) UpdateNotes(ctx context.Context, id, notes string) (doma
 	return u.repository.SaveCall(ctx, call)
 }
 
-// Initiate places a call through the carrier and records it. Nothing is
-// recorded when the platform has no carrier, so the log only ever holds calls
-// that were really attempted.
 func (u *PlatformVoice) Initiate(ctx context.Context, command InitiateCallCommand) (domain.VoiceCall, error) {
 	to := normalizeConversationPhone(command.To)
 	language := strings.ToLower(strings.TrimSpace(command.Language))
@@ -215,8 +206,6 @@ func (u *PlatformVoice) Initiate(ctx context.Context, command InitiateCallComman
 	})
 }
 
-// Stats summarises the last `days` days of calls, with an entry for every day
-// so a quiet day shows as zero rather than missing.
 func (u *PlatformVoice) Stats(ctx context.Context, days int) (domain.VoiceStats, error) {
 	if days <= 0 {
 		days = 14

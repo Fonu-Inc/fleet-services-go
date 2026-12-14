@@ -47,8 +47,7 @@ func (p *MetaWhatsAppEmbeddedSignupProvider) ExchangeCodeForLongLivedToken(ctx c
 	if err != nil {
 		return "", err
 	}
-	// A signup configured for a system user token already returns one that never
-	// expires, and Meta refuses to exchange it again.
+	// System user tokens never expire and Meta refuses to exchange them again.
 	if p.neverExpires(ctx, token) {
 		return token, nil
 	}
@@ -86,7 +85,6 @@ func (p *MetaWhatsAppEmbeddedSignupProvider) InspectToken(ctx context.Context, t
 	return info, nil
 }
 
-// neverExpires answers false when Meta cannot say, so the usual exchange runs.
 func (p *MetaWhatsAppEmbeddedSignupProvider) neverExpires(ctx context.Context, token string) bool {
 	info, err := p.InspectToken(ctx, token)
 	return err == nil && info.Valid && info.NeverExpires
@@ -204,7 +202,6 @@ func (p *MetaWhatsAppEmbeddedSignupProvider) DeregisterPhoneNumber(ctx context.C
 	return p.send(ctx, http.MethodPost, endpoint, accessToken, map[string]string{"messaging_product": "whatsapp"})
 }
 
-// send makes a call whose response body is not needed.
 func (p *MetaWhatsAppEmbeddedSignupProvider) send(ctx context.Context, method, endpoint, accessToken string, payload any) error {
 	var body io.Reader
 	if payload != nil {
@@ -303,7 +300,6 @@ func (p *MetaWhatsAppEmbeddedSignupProvider) getJSON(ctx context.Context, endpoi
 	return nil
 }
 
-// graphTransportError drops the request URL, which can carry the app secret.
 func graphTransportError(err error) error {
 	var urlErr *url.Error
 	if errors.As(err, &urlErr) {

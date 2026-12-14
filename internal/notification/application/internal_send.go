@@ -20,8 +20,6 @@ const (
 
 var ErrInvalidInternalSend = errors.New("invalid internal send")
 
-// InternalSendCommand is a platform message another service needs an answer
-// for now, such as an onboarding code the applicant is waiting on.
 type InternalSendCommand struct {
 	Channel          string
 	To               string
@@ -39,8 +37,6 @@ type InternalSendResult struct {
 	ProviderMessageID string
 }
 
-// InternalSendUseCase sends inline for the system tenant. A repeat of the same
-// code to the same person inside the window is answered without a send.
 type InternalSendUseCase struct {
 	send        *SendMessageUseCase
 	dedupe      EventClaimStore
@@ -96,7 +92,6 @@ func (u *InternalSendUseCase) Execute(ctx context.Context, command InternalSendC
 	})
 	if err != nil {
 		if dedupeKey != "" {
-			// Give the slot back so the person's retry is not blocked.
 			_ = u.dedupe.Release(ctx, dedupeKey)
 		}
 		return InternalSendResult{MessageID: message.ID, Status: domain.StatusFailed}, err
@@ -104,8 +99,6 @@ func (u *InternalSendUseCase) Execute(ctx context.Context, command InternalSendC
 	return InternalSendResult{MessageID: message.ID, Status: message.Status, ProviderMessageID: message.ProviderMessageID}, nil
 }
 
-// OTPDedupKey is otp:dedup:<scope>:<normalised to>:<sha256(otp)[:16]>, the
-// shape auth's UnifiedSmsService used, so the window carries over unchanged.
 func OTPDedupKey(scope, channel, to, otp string) string {
 	recipient := strings.ToLower(strings.TrimSpace(to))
 	if channel == "sms" {

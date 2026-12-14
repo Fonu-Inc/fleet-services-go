@@ -37,9 +37,6 @@ type DotgoSMSConfig struct {
 	WebhookSecret string
 }
 
-// DotgoSMSMessageProvider sends through the Dotgo transactional account. It is
-// a port of auth's dotgo-transactional-sms.provider.ts: same endpoint, header,
-// recipient normalisation, sender mask, timeout and receipt callback.
 type DotgoSMSMessageProvider struct {
 	config     DotgoSMSConfig
 	httpClient *http.Client
@@ -65,7 +62,6 @@ func (p *DotgoSMSMessageProvider) Send(ctx context.Context, tenantID, channel, r
 	return result.Status, err
 }
 
-// SendTracked returns the request id Dotgo echoes on the delivery receipt.
 func (p *DotgoSMSMessageProvider) SendTracked(ctx context.Context, _, channel, recipient, content string) (domain.MessageSendResult, error) {
 	failed := domain.MessageSendResult{Status: domain.StatusFailed}
 	if trimmed := strings.TrimSpace(channel); trimmed != "" && !strings.EqualFold(trimmed, "sms") {
@@ -136,8 +132,6 @@ func (p *DotgoSMSMessageProvider) missingConfig() []string {
 	return missing
 }
 
-// dotgoCallbackURL is built only when both halves are present and the URL is
-// absolute http(s). Dotgo does not sign callbacks; the token is the only proof.
 func dotgoCallbackURL(base, secret string) string {
 	base, secret = strings.TrimSpace(base), strings.TrimSpace(secret)
 	if base == "" || secret == "" {
@@ -153,7 +147,6 @@ func dotgoCallbackURL(base, secret string) string {
 	return parsed.String()
 }
 
-// dotgoRequestID is 12 random digits; Dotgo wants one unique id per send.
 func dotgoRequestID() (string, error) {
 	var builder strings.Builder
 	for range 12 {

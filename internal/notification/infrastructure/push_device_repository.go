@@ -36,8 +36,6 @@ func (r *PostgresPushDeviceRepository) EnsureSchema(ctx context.Context) error {
 	return err
 }
 
-// SaveDevice re-binds an existing token to whoever registered it last: a phone
-// can change hands, and the old owner must stop receiving its pushes.
 func (r *PostgresPushDeviceRepository) SaveDevice(ctx context.Context, device domain.PushDevice) error {
 	_, err := r.db.ExecContext(ctx, `
         INSERT INTO push_devices (token, tenant_id, user_id, platform, app_version, created_at, last_seen_at)

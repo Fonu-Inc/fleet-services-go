@@ -37,9 +37,6 @@ type platformInbox struct {
 	tools   *notificationhttp.PlatformInboxTools
 }
 
-// wirePlatformMessaging connects the staff inbox: inbound traffic and receipts
-// are published for the realtime gateway, and the gateway's signed commands are
-// consumed. It returns the reads and the staff actions behind the REST routes.
 func wirePlatformMessaging(
 	ctx context.Context,
 	wiring platformMessagingWiring,

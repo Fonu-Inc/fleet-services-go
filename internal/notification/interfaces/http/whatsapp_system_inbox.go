@@ -17,8 +17,6 @@ const (
 	maxInboxBodyBytes         = 1 << 20
 )
 
-// WithPlatformInbox attaches the staff inbox reads. A builder, like the other
-// optional features: the routes answer unavailable until it is called.
 func (h *Handler) WithPlatformInbox(queries *application.PlatformInboxQueries) *Handler {
 	h.platformInbox = queries
 	return h

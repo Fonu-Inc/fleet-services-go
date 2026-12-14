@@ -25,9 +25,6 @@ type ScheduleCommand struct {
 	ActorID         string
 }
 
-// PlatformScheduledSends holds text replies staff set to go out later. The
-// 24-hour window is checked when the message is due, not when it is saved,
-// because the customer may write again before then.
 type PlatformScheduledSends struct {
 	send       *PlatformMessagingSendUseCase
 	repository PlatformInboxAdminRepository
@@ -80,8 +77,6 @@ func (u *PlatformScheduledSends) Cancel(ctx context.Context, messageID string) e
 	return nil
 }
 
-// RunDue sends every scheduled message whose time has come and returns how
-// many it picked up. Claiming is atomic, so two instances never send twice.
 func (u *PlatformScheduledSends) RunDue(ctx context.Context) (int, error) {
 	now := u.send.clock.Now()
 	due, err := u.repository.ListDueScheduledMessages(ctx, identity.SystemTenantID, now, dueBatchSize)

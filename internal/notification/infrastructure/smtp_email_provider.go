@@ -18,8 +18,6 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
-// SMTPSender is the seam the tests replace. The real implementation dials the
-// configured relay; a test supplies one that records what it was asked to send.
 type SMTPSender interface {
 	Send(ctx context.Context, from string, to []string, message []byte) error
 }
@@ -150,7 +148,6 @@ func randomBoundary() string {
 	return hex.EncodeToString(buf)
 }
 
-// writeBase64Lines wraps at 76 characters as RFC 2045 requires.
 func writeBase64Lines(out *strings.Builder, data []byte) {
 	encoded := base64.StdEncoding.EncodeToString(data)
 	for len(encoded) > 76 {
@@ -162,9 +159,6 @@ func writeBase64Lines(out *strings.Builder, data []byte) {
 	}
 }
 
-// splitSubjectAndBody lets a caller put the subject on the first line followed
-// by a blank line, which keeps the generic {recipient, content, channel} event
-// shape usable for email without inventing a second event contract.
 func splitSubjectAndBody(content string) (string, string) {
 	normalized := strings.ReplaceAll(strings.TrimSpace(content), "\r\n", "\n")
 	if subject, body, found := strings.Cut(normalized, "\n\n"); found {
@@ -180,10 +174,6 @@ func normalizeLineEndings(body string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(body, "\r\n", "\n"), "\n", "\r\n")
 }
 
-// implicitTLSPort is the SMTPS port, where the connection is wrapped in TLS
-// from the first byte rather than upgraded through STARTTLS. The auth service's
-// mailer decides the same way (nodemailer's `secure: port === 465`), so both
-// services behave identically against one shared SMTP configuration.
 const implicitTLSPort = 465
 
 type netSMTPSender struct {
@@ -219,8 +209,7 @@ func (s *netSMTPSender) Send(ctx context.Context, from string, to []string, mess
 
 	if s.port != implicitTLSPort {
 		if ok, _ := client.Extension("STARTTLS"); ok {
-			// ServerName is set so the relay's certificate is verified against
-			// the host we meant to reach, rather than skipped.
+			// ServerName makes TLS verify the relay certificate against the intended host.
 			if err := client.StartTLS(tlsConfig); err != nil {
 				return fmt.Errorf("smtp starttls: %w", err)
 			}

@@ -15,26 +15,16 @@ const (
 	instructionOutcomeBackoffCap  = time.Hour
 )
 
-// PendingInstructionOutcome is one outcome dispatch has not accepted yet. It is
-// keyed by tenant, job and instruction event, never by job alone.
 type PendingInstructionOutcome struct {
 	Report   DriverInstructionReport
 	Attempts int
 }
 
-// InstructionOutcomeOutbox keeps outcomes until dispatch accepts them, so a
-// dispatch outage cannot leave a job timeline silent.
 type InstructionOutcomeOutbox interface {
 	EnsureSchema(ctx context.Context) error
-	// Enqueue stores the outcome already claimed by the caller, so a sweep
-	// does not pick it up while the first attempt is in flight. It reports
-	// false when the same outcome was stored before, which is not sent twice.
 	Enqueue(ctx context.Context, report DriverInstructionReport, at time.Time) (bool, error)
 	MarkDelivered(ctx context.Context, report DriverInstructionReport, at time.Time) error
-	// Retry puts a failed outcome back for a later sweep, or gives up on it.
 	Retry(ctx context.Context, report DriverInstructionReport, attempts int, next time.Time, lastError string, abandon bool, at time.Time) error
-	// ClaimDue atomically takes outcomes that are due and not held by a live
-	// claim, so replicas never send the same one together.
 	ClaimDue(ctx context.Context, now, claimedBefore time.Time, limit int) ([]PendingInstructionOutcome, error)
 }
 
@@ -67,8 +57,6 @@ func instructionOutcomeBackoff(attempts int) time.Duration {
 	return min(delay, instructionOutcomeBackoffCap)
 }
 
-// OutboxedInstructionReporter stores every outcome before it tries dispatch,
-// so one that dispatch cannot take now is retried by the sweep.
 type OutboxedInstructionReporter struct {
 	direct DriverInstructionReporter
 	sender instructionOutcomeSender
@@ -78,9 +66,6 @@ func NewOutboxedInstructionReporter(outbox InstructionOutcomeOutbox, direct Driv
 	return &OutboxedInstructionReporter{direct: direct, sender: instructionOutcomeSender{outbox: outbox, reporter: direct, clock: clock, log: log}}
 }
 
-// ReportDriverInstruction returns nil once the outcome is stored: delivery
-// from then on is the sweep's job. Only a store that is down falls back to a
-// single direct attempt.
 func (r *OutboxedInstructionReporter) ReportDriverInstruction(ctx context.Context, report DriverInstructionReport) error {
 	created, err := r.sender.outbox.Enqueue(ctx, report, r.sender.clock.Now())
 	if err != nil {
@@ -96,8 +81,6 @@ func (r *OutboxedInstructionReporter) ReportDriverInstruction(ctx context.Contex
 	return nil
 }
 
-// InstructionOutcomeSweeper retries stored outcomes with backoff until
-// dispatch accepts them.
 type InstructionOutcomeSweeper struct {
 	sender instructionOutcomeSender
 }
@@ -106,7 +89,6 @@ func NewInstructionOutcomeSweeper(outbox InstructionOutcomeOutbox, reporter Driv
 	return &InstructionOutcomeSweeper{sender: instructionOutcomeSender{outbox: outbox, reporter: reporter, clock: clock, log: log}}
 }
 
-// RunDue returns how many outcomes dispatch accepted in this pass.
 func (s *InstructionOutcomeSweeper) RunDue(ctx context.Context) (int, error) {
 	now := s.sender.clock.Now()
 	due, err := s.sender.outbox.ClaimDue(ctx, now, now.Add(-instructionOutcomeClaimTTL), instructionOutcomeBatch)

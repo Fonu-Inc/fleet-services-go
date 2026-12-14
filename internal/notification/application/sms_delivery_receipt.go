@@ -7,16 +7,12 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
-// SMSDeliveryReceipt is what Dotgo posts to the callback once it knows what
-// became of a message. ID is the request id the message was sent under.
 type SMSDeliveryReceipt struct {
 	ID          string
 	Status      string
 	ErrorReason string
 }
 
-// HandleSMSDeliveryReceiptUseCase lands a Dotgo delivery receipt on the message
-// it is about: the outbox row, the delivery log and the delivery event.
 type HandleSMSDeliveryReceiptUseCase struct {
 	outbox         OutboxRepository
 	deliveryLog    DeliveryLogRepository
@@ -41,9 +37,6 @@ func NewHandleSMSDeliveryReceiptUseCase(
 	}
 }
 
-// Execute reports whether the receipt matched a message we sent. A receipt that
-// matches nothing, or carries a status this service does not track, is not an
-// error: the sender cannot do anything about it and would only retry.
 func (u *HandleSMSDeliveryReceiptUseCase) Execute(ctx context.Context, receipt SMSDeliveryReceipt) (bool, error) {
 	providerMessageID := strings.TrimSpace(receipt.ID)
 	status, tracked := smsReceiptStatus(receipt.Status)
@@ -64,8 +57,7 @@ func (u *HandleSMSDeliveryReceiptUseCase) Execute(ctx context.Context, receipt S
 	message, found := u.outbox.FindByProviderMessageID(providerMessageID)
 	if found {
 		matched = true
-		// A delivered message stays delivered. Receipts can arrive out of order,
-		// and a late "sent" must not move a message backwards.
+		// Receipts arrive out of order; a late "sent" must not move a delivered message backwards.
 		if message.Status == domain.StatusDelivered && status != domain.StatusDelivered {
 			return true, nil
 		}
@@ -74,7 +66,6 @@ func (u *HandleSMSDeliveryReceiptUseCase) Execute(ctx context.Context, receipt S
 			return matched, err
 		}
 		if publishErr := publishWebhookDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, now, message, failureReason); publishErr != nil {
-			// The status is saved; the event is a notification of it.
 			_ = publishErr
 		}
 	}
@@ -89,8 +80,6 @@ func (u *HandleSMSDeliveryReceiptUseCase) Execute(ctx context.Context, receipt S
 	return matched, nil
 }
 
-// smsReceiptStatus maps Dotgo's receipt statuses onto the platform's. Anything
-// else, such as an interim state, is not tracked.
 func smsReceiptStatus(status string) (string, bool) {
 	switch strings.ToLower(strings.TrimSpace(status)) {
 	case "sent":

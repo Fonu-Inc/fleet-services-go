@@ -6,25 +6,16 @@ import (
 	"time"
 )
 
-// Campaign statuses. Sending is deliberately not the same as completed: a
-// broadcast reaches its recipients over seconds or minutes, and some never
-// arrive, so the status has to describe a partial state rather than a binary
-// one.
 const (
-	CampaignStatusDraft     = "draft"
-	CampaignStatusScheduled = "scheduled"
-	CampaignStatusSending   = "sending"
-	CampaignStatusCompleted = "completed"
-	CampaignStatusFailed    = "failed"
-	CampaignStatusCancelled = "cancelled"
-	// PausedNoFunds is a scheduled campaign the tenant's wallet could not pay
-	// for on several runs in a row. It waits for a manual send after a top-up.
+	CampaignStatusDraft         = "draft"
+	CampaignStatusScheduled     = "scheduled"
+	CampaignStatusSending       = "sending"
+	CampaignStatusCompleted     = "completed"
+	CampaignStatusFailed        = "failed"
+	CampaignStatusCancelled     = "cancelled"
 	CampaignStatusPausedNoFunds = "paused_no_funds"
 )
 
-// Per-recipient delivery states. Read is only reachable on channels that report
-// it; SMS never will, so a read count means nothing without knowing which
-// channels a campaign used.
 const (
 	RecipientStateQueued     = "queued"
 	RecipientStateSending    = "sending"
@@ -41,29 +32,19 @@ func IsCampaignChannel(channel string) bool {
 	return campaignChannels[strings.ToLower(strings.TrimSpace(channel))]
 }
 
-// ChannelReportsRead says whether a channel ever confirms a read receipt.
-// Counting reads against messages sent over SMS would report every campaign as
-// unread.
 func ChannelReportsRead(channel string) bool {
 	return strings.ToLower(strings.TrimSpace(channel)) == "whatsapp"
 }
 
 type Campaign struct {
-	ID       string
-	TenantID string
-	Name     string
-	Channels []string
-	// Body per channel. An SMS body and a WhatsApp body are not
-	// interchangeable, and one field for both produces a message that reads
-	// wrongly on at least one of them.
-	Bodies map[string]string
-	// Required when WhatsApp is a channel: business-initiated WhatsApp messages
-	// outside a service window are template-gated by the provider.
-	TemplateName string
-	Status       string
-	ScheduledFor *time.Time
-	// ConsecutiveRefusals counts scheduled runs in a row that sent nothing
-	// because the wallet refused.
+	ID                  string
+	TenantID            string
+	Name                string
+	Channels            []string
+	Bodies              map[string]string
+	TemplateName        string
+	Status              string
+	ScheduledFor        *time.Time
 	ConsecutiveRefusals int
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
@@ -129,49 +110,33 @@ func NewCampaign(params Campaign) (Campaign, error) {
 	}, nil
 }
 
-// CampaignRecipient is one message to one driver on one channel. A driver
-// targeted on two channels produces two rows, because each is delivered,
-// charged and reported separately.
 type CampaignRecipient struct {
-	ID          string
-	CampaignID  string
-	TenantID    string
-	DriverID    string
-	Channel     string
-	Destination string
-	State       string
-	// Set once the provider accepts the message, so a later receipt can be
-	// matched back to this row.
+	ID                string
+	CampaignID        string
+	TenantID          string
+	DriverID          string
+	Channel           string
+	Destination       string
+	State             string
 	ProviderMessageID string
 	FailureReason     string
-	// Interrupted marks a failure where a run died mid-send, so whether the
-	// message left is unknown. AutoRetried records the one automatic retry.
-	Interrupted bool
-	AutoRetried bool
-	SentAt      *time.Time
-	DeliveredAt *time.Time
-	ReadAt      *time.Time
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	Interrupted       bool
+	AutoRetried       bool
+	SentAt            *time.Time
+	DeliveredAt       *time.Time
+	ReadAt            *time.Time
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 }
 
-// CanRetry reports whether this recipient may be sent to again.
-//
-// Only a failure may be retried. Retrying a recipient who already received the
-// message sends it twice and charges twice.
 func (r CampaignRecipient) CanRetry() bool {
 	return r.State == RecipientStateFailed
 }
 
-// ChannelReportsMessageID says whether a channel names the message it sent. A
-// recipient interrupted on one that does not cannot be told apart from one that
-// was delivered, so only the others are retried automatically.
 func ChannelReportsMessageID(channel string) bool {
 	return strings.ToLower(strings.TrimSpace(channel)) == "whatsapp"
 }
 
-// IsTerminal reports whether this recipient can still change on its own.
-// Delivered is not terminal on a channel that reports reads.
 func (r CampaignRecipient) IsTerminal() bool {
 	switch r.State {
 	case RecipientStateFailed, RecipientStateSuppressed, RecipientStateRead:
@@ -183,7 +148,6 @@ func (r CampaignRecipient) IsTerminal() bool {
 	}
 }
 
-// CampaignProgress is what the list and the summary figures are built from.
 type CampaignProgress struct {
 	Recipients int
 	Sent       int
@@ -204,9 +168,6 @@ func SummarizeRecipients(recipients []CampaignRecipient) CampaignProgress {
 			progress.Sent++
 			progress.Delivered++
 		case RecipientStateRead:
-			// A read message was delivered, and a delivered one was sent. The
-			// states are a progression, so the counts have to nest or the
-			// delivery rate reads lower than it was.
 			progress.Sent++
 			progress.Delivered++
 			progress.Read++
@@ -215,10 +176,6 @@ func SummarizeRecipients(recipients []CampaignRecipient) CampaignProgress {
 	return progress
 }
 
-// ResolveCampaignStatus derives the campaign's state from its recipients.
-//
-// Stored rather than computed would need every receipt to remember to update
-// it, and receipts arrive late and out of order.
 func ResolveCampaignStatus(recipients []CampaignRecipient) string {
 	if len(recipients) == 0 {
 		return CampaignStatusFailed

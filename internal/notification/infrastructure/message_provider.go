@@ -37,7 +37,6 @@ type MetaWhatsAppMessageProvider struct {
 	client              *http.Client
 }
 
-// SMSMessageProvider is one SMS sender: Dotgo directly, or the auth relay.
 type SMSMessageProvider interface {
 	Send(ctx context.Context, tenantID, channel, recipient, content string) (string, error)
 	SendTracked(ctx context.Context, tenantID, channel, recipient, content string) (domain.MessageSendResult, error)
@@ -87,8 +86,6 @@ func (p *MetaWhatsAppMessageProvider) Send(ctx context.Context, tenantID, channe
 	return result.Status, err
 }
 
-// SendTracked is Send that also returns the wamid Meta issued, which is the
-// only handle a later delivery, read or failed receipt carries.
 func (p *MetaWhatsAppMessageProvider) SendTracked(ctx context.Context, tenantID, channel, recipient, content string) (domain.MessageSendResult, error) {
 	if strings.EqualFold(strings.TrimSpace(channel), "whatsapp") == false && strings.TrimSpace(channel) != "" {
 		return domain.MessageSendResult{Status: domain.StatusFailed}, fmt.Errorf("unsupported notification channel: %s", channel)
@@ -105,7 +102,6 @@ func (p *MetaWhatsAppMessageProvider) SendTracked(ctx context.Context, tenantID,
 	return domain.MessageSendResult{Status: result.Status, ProviderMessageID: result.MessageID}, err
 }
 
-// whatsAppCaptionLimit is Meta's cap on a media caption; a longer text goes without the image.
 const whatsAppCaptionLimit = 1024
 
 func (p *MultiChannelMessageProvider) Send(ctx context.Context, tenantID, channel, recipient, content string) (string, error) {
@@ -113,9 +109,6 @@ func (p *MultiChannelMessageProvider) Send(ctx context.Context, tenantID, channe
 	return result.Status, err
 }
 
-// SendTracked routes by channel like Send, and passes the WhatsApp message id and
-// the SMS request id through so delivery receipts can be matched. Email reports
-// no id of its own.
 func (p *MultiChannelMessageProvider) SendTracked(ctx context.Context, tenantID, channel, recipient, content string) (domain.MessageSendResult, error) {
 	switch strings.ToLower(strings.TrimSpace(channel)) {
 	case "", "whatsapp":
@@ -243,12 +236,6 @@ func (p *MetaWhatsAppMessageProvider) SendMedia(ctx context.Context, request dom
 	return p.sendTracked(ctx, request.TenantID, phoneNumberID, accessToken, payload)
 }
 
-// DownloadMedia fetches an inbound media attachment by its Meta media id.
-//
-// Two calls, as the Graph API requires: the id resolves to a short-lived,
-// signed URL (GET /{media-id}), and only that URL serves the bytes. Both
-// calls carry the same bearer token — the second one is not a public CDN
-// link despite looking like one.
 func (p *MetaWhatsAppMessageProvider) DownloadMedia(ctx context.Context, tenantID, mediaID string) ([]byte, string, error) {
 	trimmedMediaID := strings.TrimSpace(mediaID)
 	if trimmedMediaID == "" {
@@ -351,8 +338,6 @@ func (p *MetaWhatsAppMessageProvider) resolveCredentials(ctx context.Context, te
 	return "", "", errors.New("whatsapp account is not connected for this tenant")
 }
 
-// sendTracked flags the tenant's account when Meta says its token is dead, so
-// the setup page asks for a reconnect instead of still reading Connected.
 func (p *MetaWhatsAppMessageProvider) sendTracked(ctx context.Context, tenantID, phoneNumberID, accessToken string, payload map[string]any) (domain.WhatsAppSendResult, error) {
 	result, err := p.send(ctx, phoneNumberID, accessToken, payload)
 	if apiErr, ok := domain.AsWhatsAppAPIError(err); ok && apiErr.IsTokenInvalid() {

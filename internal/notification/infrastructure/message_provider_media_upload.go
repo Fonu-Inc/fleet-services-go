@@ -18,8 +18,6 @@ import (
 
 const mediaUploadTimeout = 60 * time.Second
 
-// UploadMedia stores a file with Meta so it can be sent by id. The id is
-// valid for 30 days.
 func (p *MetaWhatsAppMessageProvider) UploadMedia(ctx context.Context, tenantID, filename, contentType string, data []byte) (string, error) {
 	if len(data) == 0 {
 		return "", errors.New("media file is empty")

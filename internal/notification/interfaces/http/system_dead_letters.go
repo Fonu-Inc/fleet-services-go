@@ -29,7 +29,6 @@ type deadLetterPageResponse struct {
 	Page  int                  `json:"page"`
 }
 
-// WithDeadLetters attaches the platform's dead letter list and replay.
 func (h *Handler) WithDeadLetters(deadLetters *application.DeadLetters) *Handler {
 	h.deadLetters = deadLetters
 	return h

@@ -25,11 +25,6 @@ type deadLetterWiring struct {
 	ids        application.IDGenerator
 }
 
-// wireDeadLetters stores every event the bus gave up on, so staff can see and
-// replay them past the stream's seven day retention. Its table is created by
-// the startup step that runs under the migration lock; callers pass nil when
-// that failed, which turns the staff routes off rather than failing the
-// service.
 func wireDeadLetters(ctx context.Context, wiring deadLetterWiring) *application.DeadLetters {
 	deadLetters := application.NewDeadLetters(
 		wiring.repository,

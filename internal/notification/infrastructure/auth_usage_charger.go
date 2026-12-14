@@ -18,13 +18,6 @@ const chargeRequestTimeout = 5 * time.Second
 
 var ErrChargerNotConfigured = errors.New("usage charger is not configured")
 
-// AuthUsageCharger debits a tenant's wallet through the auth service, which
-// owns the wallet and the rates.
-//
-// Authenticated with a short-lived token signed with the shared JWT secret, the
-// same way this service already calls dispatch. The tenant travels in the
-// signed claim rather than the body, so a caller cannot charge a tenant it does
-// not hold a token for.
 type AuthUsageCharger struct {
 	baseURL    string
 	caller     *identity.Caller
@@ -45,8 +38,6 @@ func NewAuthUsageCharger(baseURL string, caller *identity.Caller, httpClient *ht
 }
 
 func (c *AuthUsageCharger) Charge(ctx context.Context, charge application.UsageCharge) error {
-	// A charger that cannot charge refuses the send. Letting it through would
-	// give away billable messages on a misconfiguration.
 	if c.baseURL == "" || c.caller == nil {
 		return ErrChargerNotConfigured
 	}
@@ -75,9 +66,7 @@ func (c *AuthUsageCharger) Charge(ctx context.Context, charge application.UsageC
 
 	response, err := c.httpClient.Do(req)
 	if err != nil {
-		// Auth unreachable. The send is refused rather than allowed through:
-		// letting it pass would spend money nobody recorded, and the message
-		// can be retried once auth is back.
+		// Fail closed: letting the send through would spend money nobody recorded.
 		return fmt.Errorf("charge wallet: %w", err)
 	}
 	defer response.Body.Close()

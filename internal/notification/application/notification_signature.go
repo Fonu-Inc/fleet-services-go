@@ -24,9 +24,7 @@ func dataText(data map[string]any, key string) string {
 	return value
 }
 
-// SignatureFor must match notificationSignature in the TypeScript services.
-// The attachments digest is appended only when there are attachments, so
-// events without them sign exactly as before. dedupe_key and image_url work the same way.
+// Must match notificationSignature in the TypeScript services.
 func SignatureFor(secret string, envelope eventbus.EventEnvelope) string {
 	fields := []string{
 		"notification.send.v1",
@@ -52,10 +50,6 @@ func SignatureFor(secret string, envelope eventbus.EventEnvelope) string {
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
-// verifyNotification refuses the event unless it was signed by a holder of the
-// secret and its tenant is the one in the subject it arrived on. Anyone who can
-// publish to the bus can pick the subject and the payload, so neither is
-// trusted on its own.
 func verifyNotification(secret string, envelope eventbus.EventEnvelope) error {
 	if secret == "" {
 		return errSigningNotConfigured

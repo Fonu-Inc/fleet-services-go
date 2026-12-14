@@ -34,7 +34,7 @@ func (h *Handler) WithInternalSend(useCase *application.InternalSendUseCase) *Ha
 	return h
 }
 
-// internalSend answers auth only: a tenant must never send as the platform.
+// Auth only: a tenant must never send as the platform.
 func (h *Handler) internalSend(w http.ResponseWriter, r *http.Request) {
 	claims, ok := httpx.ClaimsFromRequest(r)
 	if !ok || claims == nil || claims.Service != "auth" || h.internalSendUseCase == nil {

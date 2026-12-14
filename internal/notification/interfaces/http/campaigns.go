@@ -120,9 +120,6 @@ func (h *Handler) createCampaign(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteSuccess(w, http.StatusCreated, "success", campaign)
 }
 
-// campaignByPath handles /notify/campaigns/{id} and /notify/campaigns/{id}/send
-// and /notify/campaigns/{id}/retry, which takes ?scope=interrupted to resend
-// only to recipients a dead run left unconfirmed.
 func (h *Handler) campaignByPath(w http.ResponseWriter, r *http.Request) {
 	tenantID, authStatus, ok := authenticatedDispatcherTenantID(r)
 	if !ok {
@@ -186,8 +183,6 @@ type campaignRun struct {
 	interruptedOnly bool
 }
 
-// retryScope reads what a retry covers: every failed recipient, or with
-// ?scope=interrupted only those a dead run left unconfirmed.
 func retryScope(action string, r *http.Request) campaignRun {
 	return campaignRun{
 		retryFailedOnly: action == "retry",
@@ -216,8 +211,6 @@ func (h *Handler) sendCampaign(w http.ResponseWriter, r *http.Request, tenantID,
 		return
 	}
 	if err != nil {
-		// A refused wallet is the common case and it is the tenant's to fix,
-		// so it reads as a client error rather than a provider fault.
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
 	}

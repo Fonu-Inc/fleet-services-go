@@ -34,8 +34,6 @@ func newErrorView(code string) *ErrorView {
 	return &ErrorView{Code: code, Message: errorTexts[code]}
 }
 
-// ConversationView is the wire shape of a conversation, shared by REST and the
-// socket events.
 type ConversationView struct {
 	ID                   string    `json:"id"`
 	DriverName           *string   `json:"driver_name"`
@@ -205,7 +203,6 @@ func NewMessageStatusView(m domain.WhatsAppConversationMessage) MessageStatusVie
 
 var inboxStatusRank = map[string]int{"scheduled": -1, "queued": 0, "sent": 1, "delivered": 2, "read": 3}
 
-// inboxStatus maps stored statuses (provider words included) onto the wire set.
 func inboxStatus(m domain.WhatsAppConversationMessage) string {
 	status := strings.ToLower(strings.TrimSpace(m.Status))
 	switch status {
@@ -220,8 +217,6 @@ func inboxStatus(m domain.WhatsAppConversationMessage) string {
 	return "sent"
 }
 
-// advancedStatus returns next only when it moves the message forward; failed
-// may follow anything except a delivered or read message.
 func advancedStatus(current, next string) string {
 	if next == "failed" {
 		if rank, ok := inboxStatusRank[current]; ok && rank >= inboxStatusRank["delivered"] {

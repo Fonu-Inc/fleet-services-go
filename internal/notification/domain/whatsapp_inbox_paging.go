@@ -13,7 +13,6 @@ const (
 
 const AssigneeUnassigned = "unassigned"
 
-// InboxFilter narrows the staff inbox. Empty fields do not filter.
 type InboxFilter struct {
 	Query    string
 	State    string
@@ -76,8 +75,6 @@ func ConversationMatches(c WhatsAppConversation, needle string) bool {
 	return false
 }
 
-// PageConversations is the reference ordering: newest activity first, id as
-// the tiebreak, keyset after the cursor. Returns at most limit items.
 func PageConversations(all []WhatsAppConversation, query, state string, cursor *ConversationCursor, limit int) []WhatsAppConversation {
 	return PageConversationsFiltered(all, InboxFilter{Query: query, State: state}, cursor, limit)
 }
@@ -114,8 +111,6 @@ func conversationBefore(c WhatsAppConversation, cursor ConversationCursor) bool 
 	return c.ID < cursor.ID
 }
 
-// PageMessages returns up to limit messages older than the message named by
-// before (all when empty), newest first. An unknown before yields nothing.
 func PageMessages(all []WhatsAppConversationMessage, before string, limit int) []WhatsAppConversationMessage {
 	sorted := append([]WhatsAppConversationMessage(nil), all...)
 	sort.Slice(sorted, func(i, j int) bool {

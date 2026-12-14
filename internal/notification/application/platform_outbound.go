@@ -14,9 +14,6 @@ type outboundKind struct {
 	Caption      string
 }
 
-// platformOutbound is what every staff send shares: storing the row once per
-// client id, and finishing it as sent or failed without rolling back anything
-// that arrived while the provider call was in flight.
 type platformOutbound struct {
 	repository  PlatformMessagingRepository
 	notifier    *PlatformMessagingNotifier
@@ -41,8 +38,6 @@ func (o platformOutbound) newMessage(conversation domain.WhatsAppConversation, c
 	}
 }
 
-// saveNew stores the row, treating a concurrent insert of the same client id
-// as a replay of the winner.
 func (o platformOutbound) saveNew(ctx context.Context, message domain.WhatsAppConversationMessage) (domain.WhatsAppConversationMessage, bool, error) {
 	saved, err := o.repository.SaveMessage(ctx, message)
 	if err == nil {
@@ -84,8 +79,6 @@ func (o platformOutbound) fail(ctx context.Context, message domain.WhatsAppConve
 	return nil
 }
 
-// markSent reloads the conversation and the row first: an inbound or a
-// delivery receipt that landed during the provider call must survive.
 func (o platformOutbound) markSent(ctx context.Context, message domain.WhatsAppConversationMessage, kind outboundKind, result domain.WhatsAppSendResult) error {
 	fresh, ok, err := o.repository.FindConversationByTenantAndID(ctx, message.TenantID, message.ConversationID)
 	if err != nil {

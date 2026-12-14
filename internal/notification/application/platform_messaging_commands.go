@@ -19,10 +19,6 @@ const (
 	manageMessagingPerm    = "admin.messaging.manage"
 )
 
-// PlatformMessagingCommands handles the signed commands the realtime gateway
-// relays. The envelope is verified by the bus wrapper before it gets here; the
-// acting user is checked again, so a signed command still needs a real staff
-// member who may reply.
 type PlatformMessagingCommands struct {
 	send       *PlatformMessagingSendUseCase
 	read       *PlatformMessagingReadUseCase
@@ -112,12 +108,10 @@ func runeCount(value string) int {
 	return len([]rune(value))
 }
 
-// AccessLookup is the part of the auth access client the authorizer needs.
 type AccessLookup interface {
 	Get(ctx context.Context, userID string) (identity.Access, identity.AccessLookup)
 }
 
-// AccessAuthorizer allows an active platform user holding admin.messaging.manage.
 type AccessAuthorizer struct {
 	access AccessLookup
 }

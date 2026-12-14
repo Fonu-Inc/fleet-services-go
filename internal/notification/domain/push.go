@@ -8,7 +8,6 @@ import (
 
 const ChannelPush = "push"
 
-// Push kinds the mobile app knows how to open.
 const (
 	PushKindAlert        = "alert"
 	PushKindJob          = "job"
@@ -19,7 +18,6 @@ const (
 	PushKindDevice       = "device"
 )
 
-// PushDevice is one app install that can receive pushes for a user.
 type PushDevice struct {
 	Token      string
 	TenantID   string
@@ -45,8 +43,6 @@ func (d PushDevice) Validate() error {
 	return nil
 }
 
-// PushMessage travels as an outbox message's content, so it goes through the
-// same send, log and retry path as every other channel.
 type PushMessage struct {
 	Title       string `json:"title"`
 	Body        string `json:"body"`
@@ -54,7 +50,5 @@ type PushMessage struct {
 	ID          string `json:"id"`
 	CollapseKey string `json:"collapseKey"`
 	Category    string `json:"category"`
-	// DeliveryID is stable across redeliveries of one push, so each device
-	// gets it at most once.
-	DeliveryID string `json:"deliveryId,omitempty"`
+	DeliveryID  string `json:"deliveryId,omitempty"`
 }

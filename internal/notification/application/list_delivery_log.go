@@ -8,8 +8,6 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
-// DeliveryLogPage is one page of a tenant's log. Total is the count matching
-// the filters, not the page, so a caller can page without a second request.
 type DeliveryLogPage struct {
 	Entries []domain.DeliveryLogEntry
 	Total   int
@@ -42,8 +40,6 @@ func (u *ListDeliveryLogUseCase) Execute(
 		return DeliveryLogPage{}, errors.New("tenant id is required")
 	}
 
-	// Clamped here rather than at the repository, so every caller of the use
-	// case gets the same page size and one caller cannot ask for the whole log.
 	normalised := filters
 	normalised.NotificationType = strings.TrimSpace(filters.NotificationType)
 	normalised.Channel = strings.TrimSpace(filters.Channel)

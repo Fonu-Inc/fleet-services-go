@@ -16,30 +16,23 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// PushRecipient is a tenant user as auth describes them for notifications.
 type PushRecipient struct {
 	ID               string
 	Role             string
 	OrganizationType string
-	// Missing keys mean auth's default, which is on for every key used here.
-	Preferences map[string]bool
-	// PhoneNumber is the user's own profile number, empty when they have none.
-	PhoneNumber string
-	// Permissions is what auth resolved for the user: custom roles, removals and switched-off features included.
-	Permissions []string
+	Preferences      map[string]bool
+	PhoneNumber      string
+	Permissions      []string
 }
 
 type PushRecipientReader interface {
 	Recipients(ctx context.Context, tenantID string) ([]PushRecipient, error)
 }
 
-// VehicleScopeReader answers which vehicles a user may see. wholeTenant is
-// true when the user is not narrowed to a list.
 type VehicleScopeReader interface {
 	VehicleScope(ctx context.Context, tenantID, userID string) (vehicleIDs []string, wholeTenant bool, err error)
 }
 
-// PushCounter counts within a window that starts at the first increment.
 type PushCounter interface {
 	Increment(ctx context.Context, key string, window time.Duration) (int64, error)
 	Decrement(ctx context.Context, key string) error
@@ -71,7 +64,6 @@ const (
 	audienceUser
 )
 
-// pushEvent is one bus event already reduced to what any recipient would get.
 type pushEvent struct {
 	tenantID    string
 	eventID     string
@@ -85,8 +77,6 @@ type pushEvent struct {
 	message     domain.PushMessage
 }
 
-// PushFanout turns bus events into pushes to the people who should hear about
-// them, and holds back repeats and floods.
 type PushFanout struct {
 	send       *SendMessageUseCase
 	recipients PushRecipientReader
@@ -115,12 +105,10 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 	alertType := dataString(envelope, "alert_type")
 	severity := dataString(envelope, "severity")
 	vehicleID := dataString(envelope, "vehicle_id")
-	// A violation rule with alerts on is the tenant's own ask to be told, at whatever severity it set.
 	violation := alertType == "violation"
 	if !violation && severityRank[severity] < severityRank["medium"] {
 		return nil
 	}
-	// Fleet stores every alert under its event id, so that is the id the app can open.
 	id := envelope.ID
 	preference := "incidentAlerts"
 	if strings.HasPrefix(alertType, "geofence_") {
@@ -165,9 +153,6 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 	return errors.Join(pushErr, f.deliverSMS(ctx, event, severity))
 }
 
-// deliverSMS texts a high or critical alert to the people in its audience who
-// switched SMS alerts on and have a number on their profile. It is charged to
-// the tenant's wallet like every other SMS.
 func (f *PushFanout) deliverSMS(ctx context.Context, event pushEvent, severity string) error {
 	recipients, err := f.recipients.Recipients(ctx, event.tenantID)
 	if err != nil {
@@ -251,9 +236,6 @@ func (f *PushFanout) HandleJobStatus(ctx context.Context, envelope eventbus.Even
 	})
 }
 
-// HandleJobOffer covers both directions: a created offer arrives on the target
-// tenant's subject and a response on the offering tenant's, so the envelope's
-// tenant is always the one to tell.
 func (f *PushFanout) HandleJobOffer(ctx context.Context, envelope eventbus.EventEnvelope) error {
 	jobID := dataString(envelope, "job_id")
 	title, body := "New job offer", "A job has been offered to you."
@@ -319,10 +301,6 @@ var ticketStatusLabels = map[string]string{
 	"closed":            "Closed",
 }
 
-// HandleSupportTicket tells the person who raised a ticket that support
-// replied or moved it. Auth names them as reporter_user_id; an event without
-// it (older auth, or a ticket raised by someone outside the tenant) pushes
-// nobody. Their own changes carry them as the actor and are skipped.
 func (f *PushFanout) HandleSupportTicket(ctx context.Context, envelope eventbus.EventEnvelope) error {
 	reporter := dataString(envelope, "reporter_user_id")
 	ticketID := dataString(envelope, "ticket_id")
@@ -411,8 +389,6 @@ func (f *PushFanout) wants(ctx context.Context, event pushEvent, recipient PushR
 	return f.inAudience(ctx, event, recipient)
 }
 
-// inAudience is whether the event is the recipient's to hear about at all,
-// whatever the channel.
 func (f *PushFanout) inAudience(ctx context.Context, event pushEvent, recipient PushRecipient) bool {
 	if noTenantAccess(recipient) {
 		return false
@@ -431,8 +407,7 @@ func (f *PushFanout) inAudience(ctx context.Context, event pushEvent, recipient 
 	}
 	vehicleIDs, wholeTenant, err := f.scope.VehicleScope(ctx, event.tenantID, recipient.ID)
 	if err != nil {
-		// Fail closed, as the realtime gateway does: an unresolved scope must
-		// not leak another operator's vehicle.
+		// Fail closed: an unresolved scope must not leak another operator's vehicle.
 		f.log.Warn("push_scope_unresolved", "user_id", recipient.ID, "error", err)
 		return false
 	}
@@ -447,9 +422,6 @@ func (f *PushFanout) inAudience(ctx context.Context, event pushEvent, recipient 
 	return false
 }
 
-// pushWithLimits applies the coalescing window and the per-user cap. The
-// coalescing claim is given back when the send fails, so a redelivery is not
-// mistaken for a repeat.
 func (f *PushFanout) pushWithLimits(ctx context.Context, event pushEvent, userID string) error {
 	coalesce := "push-coalesce|" + userID + "|" + event.coalesceKey
 	first, err := f.claims.Claim(ctx, coalesce, f.limits.CoalesceWindow)
@@ -467,8 +439,6 @@ func (f *PushFanout) pushWithLimits(ctx context.Context, event pushEvent, userID
 		if !digestStep(held) {
 			return nil
 		}
-		// One digest per user, replaced in place as more updates are held
-		// back, so it always says how many there were.
 		message = digestMessage(userID, held)
 	}
 	if message.CollapseKey == "" {
@@ -488,15 +458,13 @@ func (f *PushFanout) pushWithLimits(ctx context.Context, event pushEvent, userID
 		})
 	}
 	if err != nil {
-		// A failed attempt must not use up the user's cap, or retries of one
-		// event silence every other event in the window.
+		// A failed attempt must not use up the cap, or retries of one event silence the window.
 		_ = f.claims.Release(ctx, coalesce)
 		_ = f.counter.Decrement(ctx, capKey)
 	}
 	return err
 }
 
-// digestStep spaces out digest refreshes so a flood costs a handful of pushes.
 func digestStep(held int64) bool {
 	switch {
 	case held == 1, held == 5, held == 10, held == 25, held == 50:
@@ -525,7 +493,6 @@ func preferenceOn(recipient PushRecipient, key string) bool {
 	return !set || on
 }
 
-// noTenantAccess is a recipient who gets nothing at all; see identity.NoTenantAccess.
 func noTenantAccess(recipient PushRecipient) bool {
 	return identity.NoTenantAccess(recipient.Role, recipient.OrganizationType)
 }

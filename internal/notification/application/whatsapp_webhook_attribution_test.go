@@ -8,10 +8,6 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
-// A driver who hauls for two carriers has a conversation under each tenant.
-// An inbound message that cannot be tied to a phone number id used to be
-// attributed to whichever tenant spoke to that driver last, so one tenant read
-// the other's replies.
 func TestResolveWebhookConversationDoesNotGuessTheTenant(t *testing.T) {
 	repository := newFakeWhatsAppConversationRepository()
 	ctx := context.Background()
@@ -35,7 +31,6 @@ func TestResolveWebhookConversationDoesNotGuessTheTenant(t *testing.T) {
 
 	message := whatsAppWebhookMessage{ID: "wamid.1", From: driverPhone, Type: "text"}
 
-	// No phone number id, so nothing ties the message to a tenant.
 	conversation, ok, err := resolveWebhookConversation(ctx, repository, nil, "", message)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
@@ -45,8 +40,6 @@ func TestResolveWebhookConversationDoesNotGuessTheTenant(t *testing.T) {
 	}
 }
 
-// The supported path still works: a phone number id that maps to an account
-// resolves within that account's tenant and nowhere else.
 func TestResolveWebhookConversationUsesThePhoneNumberOwner(t *testing.T) {
 	repository := newFakeWhatsAppConversationRepository()
 	ctx := context.Background()

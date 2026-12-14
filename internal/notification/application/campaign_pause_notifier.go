@@ -9,8 +9,6 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
-// EmailCampaignPauseNotifier emails the tenant's own contact when a scheduled
-// campaign is paused because its wallet keeps being refused.
 type EmailCampaignPauseNotifier struct {
 	send     *SendMessageUseCase
 	contacts TenantContactReader
@@ -21,8 +19,6 @@ func NewEmailCampaignPauseNotifier(send *SendMessageUseCase, contacts TenantCont
 	return &EmailCampaignPauseNotifier{send: send, contacts: contacts, log: log}
 }
 
-// CampaignPaused is best effort: the campaign is already paused, so a missing
-// contact or a failed email is logged and the status still tells the tenant.
 func (n *EmailCampaignPauseNotifier) CampaignPaused(ctx context.Context, campaign domain.Campaign) {
 	contact, found, err := n.contacts.ContactFor(ctx, campaign.TenantID)
 	email := strings.TrimSpace(contact.Email)

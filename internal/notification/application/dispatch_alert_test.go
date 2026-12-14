@@ -55,7 +55,6 @@ func alertHarnessWithInbox(setting *AlertSetting, err error) (*DispatchAlertUseC
 	return NewDispatchAlertUseCase(&stubAlertSettings{setting: setting, err: err}, send, inbox, newFakeEventClaims(), logger), provider, charger, inbox
 }
 
-// In-app needs no recipient address: it is one entry every admin sees.
 func TestInAppOnlyAlertIsRecordedOnceWithoutRecipients(t *testing.T) {
 	setting := enabled()
 	setting.Recipients = nil
@@ -123,7 +122,6 @@ func TestAlertReachesEachRecipientOnTheChannelsThatFitIt(t *testing.T) {
 		t.Fatalf("dispatch failed: %v", err)
 	}
 
-	// Two addresses by email and one number by SMS; never an SMS to an address.
 	if provider.calls != 3 {
 		t.Fatalf("expected 3 sends, got %d", provider.calls)
 	}
@@ -153,7 +151,6 @@ func TestDisabledAlertIsNotSent(t *testing.T) {
 	}
 }
 
-// An alert with no recipient goes nowhere, and must not look like a success.
 func TestAlertWithNoRecipientsIsNotSent(t *testing.T) {
 	setting := enabled()
 	setting.Recipients = nil
@@ -178,8 +175,6 @@ func TestUnconfiguredAlertTypeIsNotSent(t *testing.T) {
 	}
 }
 
-// Dropping the alert because the settings could not be read would lose exactly
-// the events worth hearing about, so it is retried instead.
 func TestUnreadableSettingsAreRetriedNotDropped(t *testing.T) {
 	useCase, provider, _ := alertHarness(nil, errors.New("auth down"))
 
@@ -211,7 +206,6 @@ func TestAlertIsNotChargedToATenant(t *testing.T) {
 		t.Fatalf("dispatch failed: %v", err)
 	}
 
-	// Email is not billable, and a platform alert is the platform's own cost.
 	if len(charger.charges) != 0 {
 		t.Fatalf("a platform alert was charged to a tenant: %+v", charger.charges)
 	}
@@ -233,8 +227,6 @@ func TestMalformedAlertIsIgnoredNotRetried(t *testing.T) {
 	}
 }
 
-// The alert type reaches a URL path in the settings reader. An unchecked value
-// would reach a different auth endpoint carrying a platform-admin token.
 func TestUnknownAlertTypeIsRefused(t *testing.T) {
 	for _, alertType := range []string{
 		"../../../auth/internal/storage",
@@ -279,9 +271,6 @@ func TestTraversingAlertTypeIsNotDispatched(t *testing.T) {
 	}
 }
 
-// The subject is platform-scoped but the tenant in the payload is just a field.
-// Trusting it would attribute a platform alert to a customer, and charge them
-// on any billable channel.
 func TestAlertClaimingAnotherTenantIsRefused(t *testing.T) {
 	useCase, provider, _ := alertHarness(enabled(), nil)
 
@@ -312,7 +301,6 @@ func TestAlertIsAlwaysSentAsTheSystemTenant(t *testing.T) {
 		t.Fatalf("dispatch failed: %v", err)
 	}
 
-	// SMS is billable, but the system tenant is the platform: sent, never debited.
 	if provider.calls != 1 {
 		t.Fatalf("expected one send, got %d", provider.calls)
 	}

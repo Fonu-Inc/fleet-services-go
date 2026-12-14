@@ -34,9 +34,6 @@ type PlatformTemplateSendResult struct {
 	Message      MessageView      `json:"message"`
 }
 
-// PlatformTemplateSendUseCase lets staff start a conversation, or reopen one
-// whose 24-hour window closed, by sending an approved template from the
-// platform number.
 type PlatformTemplateSendUseCase struct {
 	repository  PlatformMessagingRepository
 	templates   WhatsAppTemplateProvider
@@ -194,8 +191,6 @@ func (u *PlatformTemplateSendUseCase) markFailed(ctx context.Context, conversati
 	return u.result(conversation, saved), nil
 }
 
-// markSent reloads the conversation before touching it, so an inbound that
-// arrived during the Meta call is not rolled back by a stale copy.
 func (u *PlatformTemplateSendUseCase) markSent(ctx context.Context, message domain.WhatsAppConversationMessage, result domain.WhatsAppSendResult) (PlatformTemplateSendResult, error) {
 	fresh, ok, err := u.repository.FindConversationByTenantAndID(ctx, message.TenantID, message.ConversationID)
 	if err != nil {
@@ -228,8 +223,6 @@ func (u *PlatformTemplateSendUseCase) markSent(ctx context.Context, message doma
 	return u.result(touched, saved), nil
 }
 
-// renderTemplateBody fills the template's body so the inbox shows what the
-// driver received.
 func renderTemplateBody(template domain.WhatsAppTemplate, variables map[string]string) string {
 	values := normalizeTemplateVariables(variables)
 	for _, component := range template.Components {

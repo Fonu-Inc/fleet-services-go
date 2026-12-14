@@ -10,29 +10,17 @@ import (
 )
 
 type SendMessageCommand struct {
-	TenantID  string
-	Channel   string
-	Recipient string
-	Content   string
-	// NotificationType groups this send in the delivery log. Empty means generic.
+	TenantID         string
+	Channel          string
+	Recipient        string
+	Content          string
 	NotificationType string
-	// MessageID makes the message id, and so the charge reference, stable
-	// across redeliveries. Empty means a fresh id.
-	MessageID string
-	// SystemManaged marks a text the platform sends on its own (alerts, sign-in
-	// codes, account notices). The tenant never pays for those.
-	SystemManaged bool
-	// ContentType is "" or "text" for plain text, "html" for an HTML email.
-	ContentType string
-	// OTP is a one-time code inside Content. The provider gets the real text;
-	// the outbox and delivery log get it masked.
-	OTP string
-	// WithholdBody stores only the subject line: the body may carry a link
-	// that signs the reader in or resets a password.
-	WithholdBody bool
-	// Attachments go to the provider only; the outbox and delivery log never hold them.
-	Attachments []domain.Attachment
-	// ImageLink sends a WhatsApp message as this image, captioned with Content.
+	MessageID        string
+	SystemManaged    bool
+	ContentType      string
+	OTP              string
+	WithholdBody     bool
+	Attachments      []domain.Attachment
 	// shortcut: an outbox retry resends the caption as plain text, store the link if retries must keep the photo.
 	ImageLink string
 }
@@ -91,8 +79,6 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 	if messageID == "" {
 		messageID = u.idGenerator.New("msg")
 	} else if existing, ok := u.repository.FindByTenantAndID(tenantID, messageID); ok && alreadySent(existing.Status) {
-		// A redelivery after a send whose ack was lost: the recipient already
-		// has it.
 		return existing, nil
 	}
 
@@ -129,8 +115,7 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 		CreatedAt:   now,
 		UpdatedAt:   now,
 		ContentType: domain.NormalizeContentType(command.ContentType),
-		// A retry could not resend the attachments, so it is refused like a withheld body.
-		Masked: storedContent != command.Content || len(command.Attachments) > 0,
+		Masked:      storedContent != command.Content || len(command.Attachments) > 0,
 	})
 	if err != nil {
 		return domain.OutboxMessage{}, fmt.Errorf("build outbox message: %w", err)
@@ -140,9 +125,7 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 		return domain.OutboxMessage{}, fmt.Errorf("save queued outbox message: %w", err)
 	}
 
-	// Charged before the provider is called, never after. A prepaid wallet has
-	// to be able to refuse, and once the provider has accepted the message the
-	// money is spent whatever the balance says.
+	// Charge before the provider call: a prepaid wallet must be able to refuse.
 	if err := u.chargeForSend(ctx, message, command.SystemManaged); err != nil {
 		err = fmt.Errorf("usage charge failed: %w", err)
 		message = message.MarkFailed(u.clock.Now())
@@ -169,7 +152,6 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 	u.recordDelivery(ctx, message, command.NotificationType, sendErr)
 
 	if publishErr := u.publishDeliveryEvent(ctx, message, sendErr); publishErr != nil {
-		// Transport event failures are not terminal for the message command.
 	}
 
 	return message, sendErr
@@ -179,13 +161,6 @@ func alreadySent(status string) bool {
 	return status == domain.StatusSent || status == domain.StatusDelivered
 }
 
-// chargeForSend debits the tenant's wallet for one message.
-//
-// A channel with no rate is not charged rather than being refused: email rides
-// on the tenant's own mail server and costs the platform nothing. A missing
-// charger means charging is not configured in this deployment, which must not
-// silently stop every send. The system tenant is the platform itself, so its
-// sends are logged but never debited.
 func (u *SendMessageUseCase) chargeForSend(ctx context.Context, message domain.OutboxMessage, systemManaged bool) error {
 	if systemManaged {
 		return nil
@@ -199,18 +174,14 @@ func chargeOutboxMessage(ctx context.Context, charger UsageCharger, message doma
 	}
 
 	return charger.Charge(ctx, UsageCharge{
-		TenantID: message.TenantID,
-		Channel:  message.Channel,
-		Quantity: 1,
-		Reason:   message.Channel + " message to " + message.Recipient,
-		// The message id, so a retry of the same message charges once.
+		TenantID:  message.TenantID,
+		Channel:   message.Channel,
+		Quantity:  1,
+		Reason:    message.Channel + " message to " + message.Recipient,
 		Reference: message.ID,
 	})
 }
 
-// recordDelivery keeps the message as it was sent, so the log answers what the
-// recipient read rather than what a template says now. A logging failure does
-// not fail the send: the message already left.
 func (u *SendMessageUseCase) recordDelivery(
 	ctx context.Context,
 	message domain.OutboxMessage,
@@ -257,8 +228,6 @@ func appendDeliveryLog(
 	_ = deliveryLog.Append(ctx, entry)
 }
 
-// splitSubjectAndBody mirrors how the email provider reads content: a subject
-// on the first line, then a blank line, then the body.
 func splitSubjectAndBody(content string) (string, string) {
 	normalized := strings.ReplaceAll(strings.TrimSpace(content), "\r\n", "\n")
 	subject, body, found := strings.Cut(normalized, "\n\n")

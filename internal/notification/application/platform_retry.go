@@ -8,9 +8,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// PlatformRetryUseCase sends a failed staff message again. Text and media are
-// retried in place and stay inside the 24-hour window rule; a template is
-// sent as a new message because it is allowed at any time.
 type PlatformRetryUseCase struct {
 	repository PlatformInboxAdminRepository
 	send       *PlatformMessagingSendUseCase

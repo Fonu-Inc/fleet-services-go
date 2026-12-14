@@ -38,8 +38,6 @@ func (e *WhatsAppAPIError) IsRateLimited() bool {
 	return false
 }
 
-// PlainMessage is what staff read: the Meta text is kept only when no known
-// code explains the failure.
 func (e *WhatsAppAPIError) PlainMessage() string {
 	switch {
 	case e.IsTokenInvalid():
@@ -65,7 +63,6 @@ func (e *WhatsAppAPIError) PlainMessage() string {
 	return e.Error()
 }
 
-// PlainErrorText turns any provider error into text safe to show staff.
 func PlainErrorText(err error) string {
 	if err == nil {
 		return ""

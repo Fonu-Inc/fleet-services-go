@@ -25,8 +25,6 @@ func (c *RedisEventClaims) Release(_ context.Context, key string) error {
 	return c.store.Del(eventClaimPrefix + key)
 }
 
-// RedisKeyClaims claims keys exactly as given, for key shapes shared with
-// another service.
 type RedisKeyClaims struct {
 	store *redisstore.Store
 }

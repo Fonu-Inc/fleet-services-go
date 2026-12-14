@@ -11,7 +11,6 @@ import (
 	"strings"
 )
 
-// MaxAttachmentBytes keeps a base64-encoded event well under the 1 MB NATS payload limit.
 const MaxAttachmentBytes = 700 * 1024
 
 var ErrAttachmentsTooLarge = fmt.Errorf("attachments exceed %d bytes", MaxAttachmentBytes)
@@ -22,7 +21,6 @@ type Attachment struct {
 	Data        []byte
 }
 
-// ParseAttachments reads data.attachments, a list of {filename, content_type, content_base64}.
 func ParseAttachments(raw any) ([]Attachment, error) {
 	if raw == nil {
 		return nil, nil
@@ -70,8 +68,6 @@ func ValidateAttachments(attachments []Attachment) error {
 	return nil
 }
 
-// AttachmentsDigest hashes the attachments as sent on the wire. Empty means none,
-// so a signature over an event without attachments is unchanged.
 func AttachmentsDigest(raw any) string {
 	items, ok := raw.([]any)
 	if !ok || len(items) == 0 {

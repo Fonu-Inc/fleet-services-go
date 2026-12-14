@@ -8,14 +8,8 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// The platform's own WhatsApp Business number lives under the system tenant, so
-// it is stored, encrypted and read exactly like a tenant's, but only platform
-// staff holding admin.messaging can reach it.
 const systemWhatsAppSettingsPrefix = "/notify/system/whatsapp/settings/"
 
-// Route enforcement can be in log-only mode, and this account speaks for the
-// whole platform, so the handler checks the caller itself, as the tenant
-// settings do.
 func requirePlatformMessaging(w http.ResponseWriter, r *http.Request) bool {
 	claims, ok := httpx.ClaimsFromRequest(r)
 	if !ok || claims == nil {

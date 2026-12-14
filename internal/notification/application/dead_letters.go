@@ -31,8 +31,6 @@ var (
 	ErrDeadLetterNotReplayable   = errors.New("this dead letter cannot be replayed")
 )
 
-// DeadLetter is an event the bus gave up delivering. The envelope is kept as
-// it was published so a replay sends the same event.
 type DeadLetter struct {
 	ID              string
 	OriginalSubject string
@@ -45,17 +43,12 @@ type DeadLetter struct {
 	ReplayedAt      *time.Time
 }
 
-// DeadLetterRepository holds the platform's dead letters. They are not a
-// tenant's records: staff read and replay them across tenants, and each row
-// names the tenant of the event it holds.
 type DeadLetterRepository interface {
 	EnsureSchema(ctx context.Context) error
 	Save(ctx context.Context, letter DeadLetter) (bool, error)
 	Find(ctx context.Context, id string) (DeadLetter, bool, error)
 	List(ctx context.Context, limit, offset int) ([]DeadLetter, int, error)
 	CountSince(ctx context.Context, since time.Time) (int, error)
-	// ClaimReplay marks the letter replayed, and reports false when it
-	// already was, so two clicks never send the event twice.
 	ClaimReplay(ctx context.Context, id string, at time.Time) (bool, error)
 	ReleaseReplay(ctx context.Context, id string) error
 	DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error)
@@ -65,7 +58,6 @@ type DeadLetterPublisher interface {
 	Publish(ctx context.Context, subject string, envelope eventbus.EventEnvelope) error
 }
 
-// PlatformAlertRaiser tells platform staff something needs a look.
 type PlatformAlertRaiser interface {
 	Raise(ctx context.Context, alertType, severity, subject, body string) error
 }
@@ -83,8 +75,6 @@ func NewDeadLetters(repository DeadLetterRepository, publisher DeadLetterPublish
 	return &DeadLetters{repository: repository, publisher: publisher, alerts: alerts, claims: claims, clock: clock, log: log}
 }
 
-// Handle stores one dead letter. The event must have passed bus signature
-// verification, and only the platform's own subject is accepted.
 func (u *DeadLetters) Handle(ctx context.Context, envelope eventbus.EventEnvelope) error {
 	if envelope.Type != deadLetterEventType || envelope.TenantID != identity.SystemTenantID || !strings.HasPrefix(envelope.Subject, deadLetterPrefix) || envelope.ID == "" {
 		u.log.Warn("dead_letter_invalid", "subject", envelope.Subject, "event", envelope.ID)
@@ -128,9 +118,6 @@ func parseDeadLetter(envelope eventbus.EventEnvelope) (DeadLetter, bool) {
 	}, true
 }
 
-// alertOnFlood raises one platform alert per hour while dead letters keep
-// arriving faster than the limit, because a burst means something is broken
-// rather than one event being unlucky.
 func (u *DeadLetters) alertOnFlood(ctx context.Context) error {
 	now := u.clock.Now()
 	count, err := u.repository.CountSince(ctx, now.Add(-deadLetterFloodWindow))
@@ -160,8 +147,6 @@ func (u *DeadLetters) List(ctx context.Context, page int) ([]DeadLetter, int, er
 	return u.repository.List(ctx, deadLetterPageSize, (page-1)*deadLetterPageSize)
 }
 
-// Replay publishes the original event again, signed by the bus, to the subject
-// it first went to. It works once per dead letter.
 func (u *DeadLetters) Replay(ctx context.Context, id string) (DeadLetter, error) {
 	letter, found, err := u.repository.Find(ctx, strings.TrimSpace(id))
 	if err != nil {
@@ -205,7 +190,6 @@ func replayableEnvelope(letter DeadLetter) (eventbus.EventEnvelope, string, erro
 	return envelope, subject, nil
 }
 
-// Purge drops dead letters past retention.
 func (u *DeadLetters) Purge(ctx context.Context) (int64, error) {
 	return u.repository.DeleteOlderThan(ctx, u.clock.Now().Add(-deadLetterRetention))
 }

@@ -194,11 +194,6 @@ type Handler struct {
 	pushDevices                             *application.PushDevicesUseCase
 }
 
-// WithCampaigns attaches the campaign use cases.
-//
-// A builder rather than more constructor arguments: the campaign routes report
-// that they are unconfigured when it is never called, so a deployment without
-// campaigns still starts.
 func (h *Handler) WithCampaigns(
 	repository application.CampaignRepository,
 	create *application.CreateCampaignUseCase,
@@ -873,7 +868,6 @@ func (h *Handler) verifyWhatsAppWebhook(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	// Meta's verification handshake expects the challenge echoed as plain text.
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(http.StatusOK)      // contract:raw webhook challenge
 	_, _ = w.Write([]byte(challenge)) // contract:raw webhook challenge
@@ -881,16 +875,8 @@ func (h *Handler) verifyWhatsAppWebhook(w http.ResponseWriter, r *http.Request) 
 
 const whatsAppSignatureHeader = "X-Hub-Signature-256"
 
-// whatsAppSignatureValid reports whether Meta signed this request body.
-//
-// The verify token on the GET handshake only proves we own the callback URL at
-// subscription time. It says nothing about the POSTs that follow, and this
-// endpoint has to stay publicly reachable for Meta to call it. Without this
-// check anyone who learns the URL can inject inbound messages into a tenant's
-// conversation and forge delivery receipts on real ones.
 func (h *Handler) whatsAppSignatureValid(header string, body []byte) bool {
 	// An unset secret refuses every delivery rather than accepting every one.
-	// A misconfigured deployment must not read as an open door.
 	if h.whatsAppAppSecret == "" {
 		return false
 	}
@@ -915,8 +901,7 @@ func (h *Handler) handleWhatsAppWebhook(w http.ResponseWriter, r *http.Request) 
 		httpx.WriteError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	// Before the body is parsed, not after. The signature covers these exact
-	// bytes, so any decode and re-encode would change what is being checked.
+	// Read the raw body first: the signature covers these exact bytes.
 	if !h.whatsAppSignatureValid(r.Header.Get(whatsAppSignatureHeader), payload) {
 		httpx.WriteError(w, http.StatusUnauthorized, "invalid webhook signature")
 		return
@@ -935,25 +920,14 @@ func (h *Handler) handleWhatsAppWebhook(w http.ResponseWriter, r *http.Request) 
 	httpx.WriteSuccess(w, http.StatusOK, "received", map[string]any{"processed": processed})
 }
 
-// WithSMSReceipts turns on the Dotgo delivery receipt route. Until it is called
-// the route refuses every request, so a deployment with no token configured is
-// closed rather than open.
 func (h *Handler) WithSMSReceipts(useCase *application.HandleSMSDeliveryReceiptUseCase, token string) *Handler {
 	h.handleSMSReceiptUseCase = useCase
 	h.smsWebhookToken = strings.TrimSpace(token)
 	return h
 }
 
-// maxSMSWebhookBytes bounds a receipt body. A receipt is a few fields, so this
-// is generous, and the route is public.
 const maxSMSWebhookBytes = 1 << 20
 
-// smsWebhook receives Dotgo's delivery receipts for messages this service sent.
-//
-// Dotgo does not sign its callbacks, so the URL it was given carries a secret
-// token and this route refuses a request without it. The route has to stay
-// publicly reachable for Dotgo to call it; without the token anyone who learns
-// the address could mark real messages failed.
 func (h *Handler) smsWebhook(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -982,10 +956,8 @@ func (h *Handler) smsWebhook(w http.ResponseWriter, r *http.Request) {
 	processed := 0
 	for _, receipt := range receipts {
 		matched, err := h.handleSMSReceiptUseCase.Execute(r.Context(), receipt)
-		// Auth sends OTPs straight to Dotgo, so their receipts match nothing here; this line is their only record.
 		slog.Info("sms_receipt", "id", receipt.ID, "status", receipt.Status, "error_reason", receipt.ErrorReason, "matched", matched)
 		if err != nil {
-			// A failure here is ours, so Dotgo is told to send it again.
 			httpx.WriteError(w, http.StatusBadGateway, err.Error())
 			return
 		}
@@ -994,13 +966,10 @@ func (h *Handler) smsWebhook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// A receipt for a message this service did not send is still a 200: Dotgo
-	// cannot do anything about it and would only retry.
+	// A receipt for a message we did not send is still a 200, or Dotgo retries forever.
 	httpx.WriteSuccess(w, http.StatusOK, "received", map[string]any{"processed": processed})
 }
 
-// smsWebhookTokenValid compares in constant time. An unset token refuses every
-// request rather than accepting every one.
 func (h *Handler) smsWebhookTokenValid(provided string) bool {
 	if h.smsWebhookToken == "" || provided == "" {
 		return false
@@ -1008,9 +977,6 @@ func (h *Handler) smsWebhookTokenValid(provided string) bool {
 	return subtle.ConstantTimeCompare([]byte(provided), []byte(h.smsWebhookToken)) == 1
 }
 
-// parseSMSReceipts reads Dotgo's callback body, which is one receipt, a list of
-// them, or either wrapped in a JSON string. Numbers are kept as written so a
-// numeric request id is not turned into a float.
 func parseSMSReceipts(payload []byte) ([]application.SMSDeliveryReceipt, bool) {
 	var decoded any
 	decoder := json.NewDecoder(strings.NewReader(string(payload)))
@@ -1077,7 +1043,6 @@ func (h *Handler) publishActivity(r *http.Request, command activitylog.PublishCo
 	}
 
 	if err := h.activityPublisher.Publish(r.Context(), command); err != nil {
-		// Activity logging is best-effort and should not fail the main request path.
 	}
 }
 
@@ -1192,8 +1157,6 @@ func authenticatedDispatcherTenantID(r *http.Request) (string, int, bool) {
 	return strings.TrimSpace(claims.TenantID), http.StatusOK, true
 }
 
-// callerHasNoTenantAccess backs up WithCurrentAccess, which already drops
-// such a caller's claims when auth can be asked.
 func callerHasNoTenantAccess(r *http.Request) bool {
 	claims, ok := httpx.ClaimsFromRequest(r)
 	return ok && hasNoTenantAccess(claims)
@@ -1203,8 +1166,6 @@ func hasNoTenantAccess(claims *httpx.AuthClaims) bool {
 	return claims != nil && claims.Service == "" && identity.NoTenantAccess(claims.Role, claims.OrganizationType)
 }
 
-// hiddenFromNoAccessCallers serves tenant-wide messaging routes, which do not
-// exist for a caller with no tenant access.
 func hiddenFromNoAccessCallers(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if callerHasNoTenantAccess(r) {

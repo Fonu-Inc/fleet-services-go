@@ -56,7 +56,6 @@ func TestOnlyWhatsAppReportsRead(t *testing.T) {
 	if !ChannelReportsRead("whatsapp") {
 		t.Fatal("whatsapp reports reads")
 	}
-	// Counting reads against SMS would report every campaign as unread.
 	if ChannelReportsRead("sms") || ChannelReportsRead("email") {
 		t.Fatal("sms and email do not report reads")
 	}
@@ -75,7 +74,6 @@ func TestOnlyAFailureMayBeRetried(t *testing.T) {
 	if !recipient(RecipientStateFailed, "sms").CanRetry() {
 		t.Fatal("a failure may be retried")
 	}
-	// Retrying someone who received it sends twice and charges twice.
 	for _, state := range []string{RecipientStateSent, RecipientStateDelivered, RecipientStateRead} {
 		if recipient(state, "whatsapp").CanRetry() {
 			t.Fatalf("%s must not be retried", state)
@@ -91,8 +89,6 @@ func TestSummarizeNestsTheCounts(t *testing.T) {
 		recipient(RecipientStateFailed, "sms"),
 	})
 
-	// A read message was delivered and a delivered one was sent, so the counts
-	// nest. Otherwise the delivery rate reads lower than it actually was.
 	if progress.Sent != 3 || progress.Delivered != 2 || progress.Read != 1 || progress.Failed != 1 {
 		t.Fatalf("unexpected progress: %+v", progress)
 	}
@@ -116,7 +112,6 @@ func TestStatusCompletesWhenSomeSucceeded(t *testing.T) {
 		recipient(RecipientStateDelivered, "sms"),
 		recipient(RecipientStateFailed, "sms"),
 	})
-	// Partly delivered is completed, not failed. Some drivers got the message.
 	if status != CampaignStatusCompleted {
 		t.Fatalf("expected completed, got %s", status)
 	}
@@ -133,7 +128,6 @@ func TestStatusFailsOnlyWhenNobodyGotIt(t *testing.T) {
 }
 
 func TestAWhatsAppDeliveryKeepsTheCampaignSending(t *testing.T) {
-	// The read receipt is still outstanding, so the campaign has not settled.
 	status := ResolveCampaignStatus([]CampaignRecipient{recipient(RecipientStateDelivered, "whatsapp")})
 	if status != CampaignStatusSending {
 		t.Fatalf("expected sending, got %s", status)

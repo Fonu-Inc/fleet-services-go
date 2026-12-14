@@ -54,9 +54,7 @@ func (r *fakeOutboxRepository) FindByProviderMessageID(providerMessageID string)
 type fakeMessageProvider struct {
 	status string
 	err    error
-	// calls counts dispatches, so a test can assert a refused charge stopped
-	// the send rather than merely returning an error after it.
-	calls int
+	calls  int
 }
 
 func (p *fakeMessageProvider) Send(_ context.Context, _, _, _, _ string) (string, error) {

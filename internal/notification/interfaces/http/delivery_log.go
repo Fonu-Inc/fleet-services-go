@@ -34,9 +34,7 @@ type deliveryLogPageResponse struct {
 	Offset  int                        `json:"offset"`
 }
 
-// listDeliveryLog answers "did we tell them" for one tenant. The tenant comes
-// from the verified token, never from a query parameter, so a caller cannot
-// read another tenant's log by asking for it.
+// The tenant comes from the verified token, never from the query.
 func (h *Handler) listDeliveryLog(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -100,8 +98,6 @@ func buildDeliveryLogEntryResponse(entry domain.DeliveryLogEntry) deliveryLogEnt
 	return response
 }
 
-// parsePositiveInt treats anything unparseable as absent. The use case clamps
-// the result, so a bad value falls back to the default page rather than 400.
 func parsePositiveInt(raw string) int {
 	value, err := strconv.Atoi(strings.TrimSpace(raw))
 	if err != nil || value < 0 {

@@ -47,7 +47,6 @@ type SMSTemplateTestResult struct {
 	Rendered string `json:"rendered"`
 }
 
-// PlatformSMSTemplates is the library of SMS texts staff reuse in campaigns.
 type PlatformSMSTemplates struct {
 	repository SMSTemplateRepository
 	provider   MessageProvider
@@ -96,8 +95,6 @@ func (u *PlatformSMSTemplates) Delete(ctx context.Context, id string) error {
 	return err
 }
 
-// Test sends the filled-in template to one number, so staff can see it on a
-// handset before a campaign uses it.
 func (u *PlatformSMSTemplates) Test(ctx context.Context, test SMSTemplateTest) (SMSTemplateTestResult, error) {
 	template, found, err := u.repository.FindSMSTemplate(ctx, strings.TrimSpace(test.TemplateID))
 	if err != nil {

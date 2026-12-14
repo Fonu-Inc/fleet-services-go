@@ -67,7 +67,6 @@ func (u *RetryMessageUseCase) Execute(ctx context.Context, tenantID, id string) 
 	}
 
 	if publishErr := u.publishDeliveryEvent(ctx, message, sendErr); publishErr != nil {
-		// Event publish failures should not hide provider retry outcome.
 	}
 
 	return message, sendErr

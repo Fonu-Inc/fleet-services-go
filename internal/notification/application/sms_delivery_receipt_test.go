@@ -8,7 +8,6 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
-// trackedProvider is a provider that names the message it sent, as Dotgo's does.
 type trackedProvider struct{ id string }
 
 func (p trackedProvider) Send(context.Context, string, string, string, string) (string, error) {

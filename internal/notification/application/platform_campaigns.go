@@ -69,9 +69,6 @@ type PlatformCampaignCommand struct {
 	Recipients   []CampaignRecipientInput
 }
 
-// PlatformCampaigns is the platform's own broadcast: the same campaign engine
-// tenants use, run as the system tenant and from the platform's numbers, with
-// no wallet charge because the platform is the one paying for itself.
 type PlatformCampaigns struct {
 	repository CampaignRepository
 	create     *CreateCampaignUseCase
@@ -113,8 +110,6 @@ func (u *PlatformCampaigns) checkSchedule(at *time.Time) error {
 	return nil
 }
 
-// A campaign sends its template with no values, so a template that asks for
-// any, or for a media header or a button link, cannot be used.
 func (u *PlatformCampaigns) checkTemplate(ctx context.Context, command PlatformCampaignCommand) error {
 	if !hasChannel(command.Channels, "whatsapp") || strings.TrimSpace(command.TemplateName) == "" {
 		return nil
@@ -224,8 +219,6 @@ func (u *PlatformCampaigns) view(ctx context.Context, campaign domain.Campaign) 
 	return campaignView(campaign, recipients), nil
 }
 
-// campaignView settles the status from the recipients once a campaign has
-// started, because receipts keep arriving after the send run has returned.
 func campaignView(campaign domain.Campaign, recipients []domain.CampaignRecipient) CampaignView {
 	status := campaign.Status
 	if (status == domain.CampaignStatusSending || status == domain.CampaignStatusCompleted) && len(recipients) > 0 {

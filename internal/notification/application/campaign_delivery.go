@@ -8,12 +8,6 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
-// ApplyCampaignReceiptUseCase moves a campaign recipient forward when the
-// provider reports on it.
-//
-// Receipts arrive late and out of order — a read can land before the delivered
-// that preceded it. The state only ever advances, so an out-of-order receipt
-// cannot walk a recipient backwards.
 type ApplyCampaignReceiptUseCase struct {
 	repository CampaignRepository
 	clock      Clock
@@ -23,7 +17,6 @@ func NewApplyCampaignReceiptUseCase(repository CampaignRepository, clock Clock) 
 	return &ApplyCampaignReceiptUseCase{repository: repository, clock: clock}
 }
 
-// receiptRank orders the states so a later receipt cannot undo an earlier one.
 func receiptRank(state string) int {
 	switch state {
 	case domain.RecipientStateQueued:
@@ -57,12 +50,9 @@ func (u *ApplyCampaignReceiptUseCase) Execute(
 		return false, err
 	}
 	if !found {
-		// Not every message belongs to a campaign. A one-off send reports the
-		// same way and is simply not ours.
 		return false, nil
 	}
 
-	// A failure always applies; anything else must be a step forward.
 	if state != domain.RecipientStateFailed && receiptRank(state) <= receiptRank(recipient.State) {
 		return false, nil
 	}
@@ -75,7 +65,6 @@ func (u *ApplyCampaignReceiptUseCase) Execute(
 		recipient.DeliveredAt = &now
 	case domain.RecipientStateRead:
 		recipient.ReadAt = &now
-		// A read message was delivered, even if that receipt never arrived.
 		if recipient.DeliveredAt == nil {
 			recipient.DeliveredAt = &now
 		}
@@ -87,10 +76,7 @@ func (u *ApplyCampaignReceiptUseCase) Execute(
 		return false, fmt.Errorf("save campaign recipient: %w", err)
 	}
 
-	// The campaign's own status follows its recipients, so it settles as the
-	// last outstanding receipt lands. A decision a person or a run made (paused,
-	// cancelled, back to draft) is left alone, and the write only lands while
-	// the status is the one read, so a receipt cannot overwrite a live run.
+	// Only lands while the status is the one read, so a receipt cannot overwrite a live run.
 	campaign, ok, err := u.repository.FindCampaign(ctx, recipient.TenantID, recipient.CampaignID)
 	if err != nil || !ok || !settlesFromRecipients(campaign.Status) {
 		return true, err
@@ -109,11 +95,7 @@ func (u *ApplyCampaignReceiptUseCase) Execute(
 	return true, nil
 }
 
-// SuppressRecipientUseCase records an opt-out.
-//
-// Broadcasting to someone who asked not to be contacted is a regulatory
-// problem rather than a product one, so the opt-out is honoured across every
-// campaign rather than the one it came from.
+// Opt-outs are regulatory, so they apply across every campaign.
 type SuppressRecipientUseCase struct {
 	suppression SuppressionRepository
 }
@@ -133,7 +115,6 @@ func (u *SuppressRecipientUseCase) Release(ctx context.Context, tenantID, destin
 	return u.suppression.Release(ctx, tenantID, destination)
 }
 
-// ListCampaignsUseCase returns the campaign list with its summary figures.
 type ListCampaignsUseCase struct {
 	repository CampaignRepository
 }
@@ -171,8 +152,6 @@ func (u *ListCampaignsUseCase) Execute(ctx context.Context, query ListCampaignsQ
 		})
 	}
 
-	// Aggregated over every campaign, not the page. The four figures describe
-	// the tenant's messaging, not whatever is currently on screen.
 	summary, err := u.repository.SummarizeAll(ctx, query.TenantID)
 	if err != nil {
 		return CampaignListResult{}, err

@@ -18,13 +18,10 @@ type ContactLinks struct {
 	Drivers []LinkedDriver `json:"drivers"`
 }
 
-// DriverLookup finds the drivers who list a phone number.
 type DriverLookup interface {
 	DriversByPhone(ctx context.Context, phone string) ([]LinkedDriver, error)
 }
 
-// PlatformContactLinks ties a conversation's number to the people and
-// tenants that own it, so staff know who they are talking to.
 type PlatformContactLinks struct {
 	repository PlatformMessagingRepository
 	drivers    DriverLookup

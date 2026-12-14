@@ -27,20 +27,15 @@ import (
 const (
 	defaultFCMBaseURL = "https://fcm.googleapis.com"
 	fcmScope          = "https://www.googleapis.com/auth/firebase.messaging"
-	// Renewed this long before Google's expiry, so a send never races it.
-	fcmTokenSlack = 5 * time.Minute
-	// Outlives the whole JetStream redelivery schedule for one event.
+	fcmTokenSlack     = 5 * time.Minute
 	fcmDeviceClaimTTL = 24 * time.Hour
 )
 
-// pushDeviceClaims remembers which devices already got a delivery, so a
-// redelivery re-sends only to those that have not.
 type pushDeviceClaims interface {
 	Claim(ctx context.Context, key string, ttl time.Duration) (bool, error)
 	Release(ctx context.Context, key string) error
 }
 
-// fcmOutcome is what one device's send means for the event as a whole.
 type fcmOutcome int
 
 const (
@@ -61,9 +56,6 @@ type fcmServiceAccount struct {
 	TokenURI    string `json:"token_uri"`
 }
 
-// FCMPushProvider sends one push to every app install of a user through the
-// FCM HTTP v1 API. The recipient is the user id; the content is a
-// domain.PushMessage as JSON.
 type FCMPushProvider struct {
 	baseURL   string
 	projectID string
@@ -79,8 +71,6 @@ type FCMPushProvider struct {
 	expiresAt   time.Time
 }
 
-// NewFCMPushProvider returns nil, nil when push is not configured, which the
-// caller reports and carries on without.
 func NewFCMPushProvider(baseURL, projectID, serviceAccountJSON string, devices pushDeviceStore, claims pushDeviceClaims, client *http.Client) (*FCMPushProvider, error) {
 	if strings.TrimSpace(projectID) == "" || strings.TrimSpace(serviceAccountJSON) == "" {
 		return nil, nil
@@ -119,9 +109,6 @@ func NewFCMPushProvider(baseURL, projectID, serviceAccountJSON string, devices p
 	}, nil
 }
 
-// Send fails only when a device hit a transient error (429, 5xx, auth or the
-// network), and only those devices are tried again on redelivery. A device
-// that rejected the message for good is reported in the status, not retried.
 func (p *FCMPushProvider) Send(ctx context.Context, tenantID, _, userID, content string) (string, error) {
 	var message domain.PushMessage
 	if err := json.Unmarshal([]byte(content), &message); err != nil {
@@ -219,8 +206,6 @@ func (p *FCMPushProvider) sendToToken(ctx context.Context, accessToken, token st
 	}
 }
 
-// deadApnsReasons are Apple's answers that no retry or wait can change.
-// TopicDisallowed comes from a build signed by another team than the APNs key.
 var deadApnsReasons = map[string]bool{
 	"BadDeviceToken":         true,
 	"DeviceTokenNotForTopic": true,
@@ -228,10 +213,7 @@ var deadApnsReasons = map[string]bool{
 	"Unregistered":           true,
 }
 
-// deadToken reports an install that will never accept a push again. A bare
-// INVALID_ARGUMENT can also mean a malformed message, so it only counts when
-// FCM blames the token: deleting every device over our own bug would be worse
-// than retrying.
+// A bare INVALID_ARGUMENT can mean our own malformed message, so only count it when FCM blames the token.
 func deadToken(status int, body []byte) bool {
 	if status == http.StatusNotFound {
 		return true
@@ -264,7 +246,6 @@ func fcmMessage(token string, message domain.PushMessage) map[string]any {
 		"priority":     "HIGH",
 	}
 	if message.Category == "digest" {
-		// The tag replaces the digest already in the drawer with the new count.
 		android["notification"] = map[string]string{"tag": collapse}
 	}
 	return map[string]any{
@@ -274,13 +255,11 @@ func fcmMessage(token string, message domain.PushMessage) map[string]any {
 		"android":      android,
 		"apns": map[string]any{
 			"headers": map[string]string{"apns-collapse-id": collapse, "apns-priority": "10"},
-			// thread-id is an aps payload key, not an HTTP header.
 			"payload": map[string]any{"aps": map[string]any{"thread-id": message.Category}},
 		},
 	}
 }
 
-// collapseID keeps the key within APNs' 64-byte limit for apns-collapse-id.
 func collapseID(key string) string {
 	if len(key) <= 64 {
 		return key

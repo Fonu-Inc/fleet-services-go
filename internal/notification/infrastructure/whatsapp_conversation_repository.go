@@ -725,8 +725,6 @@ func cloneTime(value *time.Time) *time.Time {
 	return &cloned
 }
 
-// reopenedStatus puts a resolved conversation back to open when the customer
-// writes again.
 func reopenedStatus(existing, saved domain.WhatsAppConversation) string {
 	writtenAgain := saved.LastInboundMessageAt != nil && (existing.LastInboundMessageAt == nil || saved.LastInboundMessageAt.After(*existing.LastInboundMessageAt))
 	if existing.Status == domain.ConversationStatusResolved && writtenAgain {
@@ -735,8 +733,6 @@ func reopenedStatus(existing, saved domain.WhatsAppConversation) string {
 	return existing.Status
 }
 
-// keepNewerActivity makes a save that was built before a later event unable
-// to roll that event back, as the database upsert does with GREATEST.
 func keepNewerActivity(existing, saved domain.WhatsAppConversation) domain.WhatsAppConversation {
 	summaryStale := existing.LastMessageAt != nil && saved.LastMessageAt != nil && saved.LastMessageAt.Before(*existing.LastMessageAt)
 	if summaryStale {

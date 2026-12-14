@@ -6,7 +6,6 @@ import (
 	"strings"
 )
 
-// AccountRefresher re-reads a connected number after Meta reports a change.
 type AccountRefresher interface {
 	RefreshForBusinessAccount(ctx context.Context, businessAccountID string)
 }
@@ -31,8 +30,6 @@ func (u *HandleWhatsAppWebhookUseCase) refreshAccountOnChange(ctx context.Contex
 	u.accountRefresher.RefreshForBusinessAccount(ctx, businessAccountID)
 }
 
-// alreadyStored spots a webhook Meta delivered again, so it is not announced
-// to staff a second time.
 func (u *HandleWhatsAppWebhookUseCase) alreadyStored(ctx context.Context, providerMessageID string) bool {
 	if strings.TrimSpace(providerMessageID) == "" {
 		return false
@@ -41,8 +38,6 @@ func (u *HandleWhatsAppWebhookUseCase) alreadyStored(ctx context.Context, provid
 	return err == nil && found
 }
 
-// logDroppedInbound makes a message for a number nobody connected visible; it
-// logs only the number id, never the message.
 func (u *HandleWhatsAppWebhookUseCase) logDroppedInbound(ctx context.Context, phoneNumberID string) {
 	if phoneNumberID == "" || u.accountRepository == nil {
 		return

@@ -13,8 +13,6 @@ type OutboxRepository interface {
 	FindByProviderMessageID(providerMessageID string) (domain.OutboxMessage, bool)
 }
 
-// DeliveryLogRepository answers "did we tell them", across every notification
-// type rather than one log per feature.
 type DeliveryLogRepository interface {
 	EnsureSchema(ctx context.Context) error
 	Append(ctx context.Context, entry domain.DeliveryLogEntry) error
@@ -27,9 +25,6 @@ type MessageProvider interface {
 	Send(ctx context.Context, tenantID, channel, recipient, content string) (status string, err error)
 }
 
-// TrackedMessageProvider is a MessageProvider that can also name the message it
-// sent. It is a separate interface so a provider with no receipts to match is
-// not made to invent an id.
 type TrackedMessageProvider interface {
 	SendTracked(ctx context.Context, tenantID, channel, recipient, content string) (domain.MessageSendResult, error)
 }
@@ -94,16 +89,10 @@ type DeliveryEventPublisher interface {
 	PublishDeliveryUpdated(ctx context.Context, event domain.MessageDeliveryUpdated) error
 }
 
-// WhatsAppMediaDownloader fetches the bytes behind an inbound media message.
-// The webhook only ever carries Meta's media id — the message itself never
-// includes the image.
 type WhatsAppMediaDownloader interface {
 	DownloadMedia(ctx context.Context, tenantID, mediaID string) (data []byte, contentType string, err error)
 }
 
-// WaybillCaptureClient hands a downloaded WhatsApp image to fleet as a
-// waybill. Fleet resolves the sender to a driver itself, so this only carries
-// the phone number, not a driver id.
 type WaybillCaptureClient interface {
 	CaptureWaybillFromWhatsApp(ctx context.Context, tenantID string, image []byte, filename, contentType, senderPhone string) error
 }

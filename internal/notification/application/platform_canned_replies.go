@@ -27,7 +27,6 @@ type CannedReplyInput struct {
 	ActorID  string
 }
 
-// CannedReplies are the saved answers staff insert with a slash shortcut.
 type CannedReplies struct {
 	repository CannedReplyRepository
 	clock      Clock

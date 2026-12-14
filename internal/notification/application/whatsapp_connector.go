@@ -16,9 +16,6 @@ const whatsAppStatusFreshness = time.Minute
 
 var errWhatsAppCipherMissing = errors.New("whatsapp account cipher is not configured")
 
-// WhatsAppConnector keeps a connected number healthy after signup: it reads
-// the number's state from Meta, retries webhook subscription and registers the
-// number. Tokens are decrypted only inside it and never leave.
 type WhatsAppConnector struct {
 	repository    WhatsAppAccountRepository
 	signup        WhatsAppEmbeddedSignupProvider
@@ -58,9 +55,6 @@ func (c *WhatsAppConnector) decryptToken(account domain.WhatsAppAccount) (string
 	return token, nil
 }
 
-// Refresh re-reads the number's profile, token and webhook state from Meta.
-// A failing call is recorded on the account rather than returned, because the
-// account's state is the answer.
 func (c *WhatsAppConnector) Refresh(ctx context.Context, tenantID string) (domain.WhatsAppAccount, error) {
 	account, token, err := c.load(ctx, tenantID)
 	if err != nil {
@@ -70,8 +64,6 @@ func (c *WhatsAppConnector) Refresh(ctx context.Context, tenantID string) (domai
 	return account, c.repository.UpdateAccountStatus(ctx, account)
 }
 
-// RefreshIfStale is for reads: it spends Graph calls at most once a minute and
-// falls back to the stored account when Meta cannot be reached.
 func (c *WhatsAppConnector) RefreshIfStale(ctx context.Context, account domain.WhatsAppAccount) domain.WhatsAppAccount {
 	if account.LastCheckedAt != nil && c.clock.Now().Sub(*account.LastCheckedAt) < whatsAppStatusFreshness {
 		return account
@@ -146,8 +138,6 @@ func applyPhoneProfile(account *domain.WhatsAppAccount, profile domain.WhatsAppA
 	account.PlatformType = profile.PlatformType
 }
 
-// subscribe asks Meta to deliver the account's webhooks to this app and
-// records the outcome either way.
 func (c *WhatsAppConnector) subscribe(ctx context.Context, account *domain.WhatsAppAccount, token string) error {
 	err := c.signup.SubscribeBusinessApp(ctx, token, account.BusinessAccountID)
 	if err == nil {
@@ -175,7 +165,6 @@ func (c *WhatsAppConnector) confirmSubscription(ctx context.Context, token, busi
 	return nil
 }
 
-// Resubscribe retries the webhook subscription for a connected account.
 func (c *WhatsAppConnector) Resubscribe(ctx context.Context, tenantID string) (domain.WhatsAppAccount, error) {
 	account, token, err := c.load(ctx, tenantID)
 	if err != nil {
@@ -189,8 +178,6 @@ func (c *WhatsAppConnector) Resubscribe(ctx context.Context, tenantID string) (d
 	return account, subscribeErr
 }
 
-// Register retries the two-step registration a new number needs before the
-// Cloud API will send from it.
 func (c *WhatsAppConnector) Register(ctx context.Context, tenantID string) (domain.WhatsAppAccount, error) {
 	account, token, err := c.load(ctx, tenantID)
 	if err != nil {
@@ -230,7 +217,6 @@ func (c *WhatsAppConnector) noteTokenFailure(account *domain.WhatsAppAccount, er
 	}
 }
 
-// pinFor reuses the stored PIN so a repeat registration matches the first one.
 func (c *WhatsAppConnector) pinFor(account *domain.WhatsAppAccount) (string, error) {
 	if c.cipher == nil {
 		return "", errWhatsAppCipherMissing
@@ -253,8 +239,6 @@ func (c *WhatsAppConnector) pinFor(account *domain.WhatsAppAccount) (string, err
 	return pin, nil
 }
 
-// CheckAll is the daily sweep: it catches a token that died with nobody
-// sending, so the page shows reconnect before staff find out the hard way.
 func (c *WhatsAppConnector) CheckAll(ctx context.Context) (checked int, err error) {
 	accounts, err := c.repository.ListAccounts(ctx)
 	if err != nil {
@@ -270,8 +254,6 @@ func (c *WhatsAppConnector) CheckAll(ctx context.Context) (checked int, err erro
 	return checked, err
 }
 
-// RefreshForBusinessAccount answers Meta's account-level webhook changes
-// (quality, name review, restrictions) by re-reading the number.
 func (c *WhatsAppConnector) RefreshForBusinessAccount(ctx context.Context, businessAccountID string) {
 	account, ok, err := c.repository.FindAccountByBusinessAccountID(ctx, strings.TrimSpace(businessAccountID))
 	if err != nil || !ok {

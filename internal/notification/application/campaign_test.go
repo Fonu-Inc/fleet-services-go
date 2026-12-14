@@ -433,7 +433,6 @@ func TestCampaignSendsNothingWhenTheWalletRefuses(t *testing.T) {
 		t.Fatal("expected the send to be refused")
 	}
 
-	// The check happens before anything goes out, so nobody is messaged.
 	if len(kit.provider.sent) != 0 {
 		t.Fatalf("expected no messages sent, got %d", len(kit.provider.sent))
 	}
@@ -486,7 +485,6 @@ func TestCampaignSkipsSomeoneWhoOptedOut(t *testing.T) {
 			t.Fatal("messaged a recipient who opted out")
 		}
 	}
-	// And they are not billed for a message nobody received.
 	if len(kit.charger.charges) != 1 {
 		t.Fatalf("expected to charge for one message, got %d", len(kit.charger.charges))
 	}
@@ -495,7 +493,6 @@ func TestCampaignSkipsSomeoneWhoOptedOut(t *testing.T) {
 func TestCampaignHonoursAnOptOutThatArrivedAfterTheCampaignWasBuilt(t *testing.T) {
 	kit := newCampaignKit()
 	campaign := smsCampaign(kit, t, "+2348000000001")
-	// Between building the campaign and sending it, the driver opts out.
 	_ = kit.suppression.Suppress(context.Background(), "tenant-a", "+2348000000001", "stop")
 
 	if _, err := kit.send.Execute(context.Background(), SendCampaignCommand{
@@ -529,8 +526,6 @@ func TestRetrySendsOnlyToTheFailures(t *testing.T) {
 		t.Fatalf("retry: %v", err)
 	}
 
-	// Exactly the one that failed. Re-sending to the other would message and
-	// charge twice for a message already received.
 	if len(kit.provider.sent) != 1 || kit.provider.sent[0] != "+2348000000002" {
 		t.Fatalf("unexpected retry sends: %v", kit.provider.sent)
 	}
@@ -557,8 +552,6 @@ func TestRetryDoesNotContactSomeoneWhoOptedOut(t *testing.T) {
 		t.Fatalf("retry: %v", err)
 	}
 
-	// Suppressed is not a failure to retry — the recipient asked not to be
-	// contacted, and a retry would contact them.
 	if len(kit.provider.sent) != 0 {
 		t.Fatal("retry contacted a suppressed recipient")
 	}
@@ -608,7 +601,6 @@ func TestWhatsAppCampaignKeepsTheProviderMessageID(t *testing.T) {
 	}
 
 	recipients, _ := kit.repo.ListRecipients(context.Background(), "tenant-a", campaign.ID)
-	// Without the id a later delivery or read receipt has nothing to match on.
 	if !strings.HasPrefix(recipients[0].ProviderMessageID, "wamid.") {
 		t.Fatalf("expected a provider message id, got %q", recipients[0].ProviderMessageID)
 	}
@@ -626,7 +618,6 @@ func TestReceiptsAdvanceButNeverGoBackwards(t *testing.T) {
 	recipients, _ := kit.repo.ListRecipients(context.Background(), "tenant-a", campaign.ID)
 	messageID := recipients[0].ProviderMessageID
 
-	// The read receipt overtakes the delivered one, which is normal.
 	if _, err := kit.receipt.Execute(context.Background(), messageID, domain.RecipientStateRead, ""); err != nil {
 		t.Fatalf("read receipt: %v", err)
 	}
@@ -638,7 +629,6 @@ func TestReceiptsAdvanceButNeverGoBackwards(t *testing.T) {
 	if recipients[0].State != domain.RecipientStateRead {
 		t.Fatalf("a late delivered receipt walked the recipient backwards to %s", recipients[0].State)
 	}
-	// A read message was delivered even if that receipt never arrived.
 	if recipients[0].DeliveredAt == nil {
 		t.Fatal("expected delivered to be inferred from the read receipt")
 	}
@@ -651,7 +641,6 @@ func TestReceiptForAMessageThatIsNotOursIsIgnored(t *testing.T) {
 	if err != nil {
 		t.Fatalf("receipt: %v", err)
 	}
-	// A one-off send reports the same way and is simply not a campaign.
 	if matched {
 		t.Fatal("expected an unknown message id to be ignored")
 	}
@@ -668,8 +657,6 @@ func TestCampaignCompletesOnceEveryRecipientSettles(t *testing.T) {
 		t.Fatalf("send: %v", err)
 	}
 
-	// SMS reports no receipts, so a sent message is as far as it goes and the
-	// campaign settles immediately.
 	if result.Campaign.Status != domain.CampaignStatusSending {
 		t.Fatalf("expected sending while sms sits at sent, got %s", result.Campaign.Status)
 	}

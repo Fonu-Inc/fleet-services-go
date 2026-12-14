@@ -14,8 +14,6 @@ import (
 
 var _ application.TenantContactReader = (*AuthTenantContactReader)(nil)
 
-// AuthTenantContactReader asks auth who to tell at a tenant. Auth owns the
-// users; this service keeps no copy.
 type AuthTenantContactReader struct {
 	baseURL    string
 	caller     *identity.Caller

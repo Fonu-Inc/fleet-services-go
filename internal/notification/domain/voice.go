@@ -24,7 +24,6 @@ func IsVoiceLanguage(value string) bool  { return voiceLanguages[value] }
 func IsVoiceStatus(value string) bool    { return voiceStatuses[value] }
 func IsPromptCategory(value string) bool { return promptCategories[value] }
 
-// IVRPrompt is one spoken line of the phone menu, written per language.
 type IVRPrompt struct {
 	ID           string            `json:"id"`
 	Name         string            `json:"name"`
@@ -37,7 +36,6 @@ type IVRPrompt struct {
 	UpdatedAt    time.Time         `json:"updated_at"`
 }
 
-// VoiceCall is one call the platform placed or took.
 type VoiceCall struct {
 	ID              string     `json:"id"`
 	ProviderCallID  string     `json:"provider_call_id"`
@@ -67,7 +65,6 @@ type VoiceCallFilter struct {
 	Limit        int
 }
 
-// VoiceDayStat is one day of the call dashboard.
 type VoiceDayStat struct {
 	Day       string `json:"day"`
 	Total     int    `json:"total"`
@@ -87,8 +84,6 @@ type VoiceStats struct {
 	Days            []VoiceDayStat `json:"days"`
 }
 
-// SummarizeVoiceCalls builds the dashboard from calls already filtered to the
-// window. Answer rate is completed over calls that reached an outcome.
 func SummarizeVoiceCalls(calls []VoiceCall, days []string) VoiceStats {
 	stats := VoiceStats{ByLanguage: map[string]int{}, Days: make([]VoiceDayStat, 0, len(days))}
 	byDay := make(map[string]*VoiceDayStat, len(days))

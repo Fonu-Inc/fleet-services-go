@@ -25,8 +25,6 @@ func (h *Handler) WithPushDevices(devices *application.PushDevicesUseCase) *Hand
 	return h
 }
 
-// pushDevicesRoute binds a token to the signed-in user taken from the token, never
-// from the body.
 func (h *Handler) pushDevicesRoute(w http.ResponseWriter, r *http.Request) {
 	claims, ok := httpx.ClaimsFromRequest(r)
 	if !ok || claims.Subject == "" || claims.TenantID == "" {

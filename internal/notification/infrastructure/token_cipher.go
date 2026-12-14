@@ -72,8 +72,6 @@ func (c *AESTokenCipher) Decrypt(ciphertextHex, ivHex string) (string, error) {
 	return string(plaintext), nil
 }
 
-// KeyID names the key without revealing it, so a stored token shows which key
-// sealed it once keys are rotated.
 func (c *AESTokenCipher) KeyID() string {
 	sum := sha256.Sum256(c.key)
 	return hex.EncodeToString(sum[:4])

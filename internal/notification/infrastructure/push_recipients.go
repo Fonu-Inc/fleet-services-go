@@ -29,8 +29,6 @@ type cachedRecipients struct {
 	expiresAt  time.Time
 }
 
-// AuthPushRecipientReader asks auth for a tenant's users and keeps the answer
-// for a minute, so a burst of events costs one call.
 type AuthPushRecipientReader struct {
 	baseURL    string
 	caller     *identity.Caller
@@ -84,14 +82,11 @@ func (r *AuthPushRecipientReader) Recipients(ctx context.Context, tenantID strin
 	}
 
 	r.mu.Lock()
-	// Expired entries are replaced, never swept: the map is bounded by tenants.
 	r.cache[tenantID] = cachedRecipients{recipients: recipients, expiresAt: r.now().Add(pushRecipientCacheTTL)}
 	r.mu.Unlock()
 	return recipients, nil
 }
 
-// vehicleScopeCacheTTL is short: a vehicle assigned to an owner operator
-// should reach their pushes within seconds, not minutes.
 const vehicleScopeCacheTTL = 30 * time.Second
 
 type cachedVehicleScope struct {
@@ -100,8 +95,6 @@ type cachedVehicleScope struct {
 	expiresAt   time.Time
 }
 
-// FleetVehicleScopeReader reads the same live-scope the realtime gateway uses,
-// and keeps each user's answer briefly so a burst of alerts costs one call.
 type FleetVehicleScopeReader struct {
 	baseURL    string
 	caller     *identity.Caller
@@ -125,8 +118,6 @@ func NewFleetVehicleScopeReader(baseURL string, caller *identity.Caller, httpCli
 	}
 }
 
-// VehicleScope is the whole tenant only on an explicit null; a reply without
-// vehicleIds is an error, never the whole tenant.
 func (r *FleetVehicleScopeReader) VehicleScope(ctx context.Context, tenantID, userID string) ([]string, bool, error) {
 	key := tenantID + "|" + userID
 	r.mu.Lock()
@@ -154,7 +145,6 @@ func (r *FleetVehicleScopeReader) VehicleScope(ctx context.Context, tenantID, us
 	}
 
 	r.mu.Lock()
-	// Failures are never cached, so a fleet outage is retried on the next event.
 	r.cache[key] = scope
 	r.mu.Unlock()
 	return scope.vehicleIDs, scope.wholeTenant, nil
@@ -193,8 +183,6 @@ func NewRedisPushCounter(store *redisstore.Store) *RedisPushCounter {
 	return &RedisPushCounter{store: store}
 }
 
-// Increment sets the expiry only when the key is created, so the window runs
-// from the first push rather than sliding with every one.
 func (c *RedisPushCounter) Increment(_ context.Context, key string, window time.Duration) (int64, error) {
 	full := pushCounterPrefix + key
 	replies, err := c.store.Pipeline(
@@ -211,8 +199,6 @@ func (c *RedisPushCounter) Increment(_ context.Context, key string, window time.
 	return count, nil
 }
 
-// Decrement only touches a key that still exists, so it never recreates one
-// without an expiry after its window has ended.
 func (c *RedisPushCounter) Decrement(_ context.Context, key string) error {
 	full := pushCounterPrefix + key
 	_, err := c.store.Pipeline([]string{"EVAL", "if redis.call('EXISTS', KEYS[1]) == 1 then return redis.call('DECR', KEYS[1]) end return 0", "1", full})

@@ -15,14 +15,11 @@ type notificationPreferencesRequest struct {
 	SMS      bool `json:"sms"`
 }
 
-// WithPreferences attaches the tenant's choice of channels for its own alerts.
 func (h *Handler) WithPreferences(preferences *application.NotificationPreferencesUseCase) *Handler {
 	h.preferences = preferences
 	return h
 }
 
-// notificationPreferences reads and writes the caller's own tenant, taken from
-// the token and never from the request.
 func (h *Handler) notificationPreferences(w http.ResponseWriter, r *http.Request) {
 	tenantID := httpx.TenantIDFromRequest(r)
 	if tenantID == "" {

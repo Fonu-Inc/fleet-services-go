@@ -113,56 +113,36 @@ type HandleWhatsAppWebhookUseCase struct {
 	activityPublisher         ActivityPublisher
 	clock                     Clock
 	idGenerator               IDGenerator
-	// Optional. Campaign recipients are updated from the same receipts, so a
-	// deployment without campaigns wired up simply skips it.
-	campaignReceipts *ApplyCampaignReceiptUseCase
-	// Optional. Re-reads the number when Meta reports a quality, name or
-	// account change.
-	accountRefresher AccountRefresher
-	// Optional. Streams the platform number's inbox to staff; nil for a
-	// deployment without the messaging center.
-	platform *PlatformMessagingNotifier
-	// Optional. Without both set, an inbound photo is logged as a message like
-	// any other and never becomes a waybill.
-	mediaDownloader WhatsAppMediaDownloader
-	waybillClient   WaybillCaptureClient
-	charger         UsageCharger
+	campaignReceipts          *ApplyCampaignReceiptUseCase
+	accountRefresher          AccountRefresher
+	platform                  *PlatformMessagingNotifier
+	mediaDownloader           WhatsAppMediaDownloader
+	waybillClient             WaybillCaptureClient
+	charger                   UsageCharger
 }
 
-// WithCharger charges the SMS sent when a job instruction fails on WhatsApp.
 func (u *HandleWhatsAppWebhookUseCase) WithCharger(charger UsageCharger) *HandleWhatsAppWebhookUseCase {
 	u.charger = charger
 	return u
 }
 
-// WithCampaignReceipts routes delivery and read receipts to campaign
-// recipients as well as to conversations and the outbox.
 func (u *HandleWhatsAppWebhookUseCase) WithCampaignReceipts(receipts *ApplyCampaignReceiptUseCase) *HandleWhatsAppWebhookUseCase {
 	u.campaignReceipts = receipts
 	return u
 }
 
-// WithPlatformMessaging makes the platform number's traffic reach the staff
-// inbox: unknown senders open a conversation, and every inbound message and
-// delivery receipt is pushed live.
 func (u *HandleWhatsAppWebhookUseCase) WithPlatformMessaging(notifier *PlatformMessagingNotifier) *HandleWhatsAppWebhookUseCase {
 	u.platform = notifier
 	return u
 }
 
-// WithWaybillCapture turns an inbound photo that is not a driver-status reply
-// into a waybill in fleet.
 func (u *HandleWhatsAppWebhookUseCase) WithWaybillCapture(downloader WhatsAppMediaDownloader, client WaybillCaptureClient) *HandleWhatsAppWebhookUseCase {
 	u.mediaDownloader = downloader
 	u.waybillClient = client
 	return u
 }
 
-// campaignRecipientState maps a raw provider status onto a recipient state.
-//
-// Deliberately not normalizeWebhookDeliveryStatus, which folds read into
-// delivered. A campaign reports delivered and read as separate figures, so
-// collapsing them would leave the read count permanently at zero.
+// Not normalizeWebhookDeliveryStatus: that folds read into delivered, campaigns report them separately.
 func campaignRecipientState(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case "read":
@@ -290,8 +270,6 @@ type textDelivery struct {
 	SendErr error
 }
 
-// deliver sends through the provider and records the outcome on the outbox. A
-// provider failure is in SendErr; the returned error is a storage failure.
 func (u *SendWhatsAppTextMessageUseCase) deliver(ctx context.Context, tenantID string, outboxMessage domain.OutboxMessage, recipient, message string) (textDelivery, error) {
 	result, sendErr := u.provider.SendText(ctx, tenantID, recipient, message)
 	if sendErr != nil {
@@ -303,7 +281,6 @@ func (u *SendWhatsAppTextMessageUseCase) deliver(ctx context.Context, tenantID s
 		return textDelivery{}, fmt.Errorf("save delivered outbox message: %w", err)
 	}
 	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, outboxMessage, sendErr); publishErr != nil {
-		// best effort
 	}
 	return textDelivery{Outbox: outboxMessage, Result: result, SendErr: sendErr}, nil
 }
@@ -370,7 +347,6 @@ func (u *SendWhatsAppMediaMessageUseCase) Execute(ctx context.Context, command S
 		return domain.OutboxMessage{}, domain.WhatsAppConversation{}, domain.WhatsAppConversationMessage{}, fmt.Errorf("save delivered outbox message: %w", err)
 	}
 	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, outboxMessage, sendErr); publishErr != nil {
-		// best effort
 	}
 	if sendErr != nil {
 		return outboxMessage, conversation, domain.WhatsAppConversationMessage{}, sendErr
@@ -619,12 +595,7 @@ func (u *HandleWhatsAppWebhookUseCase) publishActivity(ctx context.Context, comm
 	_ = u.activityPublisher.Publish(ctx, command)
 }
 
-// captureWaybillFromMessage turns an inbound photo into a waybill in fleet.
-//
-// Best-effort by design: a download or fleet outage must not fail the whole
-// webhook delivery, which Meta would then retry — the conversation and
-// message are already saved by the time this runs. Fleet resolves the sender
-// phone to a driver itself, so nothing here needs to know who that is.
+// Best-effort: a failure here must not fail the webhook, which Meta would retry.
 func (u *HandleWhatsAppWebhookUseCase) captureWaybillFromMessage(ctx context.Context, tenantID, mediaID, senderPhone string, receivedAt time.Time) {
 	if u.mediaDownloader == nil || u.waybillClient == nil {
 		return
@@ -740,12 +711,10 @@ func (u *HandleWhatsAppWebhookUseCase) applyWebhookStatus(ctx context.Context, s
 			return 0, err
 		}
 		if publishErr := publishWebhookDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, receivedAt, outboxMessage, webhookStatusErrorText(status)); publishErr != nil {
-			// best effort
 		}
 		handled = true
 		if normalizedStatus == domain.StatusFailed {
 			if err := u.trySMSFallbackForFailedJobInstruction(ctx, outboxMessage, conversationMessage, receivedAt, webhookStatusErrorText(status)); err != nil {
-				// best effort
 			}
 		}
 	}
@@ -766,9 +735,6 @@ func (u *HandleWhatsAppWebhookUseCase) announceStatus(ctx context.Context, messa
 	}
 }
 
-// openSystemConversation starts a conversation for a sender who has never
-// written to the platform number. Tenants' numbers keep dropping unknown
-// senders.
 func (u *HandleWhatsAppWebhookUseCase) openSystemConversation(ctx context.Context, phoneNumberID string, message whatsAppWebhookMessage) (domain.WhatsAppConversation, bool, error) {
 	phone := normalizeConversationPhone(message.From)
 	if u.platform == nil || u.accountRepository == nil || phoneNumberID == "" || phone == "" {
@@ -788,8 +754,6 @@ func (u *HandleWhatsAppWebhookUseCase) openSystemConversation(ctx context.Contex
 	}, true, nil
 }
 
-// platformReceiptStatus keeps read distinct from delivered, which the shared
-// receipt normalisation folds together.
 func platformReceiptStatus(raw string) string {
 	switch status := strings.ToLower(strings.TrimSpace(raw)); status {
 	case "undelivered":
@@ -861,7 +825,6 @@ func (u *HandleWhatsAppWebhookUseCase) trySMSFallbackForFailedJobInstruction(ctx
 		return err
 	}
 	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, fixedClock{at: receivedAt}, smsOutbox, sendErr); publishErr != nil {
-		// best effort
 	}
 
 	conversationMessage.Payload = mergeAnyMap(payload, map[string]any{
@@ -1101,9 +1064,7 @@ func normalizeDriverStatusKeyword(value string) string {
 }
 
 type outboundConversationMessageParams struct {
-	Conversation domain.WhatsAppConversation
-	// MessageID, when set, is the conversation message id, so recording the
-	// same send again overwrites it.
+	Conversation      domain.WhatsAppConversation
 	MessageID         string
 	TenantID          string
 	Recipient         string
@@ -1180,8 +1141,6 @@ func recordOutboundConversationMessage(ctx context.Context, repository WhatsAppC
 	return savedConversation, messageRecord, nil
 }
 
-// applyOutboundToConversation updates the conversation summary for a message
-// just sent, creating the conversation when it does not exist yet.
 func applyOutboundToConversation(params outboundConversationMessageParams, now time.Time, idGenerator IDGenerator) domain.WhatsAppConversation {
 	conversation := params.Conversation
 	if strings.TrimSpace(conversation.ID) == "" {
@@ -1422,10 +1381,7 @@ func resolveWebhookConversation(ctx context.Context, repository WhatsAppConversa
 			return repository.FindMostRecentConversationByTenantAndDriverPhone(ctx, account.TenantID, normalizeConversationPhone(message.From))
 		}
 	}
-	// Deliberately no cross-tenant fallback. Looking the driver's number up
-	// across every tenant attributed an inbound message to whoever spoke to that
-	// driver last, and drivers work for more than one carrier — so one tenant
-	// read another's replies. A message we cannot tie to a tenant is dropped.
+	// No cross-tenant fallback: drivers work for several carriers, so a guess would leak replies across tenants.
 	return domain.WhatsAppConversation{}, false, nil
 }
 

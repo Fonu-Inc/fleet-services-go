@@ -25,7 +25,6 @@ var smsTemplateCategories = map[string]bool{"general": true, "job": true, "deliv
 
 func IsSMSTemplateCategory(value string) bool { return smsTemplateCategories[value] }
 
-// SMSTemplateVariables lists the placeholders in the order they first appear.
 func SMSTemplateVariables(content string) []string {
 	seen := map[string]bool{}
 	variables := []string{}
@@ -38,8 +37,6 @@ func SMSTemplateVariables(content string) []string {
 	return variables
 }
 
-// RenderSMSTemplate fills the placeholders. A placeholder with no value is
-// reported rather than sent as raw braces.
 func RenderSMSTemplate(content string, values map[string]string) (string, []string) {
 	missing := map[string]bool{}
 	rendered := smsPlaceholderPattern.ReplaceAllStringFunc(content, func(match string) string {

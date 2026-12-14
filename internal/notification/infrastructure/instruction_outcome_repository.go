@@ -33,8 +33,6 @@ CREATE INDEX IF NOT EXISTS idx_job_instruction_outcomes_due
     ON job_instruction_outcomes (next_attempt_at) WHERE status = 'pending';
 `
 
-// PostgresInstructionOutcomeRepository is the outbox of driver instruction
-// outcomes dispatch has not accepted yet.
 type PostgresInstructionOutcomeRepository struct {
 	db *sql.DB
 }
@@ -91,8 +89,6 @@ func (r *PostgresInstructionOutcomeRepository) Retry(
 	return err
 }
 
-// ClaimDue spans tenants because the sweep is the platform's own; every row
-// carries its tenant and each later write is keyed by tenant, job and event.
 func (r *PostgresInstructionOutcomeRepository) ClaimDue(ctx context.Context, now, claimedBefore time.Time, limit int) ([]application.PendingInstructionOutcome, error) {
 	rows, err := r.db.QueryContext(ctx, `
         UPDATE job_instruction_outcomes SET claimed_at = $1, updated_at = $1

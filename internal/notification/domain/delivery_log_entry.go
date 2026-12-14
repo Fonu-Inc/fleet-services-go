@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// NotificationType groups entries so one log serves the whole platform rather
-// than each feature keeping its own. KYC is one type within it, not a log of
-// its own.
 const (
 	NotificationTypeGeneric            = "generic"
 	NotificationTypeKycDecision        = "kyc_decision"
@@ -18,7 +15,6 @@ const (
 	NotificationTypeSpendingLimit      = "spending_limit"
 )
 
-// Installer portal notices, sent under the system tenant.
 const (
 	NotificationTypeInstallerJobAssigned              = "job_assigned"
 	NotificationTypeInstallerJobUpdated               = "job_updated"
@@ -29,12 +25,8 @@ const (
 	NotificationTypeInstallerDeviceVerificationFailed = "device_verification_failed"
 )
 
-// Sent to the customer, under their tenant, when the installer sets off.
 const NotificationTypeInstallerEnRoute = "installer_en_route"
 
-// DeliveryLogEntry answers "did we tell them", so it stores the message as it
-// was sent. Regenerating it from a template later would show what the template
-// says now, which is not necessarily what the recipient read.
 type DeliveryLogEntry struct {
 	ID                string
 	TenantID          string
@@ -75,8 +67,6 @@ func NewDeliveryLogEntry(params DeliveryLogEntry) (DeliveryLogEntry, error) {
 	return entry, nil
 }
 
-// DeliveryLogFilters narrows a tenant's log. The log is high volume, so a query
-// without a limit is not offered.
 type DeliveryLogFilters struct {
 	NotificationType string
 	Channel          string

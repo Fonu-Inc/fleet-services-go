@@ -207,7 +207,6 @@ func TestPushHonoursEachPreference(t *testing.T) {
 			t.Fatalf("%s off must stop the push: %+v", tc.preference, h.provider.sent)
 		}
 	}
-	// geofenceAlerts off leaves other incidents alone.
 	h := newPushHarness([]PushRecipient{{ID: "u", Role: "DISPATCHER", Preferences: map[string]bool{"geofenceAlerts": false}}}, stubScope{})
 	_ = h.fanout.HandleAlert(ctx, alertEnvelope("e9", "road_speeding", "high", "v"))
 	if len(h.provider.sent) != 1 {
@@ -343,7 +342,6 @@ func TestPushCapSendsOneDigestThenStaysSilent(t *testing.T) {
 			"job_id": "job-" + string(rune('a'+i)), "new_status": "assigned",
 		}))
 	}
-	// 12 held back: the digest goes out at 1, then is replaced at 5 and 10.
 	if len(h.provider.sent) != 11 {
 		t.Fatalf("want 8 pushes and 3 digest refreshes, got %d", len(h.provider.sent))
 	}
@@ -371,8 +369,6 @@ func TestFailedPushIsRetriedOnRedelivery(t *testing.T) {
 	}
 }
 
-// A high alert raised while another event keeps failing must still go out:
-// failed attempts give their cap slot back.
 func TestFailedAttemptsDoNotUseUpTheCap(t *testing.T) {
 	h := newPushHarness([]PushRecipient{dispatcher("u1")}, stubScope{})
 	ctx := context.Background()

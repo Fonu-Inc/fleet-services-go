@@ -13,9 +13,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// FleetWaybillClient hands a downloaded WhatsApp image to fleet's waybill
-// capture endpoint. Fleet resolves the sender phone to a driver itself, so
-// this carries only the phone number, not a driver id.
 type FleetWaybillClient struct {
 	baseURL    string
 	caller     *identity.Caller

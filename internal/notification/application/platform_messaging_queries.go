@@ -40,7 +40,6 @@ type MessagePage struct {
 	NextBefore *string       `json:"next_before"`
 }
 
-// PlatformInboxQueries reads the platform conversations for the staff inbox.
 type PlatformInboxQueries struct {
 	repository PlatformMessagingRepository
 	clock      Clock
@@ -78,8 +77,6 @@ type UnreadSummary struct {
 	AtLeast       bool `json:"at_least"`
 }
 
-// UnreadSummary counts conversations with unread messages, up to one page; it
-// feeds the badge on the navigation item.
 func (q *PlatformInboxQueries) UnreadSummary(ctx context.Context) (UnreadSummary, error) {
 	filter := domain.InboxFilter{State: domain.InboxStateUnread}
 	rows, err := q.repository.ListConversationsFiltered(ctx, identity.SystemTenantID, filter, nil, maxInboxPage+1)

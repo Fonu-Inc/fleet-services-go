@@ -16,8 +16,6 @@ import (
 
 var _ application.DriverLookup = (*FleetDriverLookupClient)(nil)
 
-// FleetDriverLookupClient asks fleet which drivers, in any tenant, list a
-// phone number. It acts for the platform, since the question crosses tenants.
 type FleetDriverLookupClient struct {
 	baseURL    string
 	caller     *identity.Caller
@@ -72,8 +70,6 @@ func (c *FleetDriverLookupClient) DriversByPhone(ctx context.Context, phone stri
 
 var _ application.DriverContactLookup = (*FleetDriverLookupClient)(nil)
 
-// DriverContact reads how one driver of a tenant can be reached. A driver fleet
-// does not know is not found, not an error.
 func (c *FleetDriverLookupClient) DriverContact(ctx context.Context, tenantID, driverID string) (application.DriverContact, bool, error) {
 	if c.baseURL == "" {
 		return application.DriverContact{}, false, fmt.Errorf("fleet service url is not configured")

@@ -6,7 +6,6 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
-// PushDeviceRepository keeps the app installs that receive pushes.
 type PushDeviceRepository interface {
 	SaveDevice(ctx context.Context, device domain.PushDevice) error
 	DeleteUserDevice(ctx context.Context, tenantID, userID, token string) error
@@ -33,8 +32,6 @@ func (u *PushDevicesUseCase) Register(ctx context.Context, device domain.PushDev
 	return u.repository.SaveDevice(ctx, device)
 }
 
-// Unregister removes the token only while it still belongs to the caller, so a
-// late sign-out on a handed-over phone cannot silence its new owner.
 func (u *PushDevicesUseCase) Unregister(ctx context.Context, tenantID, userID, token string) error {
 	if token == "" {
 		return domain.ErrInvalidPushDevice

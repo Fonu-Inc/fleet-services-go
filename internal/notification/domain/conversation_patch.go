@@ -5,8 +5,6 @@ import (
 	"strings"
 )
 
-// ConversationPatch changes the staff-owned fields of a conversation. A nil
-// field is left alone.
 type ConversationPatch struct {
 	Name           *string
 	Status         *string
@@ -57,8 +55,6 @@ func ApplyConversationPatch(c WhatsAppConversation, p ConversationPatch) WhatsAp
 	return c
 }
 
-// EffectiveUnread counts a conversation staff marked unread as one unread
-// message even when every inbound message was read.
 func EffectiveUnread(count int, markedUnread bool) int {
 	if markedUnread && count == 0 {
 		return 1

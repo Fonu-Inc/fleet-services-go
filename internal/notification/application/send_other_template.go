@@ -136,7 +136,6 @@ func (u *SendOtherTemplateUseCase) Execute(ctx context.Context, command SendOthe
 	}
 
 	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, message, sendErr); publishErr != nil {
-		// best effort
 	}
 	if sendErr != nil {
 		return message, sendErr

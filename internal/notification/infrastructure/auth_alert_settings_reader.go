@@ -15,9 +15,7 @@ import (
 )
 
 const (
-	alertSettingsTimeout = 3 * time.Second
-	// Short: a change to who is alerted should take effect quickly, and the
-	// call is cheap. Long enough that a burst of alerts makes one request.
+	alertSettingsTimeout  = 3 * time.Second
 	alertSettingsCacheTTL = 30 * time.Second
 )
 
@@ -36,10 +34,6 @@ type alertSettingsPayload struct {
 	} `json:"data"`
 }
 
-// AuthAlertSettingsReader reads alert configuration from the auth service.
-//
-// Auth owns who is told and on which channel. Holding a copy here would give
-// the platform two answers, and the one that sends would be the stale one.
 type AuthAlertSettingsReader struct {
 	baseURL    string
 	caller     *identity.Caller
@@ -67,17 +61,12 @@ func (r *AuthAlertSettingsReader) ForAlertType(
 	ctx context.Context,
 	alertType string,
 ) (*application.AlertSetting, error) {
-	// Checked here, not only at the call site. The value reaches a URL path and
-	// a cache key, and a future caller must not be able to bypass the check by
-	// calling this directly. An unchecked "../.." would reach a different auth
-	// endpoint carrying a platform-admin service token.
+	// Validated here too: the value reaches a URL path called with a platform-admin token.
 	if !application.IsKnownAlertType(alertType) {
 		return nil, fmt.Errorf("unknown alert type")
 	}
 
 	if r.baseURL == "" || r.caller == nil {
-		// Not configured to reach auth. Reported as an error rather than as
-		// "nothing configured", so the alert is retried instead of dropped.
 		return nil, fmt.Errorf("alert settings source is not configured")
 	}
 
@@ -86,8 +75,6 @@ func (r *AuthAlertSettingsReader) ForAlertType(
 	}
 
 	req, err := http.NewRequestWithContext(
-		// Escaped as well as allowlisted. The allowlist is what makes this safe;
-		// the escaping is there so it stays safe if the allowlist ever widens.
 		ctx, http.MethodGet, r.baseURL+"/auth/internal/usage/alert-settings/"+url.PathEscape(alertType), nil,
 	)
 	if err != nil {
@@ -136,12 +123,6 @@ func (r *AuthAlertSettingsReader) fromCache(alertType string) (*application.Aler
 	return cached.setting, true
 }
 
-// store caches one alert type's settings.
-//
-// The map is bounded by the allowlist rather than by an eviction policy: only a
-// known type reaches here, and there are four of them. An unbounded map keyed
-// by a value from an event payload would otherwise grow for as long as someone
-// kept publishing new ones.
 func (r *AuthAlertSettingsReader) store(alertType string, setting *application.AlertSetting) {
 	if !application.IsKnownAlertType(alertType) {
 		return

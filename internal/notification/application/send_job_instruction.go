@@ -27,23 +27,21 @@ type JobInstructionButtonParameter struct {
 }
 
 type SendJobInstructionCommand struct {
-	TenantID         string
-	JobID            string
-	DriverID         string
-	Recipient        string
-	TemplateName     string
-	Language         string
-	DriverName       string
-	JobReference     string
-	PickupLocation   string
-	DeliveryLocation string
-	CargoDescription string
-	Priority         string
-	HeaderMedia      *JobInstructionHeaderMedia
-	ButtonParameters []JobInstructionButtonParameter
-	BeforeSend       func(ctx context.Context) error
-	// MessageID and ConversationMessageID make a redelivered instruction
-	// reuse the message it already sent instead of sending it again.
+	TenantID              string
+	JobID                 string
+	DriverID              string
+	Recipient             string
+	TemplateName          string
+	Language              string
+	DriverName            string
+	JobReference          string
+	PickupLocation        string
+	DeliveryLocation      string
+	CargoDescription      string
+	Priority              string
+	HeaderMedia           *JobInstructionHeaderMedia
+	ButtonParameters      []JobInstructionButtonParameter
+	BeforeSend            func(ctx context.Context) error
 	MessageID             string
 	ConversationMessageID string
 }
@@ -84,21 +82,16 @@ func NewSendJobInstructionUseCase(repository OutboxRepository, conversationRepos
 	return &SendJobInstructionUseCase{repository: repository, conversationRepository: conversationRepository, templateProvider: templateProvider, messageProvider: messageProvider, eventPublisher: eventPublisher, clock: clock, idGenerator: idGenerator, defaultTenant: defaultTenant}
 }
 
-// WithDeliveryLog makes every instruction, sent or refused, show in the
-// delivery log like any other tenant message.
 func (u *SendJobInstructionUseCase) WithDeliveryLog(deliveryLog DeliveryLogRepository) *SendJobInstructionUseCase {
 	u.deliveryLog = deliveryLog
 	return u
 }
 
-// WithCharger charges sends that bring no BeforeSend of their own, such as the HTTP route.
 func (u *SendJobInstructionUseCase) WithCharger(charger UsageCharger) *SendJobInstructionUseCase {
 	u.charger = charger
 	return u
 }
 
-// ConversationRecordError says the template left but could not be recorded in
-// the conversation. A retry records it again without sending it twice.
 type ConversationRecordError struct{ Err error }
 
 func (e *ConversationRecordError) Error() string {
@@ -172,7 +165,6 @@ func (u *SendJobInstructionUseCase) Execute(ctx context.Context, command SendJob
 	u.logDelivery(ctx, message, command, prepared.template.Name, sendErr)
 
 	if publishErr := publishNotificationDeliveryEvent(ctx, u.eventPublisher, u.idGenerator, u.clock, message, sendErr); publishErr != nil {
-		// best effort
 	}
 	if sendErr != nil {
 		return message, sendErr
@@ -209,8 +201,6 @@ func (u *SendJobInstructionUseCase) prepare(ctx context.Context, tenantID string
 	return preparedJobInstruction{template: template, language: language, components: components}, nil
 }
 
-// refuse logs an instruction that could not even be built, so the log still
-// answers whether the driver was told.
 func (u *SendJobInstructionUseCase) refuse(ctx context.Context, tenantID string, command SendJobInstructionCommand, cause error) (domain.OutboxMessage, error) {
 	now := u.clock.Now()
 	message, err := domain.NewOutboxMessage(domain.OutboxMessage{
@@ -264,7 +254,6 @@ func (u *SendJobInstructionUseCase) alreadySent(tenantID string, command SendJob
 	return message, found && message.ProviderMessageID != ""
 }
 
-// beforeSend charges once: the event path brings its own charge, anything else is charged here.
 func (u *SendJobInstructionUseCase) beforeSend(ctx context.Context, command SendJobInstructionCommand, message domain.OutboxMessage) error {
 	if command.BeforeSend != nil {
 		return command.BeforeSend(ctx)

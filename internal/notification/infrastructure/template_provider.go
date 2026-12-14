@@ -146,8 +146,6 @@ func (p *MetaWhatsAppTemplateProvider) ListTemplates(ctx context.Context, reques
 	return result, nil
 }
 
-// DeleteTemplate removes every language of the named template, which is what
-// Meta's delete by name does.
 func (p *MetaWhatsAppTemplateProvider) DeleteTemplate(ctx context.Context, request domain.WhatsAppTemplateDeleteRequest) error {
 	businessAccountID, accessToken, err := p.resolveCredentials(ctx, request.TenantID)
 	if err != nil {

@@ -23,9 +23,7 @@ const (
 	campaignStaleAfter     = 15 * time.Minute
 	campaignSendWorkers    = 4
 	campaignSettleAttempts = 3
-	// maxCampaignRefusals is how many scheduled runs in a row the wallet may
-	// refuse before the campaign is paused instead of tried again.
-	maxCampaignRefusals = 3
+	maxCampaignRefusals    = 3
 )
 
 type CampaignRecipientInput struct {
@@ -102,9 +100,6 @@ func (u *CreateCampaignUseCase) Execute(ctx context.Context, command CreateCampa
 
 		state := domain.RecipientStateQueued
 		failureReason := ""
-		// Checked when the list is built rather than at send time, so the
-		// recipient count the operator confirms already reflects who will
-		// actually be contacted.
 		suppressed, err := u.suppression.IsSuppressed(ctx, command.TenantID, destination)
 		if err != nil {
 			return domain.Campaign{}, fmt.Errorf("check suppression: %w", err)
@@ -139,17 +134,12 @@ func (u *CreateCampaignUseCase) Execute(ctx context.Context, command CreateCampa
 }
 
 type SendCampaignCommand struct {
-	TenantID   string
-	CampaignID string
-	// RetryFailedOnly resends to the recipients that failed and nobody else.
+	TenantID        string
+	CampaignID      string
 	RetryFailedOnly bool
-	// InterruptedOnly narrows a retry to recipients a dead run left unconfirmed.
 	InterruptedOnly bool
-	// RecipientIDs narrows a retry to these recipients.
-	RecipientIDs []string
-	// Scheduled is set by the scheduler, so a refused wallet counts toward
-	// pausing the campaign. A person pressing Send is told at once instead.
-	Scheduled bool
+	RecipientIDs    []string
+	Scheduled       bool
 }
 
 type SendCampaignResult struct {
@@ -159,12 +149,9 @@ type SendCampaignResult struct {
 }
 
 type SendCampaignUseCase struct {
-	repository  CampaignRepository
-	suppression SuppressionRepository
-	provider    MessageProvider
-	// WhatsApp goes out as a template, which is the only send path that returns
-	// a provider message id. Without that id a later delivery or read receipt
-	// has nothing to match against.
+	repository       CampaignRepository
+	suppression      SuppressionRepository
+	provider         MessageProvider
 	templateProvider WhatsAppTemplateMessageProvider
 	templateLanguage string
 	usageCharger     UsageCharger
@@ -172,12 +159,10 @@ type SendCampaignUseCase struct {
 	pauseNotifier    CampaignPauseNotifier
 }
 
-// CampaignPauseNotifier tells a tenant its campaign was paused for want of funds.
 type CampaignPauseNotifier interface {
 	CampaignPaused(ctx context.Context, campaign domain.Campaign)
 }
 
-// WithPauseNotifier tells the tenant once, when a campaign is paused.
 func (u *SendCampaignUseCase) WithPauseNotifier(notifier CampaignPauseNotifier) *SendCampaignUseCase {
 	u.pauseNotifier = notifier
 	return u
@@ -207,9 +192,6 @@ func NewSendCampaignUseCase(
 	}
 }
 
-// Execute broadcasts a campaign. The campaign is claimed atomically first, so a
-// double click or a click that races the scheduler is refused instead of
-// messaging everyone twice; each recipient is claimed again before its send.
 func (u *SendCampaignUseCase) Execute(ctx context.Context, command SendCampaignCommand) (SendCampaignResult, error) {
 	campaign, found, err := u.repository.FindCampaign(ctx, command.TenantID, command.CampaignID)
 	if err != nil {
@@ -268,8 +250,6 @@ func (u *SendCampaignUseCase) claim(ctx context.Context, campaign domain.Campaig
 	return claimed, true, nil
 }
 
-// unclaimed explains a lost claim. Queued work on a campaign someone else is
-// running is a conflict; a campaign with nothing left to send is a no-op.
 func (u *SendCampaignUseCase) unclaimed(ctx context.Context, command SendCampaignCommand, claimErr error) (SendCampaignResult, error) {
 	if claimErr != nil {
 		return SendCampaignResult{}, claimErr
@@ -307,12 +287,6 @@ type runOutcome struct {
 	chargeErr error
 }
 
-// settle stores where the campaign ended up. The write only lands while the
-// stored status is still the one this run saw, so a retry run cannot overwrite
-// the status a concurrent run just settled: on a conflict it reloads and
-// decides again from the recipients as they are now. A refused wallet puts an
-// unstarted campaign back to what it was, so topping up lets the next run pick
-// it up instead of waiting out the crash-recovery window.
 func (u *SendCampaignUseCase) settle(ctx context.Context, campaign domain.Campaign, outcome runOutcome) (SendCampaignResult, error) {
 	for range campaignSettleAttempts {
 		recipients, err := u.repository.ListRecipients(ctx, campaign.TenantID, campaign.ID)
@@ -345,9 +319,6 @@ func (u *SendCampaignUseCase) settle(ctx context.Context, campaign domain.Campai
 	return SendCampaignResult{Campaign: campaign, Attempted: outcome.attempted}, nil
 }
 
-// settlesFromRecipients is whether a status is one a run derives from its
-// recipients. Draft, scheduled, paused and cancelled are decisions another run
-// or a person made, which a finishing run must leave alone.
 func settlesFromRecipients(status string) bool {
 	switch status {
 	case domain.CampaignStatusSending, domain.CampaignStatusCompleted, domain.CampaignStatusFailed:
@@ -377,9 +348,6 @@ func restoresOnRefusal(prior string) bool {
 	return prior == domain.CampaignStatusDraft || prior == domain.CampaignStatusScheduled || prior == domain.CampaignStatusPausedNoFunds
 }
 
-// countRefusal pauses a scheduled campaign after its wallet refused several
-// runs in a row, so it stops retrying every tick. It reports true once, on the
-// run that pauses it.
 func countRefusal(campaign domain.Campaign, outcome runOutcome) (domain.Campaign, bool) {
 	if outcome.attempted > 0 {
 		campaign.ConsecutiveRefusals = 0
@@ -396,9 +364,6 @@ func countRefusal(campaign domain.Campaign, outcome runOutcome) (domain.Campaign
 	return campaign, true
 }
 
-// deliverAll bills and sends recipients on a few workers, so only recipients
-// actually attempted are charged. A refused charge stops new work and leaves
-// the rest as they were for a later run.
 func (u *SendCampaignUseCase) deliverAll(
 	ctx context.Context,
 	campaign domain.Campaign,
@@ -457,8 +422,6 @@ func (r *deliveryRun) result() (int, error) {
 	return r.attempted, r.err
 }
 
-// deliverOne claims the row, sends, and saves. A row another run already holds
-// is skipped. A failure before the send puts the row back so it is not lost.
 func (u *SendCampaignUseCase) deliverOne(
 	ctx context.Context,
 	campaign domain.Campaign,
@@ -502,9 +465,6 @@ func (u *SendCampaignUseCase) selectPending(
 	return pending
 }
 
-// wantsRetry is whether a retry run should resend to this recipient. Suppressed
-// is not a failure to retry: the recipient asked not to be contacted, and
-// retrying would contact them.
 func wantsRetry(recipient domain.CampaignRecipient, command SendCampaignCommand) bool {
 	if !recipient.CanRetry() {
 		return false
@@ -515,8 +475,6 @@ func wantsRetry(recipient domain.CampaignRecipient, command SendCampaignCommand)
 	return len(command.RecipientIDs) == 0 || slices.Contains(command.RecipientIDs, recipient.ID)
 }
 
-// chargeRecipient debits one billable recipient just before their send. The
-// reference is stable per recipient, so a retry or replay never charges twice.
 func (u *SendCampaignUseCase) chargeRecipient(
 	ctx context.Context,
 	campaign domain.Campaign,
@@ -550,8 +508,7 @@ func (u *SendCampaignUseCase) deliver(
 	now := u.clock.Now()
 	recipient.UpdatedAt = now
 
-	// Re-checked at the moment of sending: an opt-out may have arrived between
-	// the campaign being built and it being sent.
+	// Re-checked at send time: an opt-out may have arrived since the campaign was built.
 	suppressed, err := u.suppression.IsSuppressed(ctx, campaign.TenantID, recipient.Destination)
 	if err != nil {
 		return fmt.Errorf("check recipient opt-out: %w", err)
@@ -575,9 +532,6 @@ func (u *SendCampaignUseCase) deliver(
 
 	recipient.State = domain.RecipientStateSent
 	recipient.FailureReason = ""
-	// Empty on SMS and email: the generic provider reports a status, not an id,
-	// so those channels cannot be matched to a later receipt. They settle at
-	// sent rather than progressing to delivered.
 	recipient.ProviderMessageID = providerMessageID
 	recipient.SentAt = &now
 	return nil

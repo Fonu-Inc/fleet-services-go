@@ -25,8 +25,6 @@ import (
 
 const testWhatsAppAppSecret = "test-whatsapp-app-secret"
 
-// signWhatsAppPayload produces the header Meta sends, so webhook tests exercise
-// the same path a real delivery takes.
 func signWhatsAppPayload(body []byte) string {
 	mac := hmac.New(sha256.New, []byte(testWhatsAppAppSecret))
 	mac.Write(body)
@@ -1027,8 +1025,6 @@ func TestWhatsAppWebhookRejectsUnsignedAndTamperedPayloads(t *testing.T) {
 		name      string
 		signature string
 	}{
-		// The public route is how Meta reaches us, so an unsigned POST is the
-		// exact shape an attacker sends.
 		{name: "no signature", signature: ""},
 		{name: "not hex", signature: "sha256=not-hex"},
 		{name: "missing prefix", signature: signWhatsAppPayload([]byte(payload))[len("sha256="):]},
@@ -1037,7 +1033,6 @@ func TestWhatsAppWebhookRejectsUnsignedAndTamperedPayloads(t *testing.T) {
 			mac.Write([]byte(payload))
 			return mac.Sum(nil)
 		}())},
-		// Signature valid for different bytes than the ones delivered.
 		{name: "signature for another body", signature: signWhatsAppPayload([]byte(`{"object":"other"}`))},
 	}
 

@@ -165,7 +165,6 @@ func (r *PostgresCampaignRepository) ListCampaigns(
 	}
 	if search := strings.TrimSpace(query.Query); search != "" {
 		args = append(args, "%"+search+"%")
-		// Name and body both, because the list search names both.
 		where = append(where, fmt.Sprintf("(name ILIKE $%d OR bodies::text ILIKE $%d)", len(args), len(args)))
 	}
 	clause := strings.Join(where, " AND ")
@@ -198,10 +197,6 @@ func (r *PostgresCampaignRepository) ListCampaigns(
 	return campaigns, total, rows.Err()
 }
 
-// staleSendingClause matches a sending campaign whose run died: nothing on the
-// campaign or its recipients has been touched since the cutoff, and some
-// recipient is still queued or stuck mid-send. A live run keeps touching its
-// recipients, so it never matches.
 func staleSendingClause(cutoff string) string {
 	return `(campaigns.status = 'sending' AND campaigns.updated_at < ` + cutoff + `
         AND EXISTS (SELECT 1 FROM campaign_recipients r
@@ -268,8 +263,6 @@ func (r *PostgresCampaignRepository) FailInterruptedRecipients(ctx context.Conte
 	return err
 }
 
-// ClaimInterruptedForRetry spans tenants because the sweep is the platform's
-// own; each row carries its tenant and every later call on it is keyed by it.
 func (r *PostgresCampaignRepository) ClaimInterruptedForRetry(ctx context.Context, interruptedBefore, at time.Time, limit int) ([]domain.CampaignRecipient, error) {
 	rows, err := r.db.QueryContext(ctx, `
         UPDATE campaign_recipients SET auto_retried = TRUE, updated_at = $2
@@ -356,8 +349,6 @@ func (r *PostgresCampaignRepository) SaveRecipient(ctx context.Context, recipien
 	return requireRowWritten(result, "campaign recipient")
 }
 
-// requireRowWritten turns an upsert that matched another tenant's row, and so
-// wrote nothing, into an error instead of a silent success.
 func requireRowWritten(result sql.Result, what string) error {
 	if written, err := result.RowsAffected(); err == nil && written == 0 {
 		return fmt.Errorf("save %s: id already belongs to another tenant", what)
@@ -432,8 +423,6 @@ func (r *PostgresCampaignRepository) SummarizeAll(ctx context.Context, tenantID 
 	}
 	defer rows.Close()
 
-	// Counted in the database and folded through the same summariser the
-	// per-campaign figures use, so the two can never disagree.
 	synthetic := []domain.CampaignRecipient{}
 	for rows.Next() {
 		var state, channel string
@@ -501,7 +490,6 @@ func (r *PostgresSuppressionRepository) Release(ctx context.Context, tenantID, d
 	return err
 }
 
-// InMemorySuppressionRepository backs the in-memory deployment.
 type InMemorySuppressionRepository struct {
 	mu      sync.RWMutex
 	blocked map[string]string

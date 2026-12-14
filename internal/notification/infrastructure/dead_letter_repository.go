@@ -30,9 +30,6 @@ CREATE INDEX IF NOT EXISTS idx_dead_letters_failed_at ON dead_letters (failed_at
 
 const deadLetterColumns = `id, original_subject, tenant_id, event_type, attempts, last_error, failed_at, envelope, replayed_at`
 
-// PostgresDeadLetterRepository keeps the platform's dead letters. They belong
-// to no tenant, so reads and the replay claim are by id for platform staff;
-// every row records the tenant of the event it holds.
 type PostgresDeadLetterRepository struct {
 	db *sql.DB
 }
@@ -136,8 +133,6 @@ func (r *PostgresDeadLetterRepository) DeleteOlderThan(ctx context.Context, cuto
 	return result.RowsAffected()
 }
 
-// PlatformAlertPublisher raises platform alerts on the bus. The bus signs
-// every envelope it publishes, and the alert consumer verifies before acting.
 type PlatformAlertPublisher struct {
 	bus   eventbus.EventBus
 	clock application.Clock

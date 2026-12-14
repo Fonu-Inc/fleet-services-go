@@ -6,8 +6,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// PlatformMessagingReadUseCase marks a platform conversation read. Read state
-// is shared by all staff.
 type PlatformMessagingReadUseCase struct {
 	repository PlatformMessagingRepository
 	notifier   *PlatformMessagingNotifier

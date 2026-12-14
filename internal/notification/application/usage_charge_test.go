@@ -52,7 +52,6 @@ func TestBillableSendChargesTheWalletFirst(t *testing.T) {
 	}
 }
 
-// The wallet is prepaid: a refused charge must stop the send, not follow it.
 func TestRefusedChargeStopsTheSend(t *testing.T) {
 	charger := &recordingCharger{err: ErrInsufficientFunds}
 	provider := &fakeMessageProvider{status: domain.StatusSent}
@@ -90,7 +89,6 @@ func TestDisabledChannelStopsTheSend(t *testing.T) {
 	}
 }
 
-// Email rides on the tenant's own mail server and costs the platform nothing.
 func TestEmailSendsWithoutACharge(t *testing.T) {
 	charger := &recordingCharger{}
 	provider := &fakeMessageProvider{status: domain.StatusSent}
@@ -110,7 +108,6 @@ func TestEmailSendsWithoutACharge(t *testing.T) {
 	}
 }
 
-// A deployment with charging unconfigured must not stop every send.
 func TestSendsWhenNoChargerIsConfigured(t *testing.T) {
 	provider := &fakeMessageProvider{status: domain.StatusSent}
 	useCase := newSendUseCaseWithCharger(nil, provider)

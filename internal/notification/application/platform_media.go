@@ -27,8 +27,6 @@ const (
 	MaxPlatformMediaBytes = 20 * megabyte
 )
 
-// Meta accepts only these types; sizes follow its published limits, with
-// documents held to what a request can reasonably carry.
 var platformMediaRules = map[string]mediaRule{
 	"image/jpeg":                    {"image", 5 * megabyte},
 	"image/png":                     {"image", 5 * megabyte},
@@ -59,8 +57,6 @@ type PlatformMediaCommand struct {
 	ActorID         string
 }
 
-// PlatformMediaSendUseCase sends a staff attachment from the platform number.
-// Like text, it is refused once the 24-hour window has closed.
 type PlatformMediaSendUseCase struct {
 	platformOutbound
 	media PlatformMediaProvider
@@ -166,8 +162,6 @@ type PlatformMedia struct {
 	Filename    string
 }
 
-// PlatformMediaFetchUseCase streams a message's media to staff. The inbox
-// only ever holds Meta's media id, so the bytes are fetched on demand.
 type PlatformMediaFetchUseCase struct {
 	repository PlatformInboxAdminRepository
 	media      PlatformMediaProvider

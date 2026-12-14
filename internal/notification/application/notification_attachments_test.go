@@ -27,7 +27,6 @@ func vectorEnvelope(withAttachment bool) eventbus.EventEnvelope {
 	return eventbus.EventEnvelope{ID: "evt-1", TenantID: "00000000-0000-0000-0000-000000000000", Data: data}
 }
 
-// The same vectors are asserted in libs/shared/eventbus notification-signature.spec.ts.
 func TestSignatureVectorsMatchTypeScript(t *testing.T) {
 	if got := SignatureFor(testSigningSecret, vectorEnvelope(false)); got != "8be44211d3ca54c31113f1cf0eb3cdf1991b5b7d8d4b2794fce60210b97ed694" {
 		t.Fatalf("signature without attachments changed: %s", got)
@@ -111,7 +110,6 @@ func TestConsumeRefusesOversizedOrNonEmailAttachments(t *testing.T) {
 	}
 }
 
-// Same vector as "covers the image url" in notification-signature.test.ts.
 func TestImageURLSignatureMatchesTypeScript(t *testing.T) {
 	envelope := eventbus.EventEnvelope{ID: "evt-1", TenantID: "00000000-0000-0000-0000-000000000000", Data: map[string]any{
 		"channel":           "whatsapp",

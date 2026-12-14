@@ -120,9 +120,6 @@ func (u *ConnectWhatsAppAccountUseCase) Execute(ctx context.Context, command Con
 	return u.repository.SaveAccount(ctx, account)
 }
 
-// resolveBusinessAccount trusts the token over the browser: when Meta lists
-// the accounts the token was granted, the posted one must be among them, and
-// when none was posted the single granted one is used.
 func resolveBusinessAccount(posted string, info domain.WhatsAppTokenInfo) (string, error) {
 	posted = strings.TrimSpace(posted)
 	granted := info.BusinessAccountIDs
@@ -143,8 +140,6 @@ func resolveBusinessAccount(posted string, info domain.WhatsAppTokenInfo) (strin
 	return "", ErrWhatsAppBusinessNotOwned
 }
 
-// resolveNumber proves the token owns the business account by reading its
-// numbers from Meta, instead of trusting ids the browser posted.
 func (u *ConnectWhatsAppAccountUseCase) resolveNumber(ctx context.Context, accessToken, businessAccountID, requestedID string) (domain.WhatsAppAccount, error) {
 	numbers, err := u.signup.ListPhoneNumbers(ctx, accessToken, businessAccountID)
 	if err != nil {
@@ -193,9 +188,6 @@ func (u *ConnectWhatsAppAccountUseCase) newAccount(ctx context.Context, tenantID
 	return account, nil
 }
 
-// completeSetup runs the steps after the token is stored. A failing step is
-// recorded on the account and the rest still run, so one Meta hiccup does not
-// hide what worked.
 func (u *ConnectWhatsAppAccountUseCase) completeSetup(ctx context.Context, account *domain.WhatsAppAccount, accessToken string) {
 	if business, err := u.signup.GetBusinessProfile(ctx, accessToken, account.BusinessAccountID); err == nil {
 		account.BusinessName = strings.TrimSpace(business.BusinessName)
@@ -245,8 +237,6 @@ func (u *DisconnectWhatsAppAccountUseCase) Execute(ctx context.Context, command 
 	return result, u.repository.DeleteAccountByTenantAndPhoneNumberID(ctx, tenantID, phoneNumberID)
 }
 
-// releaseAtMeta is best effort: a dead token must not stop staff removing the
-// account, so each failure becomes a warning instead.
 func (u *DisconnectWhatsAppAccountUseCase) releaseAtMeta(ctx context.Context, account domain.WhatsAppAccount, deregister bool) DisconnectWhatsAppAccountResult {
 	var result DisconnectWhatsAppAccountResult
 	token, err := u.connector.decryptToken(account)

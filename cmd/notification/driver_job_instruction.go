@@ -27,8 +27,6 @@ type driverJobInstructionWiring struct {
 	outcomes application.InstructionOutcomeOutbox
 }
 
-// wireDriverJobInstruction starts messaging a driver when dispatch assigns
-// them a job. The template name comes from JOB_INSTRUCTION_TEMPLATE.
 func wireDriverJobInstruction(ctx context.Context, wiring driverJobInstructionWiring) {
 	deps := wiring.deps
 	deps.TemplateName = instructionTemplateName()
@@ -44,8 +42,6 @@ func wireDriverJobInstruction(ctx context.Context, wiring driverJobInstructionWi
 	}
 }
 
-// runInstructionOutcomeSweep keeps offering stored outcomes to dispatch until
-// it accepts them.
 func runInstructionOutcomeSweep(ctx context.Context, sweeper *application.InstructionOutcomeSweeper, log *slog.Logger) {
 	ticker := time.NewTicker(instructionOutcomeInterval)
 	defer ticker.Stop()
@@ -68,8 +64,6 @@ func instructionTemplateName() string {
 	return defaultInstructionTemplate
 }
 
-// instructionOutcomeOutbox keeps a nil repository a nil interface, which
-// leaves outcomes reported directly when the table could not be created.
 func instructionOutcomeOutbox(repository *infrastructure.PostgresInstructionOutcomeRepository) application.InstructionOutcomeOutbox {
 	if repository == nil {
 		return nil

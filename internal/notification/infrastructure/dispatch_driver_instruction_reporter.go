@@ -17,8 +17,6 @@ import (
 
 var _ application.DriverInstructionReporter = (*DispatchDriverInstructionReporter)(nil)
 
-// DispatchDriverInstructionReporter tells dispatch whether a driver was
-// really messaged, so the job timeline records what happened.
 type DispatchDriverInstructionReporter struct {
 	baseURL string
 	caller  *identity.Caller

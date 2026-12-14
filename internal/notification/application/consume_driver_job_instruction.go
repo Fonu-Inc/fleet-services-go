@@ -27,7 +27,6 @@ const (
 	instructionChannelEmail    = "email"
 )
 
-// DriverContact is how fleet says a driver can be reached.
 type DriverContact struct {
 	Phone            string
 	WhatsAppNumber   string
@@ -40,7 +39,6 @@ type DriverContactLookup interface {
 	DriverContact(ctx context.Context, tenantID, driverID string) (DriverContact, bool, error)
 }
 
-// DriverInstructionReport is what happened to one driver instruction.
 type DriverInstructionReport struct {
 	TenantID string
 	JobID    string
@@ -51,8 +49,6 @@ type DriverInstructionReport struct {
 	Reason   string
 }
 
-// DriverInstructionReporter tells dispatch what happened, so the job timeline
-// only ever says what is true.
 type DriverInstructionReporter interface {
 	ReportDriverInstruction(ctx context.Context, report DriverInstructionReport) error
 }
@@ -153,10 +149,6 @@ func parseDriverInstruction(envelope eventbus.EventEnvelope) driverInstruction {
 	}
 }
 
-// Handle messages the driver a job was just assigned to. The event must have
-// passed bus signature verification before it gets here. A send that cannot
-// succeed is reported to dispatch and acknowledged; only an infrastructure
-// error that a redelivery could fix is returned.
 func (u *ConsumeDriverJobInstructionUseCase) Handle(ctx context.Context, envelope eventbus.EventEnvelope) error {
 	if envelope.Type != DriverJobInstructionEventType || envelope.ID == "" || strings.TrimSpace(envelope.TenantID) == "" {
 		u.log.Warn("driver_instruction_invalid", "subject", envelope.Subject, "event", envelope.ID)
@@ -189,8 +181,6 @@ func (u *ConsumeDriverJobInstructionUseCase) Handle(ctx context.Context, envelop
 
 type instructionResult struct{ channel, outcome, reason string }
 
-// deliver tries the driver's preferred channel first. When that does not
-// reach them, email and SMS go out together; every miss is logged and reported.
 func (u *ConsumeDriverJobInstructionUseCase) deliver(ctx context.Context, instruction driverInstruction) ([]instructionResult, error) {
 	contact := u.contactFor(ctx, instruction)
 	preferred := preferredInstructionChannel(contact.PreferredChannel)
@@ -228,8 +218,6 @@ func (u *ConsumeDriverJobInstructionUseCase) deliver(ctx context.Context, instru
 	return append(results, sent...), nil
 }
 
-// contactFor reads the driver's channels from fleet. If fleet cannot answer,
-// the phone on the job is still used, on WhatsApp.
 func (u *ConsumeDriverJobInstructionUseCase) contactFor(ctx context.Context, instruction driverInstruction) DriverContact {
 	contact := DriverContact{Phone: instruction.phone}
 	if u.contacts == nil {
@@ -271,8 +259,6 @@ func (u *ConsumeDriverJobInstructionUseCase) sendOn(ctx context.Context, channel
 	}
 }
 
-// deliverPlain sends the instruction as an SMS or an email. Each channel has
-// its own message id, so its charge reference stays stable.
 func (u *ConsumeDriverJobInstructionUseCase) deliverPlain(ctx context.Context, instruction driverInstruction, channel, recipient, content string) instructionResult {
 	if recipient == "" {
 		return instructionResult{channel, InstructionOutcomeNotSent, "the driver has no " + channelLabel(channel) + " on file"}
@@ -298,7 +284,6 @@ func (u *ConsumeDriverJobInstructionUseCase) deliverWhatsApp(ctx context.Context
 	if instruction.phone == "" {
 		return instructionResult{outcome: InstructionOutcomeNotSent, reason: "the driver has no phone number on this job"}, nil
 	}
-	// A tenant without its own WhatsApp number sends from the platform's.
 	open, err := u.windowIsOpen(ctx, instruction)
 	if err != nil {
 		return instructionResult{}, err
@@ -317,8 +302,6 @@ func (u *ConsumeDriverJobInstructionUseCase) deliverWhatsApp(ctx context.Context
 	return instructionResult{outcome: InstructionOutcomeSent}, nil
 }
 
-// deliverText keeps a failed recording an infrastructure error: the redelivery
-// skips the send, which the outbox already holds, and records it again.
 func (u *ConsumeDriverJobInstructionUseCase) deliverText(ctx context.Context, instruction driverInstruction) (instructionResult, error) {
 	message, sendErr := u.sendText(ctx, instruction)
 	if sendErr != nil {
@@ -336,8 +319,6 @@ func (u *ConsumeDriverJobInstructionUseCase) logMiss(instruction driverInstructi
 		"channel", result.channel, "outcome", result.outcome, "reason", result.reason)
 }
 
-// windowIsOpen is whether the driver wrote to the tenant's number in the last
-// 24 hours. Inside it a plain message is allowed; outside, only a template.
 func (u *ConsumeDriverJobInstructionUseCase) windowIsOpen(ctx context.Context, instruction driverInstruction) (bool, error) {
 	conversation, found, err := u.conversations.FindConversationByTenantAndDriverPhone(ctx, instruction.tenantID, normalizeConversationPhone(instruction.phone))
 	if err != nil {
@@ -363,8 +344,6 @@ func (u *ConsumeDriverJobInstructionUseCase) sendText(ctx context.Context, instr
 	})
 }
 
-// alreadySent finds the message this event already put on the wire, so a
-// redelivery after a crash does not message the driver twice.
 func (u *ConsumeDriverJobInstructionUseCase) alreadySent(instruction driverInstruction) (domain.OutboxMessage, bool) {
 	if u.outbox == nil {
 		return domain.OutboxMessage{}, false
@@ -373,9 +352,6 @@ func (u *ConsumeDriverJobInstructionUseCase) alreadySent(instruction driverInstr
 	return message, found && message.ProviderMessageID != ""
 }
 
-// recordText keeps the instruction in the conversation as a job_instruction so
-// a reply or a failed receipt resolves to this job. The record id comes from
-// the event, so recording again overwrites instead of duplicating.
 func (u *ConsumeDriverJobInstructionUseCase) recordText(ctx context.Context, instruction driverInstruction, message domain.OutboxMessage) error {
 	err := u.recorder.RecordJobInstructionText(ctx, JobInstructionTextRecord{
 		TenantID:          instruction.tenantID,
@@ -424,8 +400,6 @@ func (u *ConsumeDriverJobInstructionUseCase) sendTemplate(ctx context.Context, i
 	return err
 }
 
-// chargeTemplate debits the wallet before the template goes out, the same rule
-// every other tenant send follows. The text path is charged by SendMessage.
 func (u *ConsumeDriverJobInstructionUseCase) chargeTemplate(ctx context.Context, instruction driverInstruction) error {
 	if u.charger == nil || instruction.tenantID == identity.SystemTenantID {
 		return nil
@@ -455,8 +429,6 @@ func (u *ConsumeDriverJobInstructionUseCase) driverName(ctx context.Context, ins
 	return defaultInstructionDriverName
 }
 
-// report sends one attempt to dispatch. A fallback attempt gets its own event
-// id, since outcomes are stored once per event.
 func (u *ConsumeDriverJobInstructionUseCase) report(ctx context.Context, instruction driverInstruction, result instructionResult, fallback bool) {
 	eventID := instruction.eventID
 	if fallback {

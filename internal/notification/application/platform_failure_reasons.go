@@ -6,9 +6,6 @@ import (
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
-// platformFailureCode turns the error Meta put on a failed receipt into the
-// reason staff see, so a closed window reads differently from a number that is
-// not on WhatsApp.
 func platformFailureCode(status whatsAppWebhookStatus) string {
 	for _, item := range status.Errors {
 		switch metaErrorCode(item["code"]) {
@@ -36,8 +33,6 @@ func metaErrorCode(value any) int {
 	return 0
 }
 
-// sendFailurePayload is the error stored on an outbound message whose send was
-// refused, in the same words a failed receipt would later use.
 func sendFailurePayload(cause error) map[string]any {
 	apiErr, ok := domain.AsWhatsAppAPIError(cause)
 	if !ok {

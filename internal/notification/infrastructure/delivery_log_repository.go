@@ -87,8 +87,6 @@ func (r *PostgresDeliveryLogRepository) Append(ctx context.Context, entry domain
 	return nil
 }
 
-// UpdateStatusByProviderMessageID lands the state a provider reports after the
-// send. The row already exists, so this only moves it forward.
 func (r *PostgresDeliveryLogRepository) UpdateStatusByProviderMessageID(
 	ctx context.Context,
 	providerMessageID, status, failureReason string,
@@ -190,9 +188,6 @@ func (r *PostgresDeliveryLogRepository) List(
 	return entries, total, rows.Err()
 }
 
-// DeleteOlderThan applies the retention window. Entries hold message content
-// sent to a person, so keeping them for ever is a choice that has to be made
-// deliberately rather than by default.
 func (r *PostgresDeliveryLogRepository) DeleteOlderThan(ctx context.Context, cutoff time.Time) (int64, error) {
 	if r.db == nil {
 		return 0, nil
@@ -224,9 +219,6 @@ func maxInt(a, b int) int {
 	return b
 }
 
-// InMemoryDeliveryLogRepository backs the service when it runs without
-// Postgres. It applies the same filters and ordering as the Postgres
-// implementation, so a caller sees one behaviour whichever backend is in use.
 type InMemoryDeliveryLogRepository struct {
 	mu      sync.RWMutex
 	entries []domain.DeliveryLogEntry
@@ -302,7 +294,6 @@ func (r *InMemoryDeliveryLogRepository) List(
 		matching = append(matching, entry)
 	}
 
-	// Newest first, matching the Postgres ORDER BY created_at DESC.
 	sort.SliceStable(matching, func(i, j int) bool {
 		return matching[i].CreatedAt.After(matching[j].CreatedAt)
 	})

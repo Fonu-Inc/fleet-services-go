@@ -16,9 +16,6 @@ type PlatformSendCommand struct {
 	ActorID         string
 }
 
-// PlatformMessagingSendUseCase sends a staff reply from the platform number.
-// Delivery itself is the tenant text-message path; this adds the inbox row,
-// idempotency by client id and the live events around it.
 type PlatformMessagingSendUseCase struct {
 	platformOutbound
 	text *SendWhatsAppTextMessageUseCase
@@ -86,7 +83,6 @@ func (u *PlatformMessagingSendUseCase) sendOpen(ctx context.Context, conversatio
 	return u.deliverText(ctx, queued, conversation)
 }
 
-// deliverText sends a stored text row and finishes it as sent or failed.
 func (u *PlatformMessagingSendUseCase) deliverText(ctx context.Context, message domain.WhatsAppConversationMessage, conversation domain.WhatsAppConversation) error {
 	outbox, err := u.text.queueOutbox(conversation.TenantID, conversation.DriverPhone, message.Text)
 	if err != nil {

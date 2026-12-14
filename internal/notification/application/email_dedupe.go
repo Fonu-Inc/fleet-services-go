@@ -16,9 +16,6 @@ const (
 	DefaultEmailEventDedupeWindow = 24 * time.Hour
 )
 
-// EmailDeduper drops an email that already went to the same inbox: the same
-// content within window, or the same event id or caller key within eventWindow.
-// A store error lets the email through.
 type EmailDeduper struct {
 	claims      EventClaimStore
 	window      time.Duration
@@ -39,7 +36,6 @@ func NewEmailDeduper(claims EventClaimStore, window, eventWindow time.Duration, 
 	return &EmailDeduper{claims: claims, window: window, eventWindow: eventWindow, log: log}
 }
 
-// EmailContentKey is the same for the same recipient inbox, subject, body and attachments.
 func EmailContentKey(recipient, content string, attachments []domain.Attachment) string {
 	subject, body, _ := strings.Cut(content, "\n\n")
 	bodySum := sha256.Sum256([]byte(body))
@@ -51,7 +47,6 @@ func EmailContentKey(recipient, content string, attachments []domain.Attachment)
 	return "email-content:" + hex.EncodeToString(hash.Sum(nil))
 }
 
-// claimContent returns false when the email is a duplicate. release gives the claim back after a failed send.
 func (d *EmailDeduper) claimContent(ctx context.Context, kind, recipient, content string, attachments []domain.Attachment) (bool, func()) {
 	if d == nil {
 		return true, func() {}
@@ -83,7 +78,6 @@ func (d *EmailDeduper) claim(ctx context.Context, key string, ttl time.Duration,
 	return true, func() { _ = d.claims.Release(context.WithoutCancel(ctx), key) }
 }
 
-// HashRecipient lets logs tell recipients apart without holding the address.
 func HashRecipient(recipient string) string {
 	sum := sha256.Sum256([]byte(normalizeEmailAddress(recipient)))
 	return hex.EncodeToString(sum[:])[:16]

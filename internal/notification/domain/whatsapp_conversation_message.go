@@ -36,7 +36,6 @@ type WhatsAppConversationMessage struct {
 
 const WhatsAppMessageStatusScheduled = "scheduled"
 
-// ScheduledAt reads the send time of a scheduled message.
 func ScheduledAt(m WhatsAppConversationMessage) (time.Time, bool) {
 	raw, _ := m.Payload["scheduled_at"].(string)
 	at, err := time.Parse(time.RFC3339, raw)

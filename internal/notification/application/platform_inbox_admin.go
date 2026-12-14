@@ -14,7 +14,6 @@ const (
 	maxBulkConversations = 100
 )
 
-// InboxInputError is a request the staff can fix, so it is shown as is.
 type InboxInputError string
 
 func (e InboxInputError) Error() string { return string(e) }
@@ -37,8 +36,6 @@ const (
 	BulkMarkUnread = "unread"
 )
 
-// PlatformInboxAdmin changes the staff-owned side of a conversation: who has
-// it, where it stands, how it is tagged, and whether it counts as unread.
 type PlatformInboxAdmin struct {
 	repository PlatformInboxAdminRepository
 	notifier   *PlatformMessagingNotifier
@@ -115,8 +112,6 @@ func (u *PlatformInboxAdmin) view(ctx context.Context, conversation domain.Whats
 	return NewConversationView(conversation, u.clock.Now()), nil
 }
 
-// AddNote stores a private staff note in the thread. It is never sent to the
-// customer and does not change the conversation's last message.
 func (u *PlatformInboxAdmin) AddNote(ctx context.Context, conversationID, actorID, text string) (MessageView, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || utf8.RuneCountInString(text) > maxPlatformMessageText || hasDisallowedControl(text) {

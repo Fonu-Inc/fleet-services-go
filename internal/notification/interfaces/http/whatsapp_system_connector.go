@@ -16,16 +16,11 @@ import (
 
 const systemWhatsAppTemplatesPrefix = "/notify/system/whatsapp/templates/"
 
-// WithWhatsAppConnector attaches the number health actions: refresh,
-// resubscribe and register. Without it those routes answer unavailable and
-// reads return the stored account.
 func (h *Handler) WithWhatsAppConnector(connector *application.WhatsAppConnector) *Handler {
 	h.whatsAppConnector = connector
 	return h
 }
 
-// WithPlatformOutreach attaches template sends from the platform number and
-// template deletion.
 func (h *Handler) WithPlatformOutreach(outreach *application.PlatformTemplateSendUseCase, deleteTemplate *application.DeleteWhatsAppTemplateUseCase) *Handler {
 	h.platformOutreach = outreach
 	h.deleteWhatsAppTemplateUseCase = deleteTemplate
@@ -145,9 +140,6 @@ type outreachRequest struct {
 	Variables       map[string]string `json:"variables,omitempty"`
 }
 
-// systemWhatsAppOutreach sends an approved template from the platform number,
-// which is how staff start a conversation or reopen one past its 24-hour
-// window.
 func (h *Handler) systemWhatsAppOutreach(w http.ResponseWriter, r *http.Request) {
 	if !requirePlatformMessaging(w, r) {
 		return

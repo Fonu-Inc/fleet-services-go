@@ -54,8 +54,6 @@ type WhatsAppConnectionStep struct {
 	Error  string `json:"error,omitempty"`
 }
 
-// ConnectionSteps reads the four stages of a connection off the stored
-// account, so a read after the fact reports the same as the connect did.
 func (a WhatsAppAccount) ConnectionSteps() []WhatsAppConnectionStep {
 	return []WhatsAppConnectionStep{
 		a.tokenStep(),
@@ -106,8 +104,6 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-// MarshalJSON adds the connection steps; the sensitive fields stay out through
-// their json:"-" tags.
 func (a WhatsAppAccount) MarshalJSON() ([]byte, error) {
 	type plain WhatsAppAccount
 	return json.Marshal(struct {

@@ -61,8 +61,6 @@ func TestFleetWaybillClient_CaptureWaybillFromWhatsApp_Success(t *testing.T) {
 		t.Fatalf("expected a bearer token, got %q", gotAuthorization)
 	}
 
-	// The token is HMAC-signed with the shared secret, not opaque — a
-	// tenant-scoped claim inside it is what fleet's auth middleware trusts.
 	token := strings.TrimPrefix(gotAuthorization, "Bearer ")
 	parts := strings.Split(token, ".")
 	if len(parts) != 2 {

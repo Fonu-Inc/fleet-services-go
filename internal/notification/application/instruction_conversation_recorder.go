@@ -5,8 +5,6 @@ import (
 	"strings"
 )
 
-// JobInstructionTextRecord is a plain-text job instruction that went out inside
-// the 24h window, in the shape the conversation keeps for the template path.
 type JobInstructionTextRecord struct {
 	TenantID          string
 	JobID             string
@@ -21,17 +19,13 @@ type JobInstructionTextRecord struct {
 	DeliveryLocation  string
 	CargoDescription  string
 	Priority          string
-	// MessageID, when set, makes the conversation record idempotent.
-	MessageID string
+	MessageID         string
 }
 
 type instructionConversationRecorder interface {
 	RecordJobInstructionText(ctx context.Context, record JobInstructionTextRecord) error
 }
 
-// InstructionConversationRecorder stores a text instruction as a job_instruction
-// conversation message, so a driver's ARRIVED or ENROUTE reply and a failed
-// receipt can be tied back to the job.
 type InstructionConversationRecorder struct {
 	repository  WhatsAppConversationRepository
 	clock       Clock

@@ -42,9 +42,6 @@ func (p *DeliveryEventPublisher) PublishDeliveryUpdated(
 
 const platformMessagingTenant = "system"
 
-// PlatformMessagingEventPublisher sends inbox events for the realtime gateway.
-// The bus signs every envelope it publishes; the gateway verifies before it
-// forwards anything to staff.
 type PlatformMessagingEventPublisher struct {
 	bus   eventbus.EventBus
 	clock application.Clock
@@ -86,8 +83,6 @@ func (p *PlatformMessagingEventPublisher) publish(ctx context.Context, name stri
 	})
 }
 
-// toEventData goes through JSON so the envelope carries exactly the wire
-// shape, with only strings, booleans, null and whole numbers where possible.
 func toEventData(payload any) (map[string]any, error) {
 	raw, err := json.Marshal(payload)
 	if err != nil {

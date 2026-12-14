@@ -76,10 +76,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// These repositories are used throughout the wiring below. Creating them is
-	// cheap and does not touch the database; their EnsureSchema calls are
-	// collected so migrations and the safety net run as one startup step under
-	// the migration lock.
 	conversationRepository := infrastructure.NewPostgresWhatsAppConversationRepository(postgresDB)
 	whatsAppAccountRepository := infrastructure.NewPostgresWhatsAppAccountRepository(postgresDB)
 	pushDeviceRepository := infrastructure.NewPostgresPushDeviceRepository(postgresDB)
@@ -92,10 +88,6 @@ func main() {
 	voiceRepository := infrastructure.NewPostgresVoiceRepository(postgresDB)
 	deadLetterRepository := infrastructure.NewPostgresDeadLetterRepository(postgresDB)
 
-	// The first two EnsureSchema calls are fatal; the rest are logged and the
-	// service continues without that feature, as before. The instruction
-	// outcomes repository is cleared on failure because its wiring treats nil
-	// as unavailable.
 	ensureSchema := func(ctx context.Context) error {
 		fatal := []struct {
 			event  string
@@ -132,8 +124,6 @@ func main() {
 			instructionOutcomes = nil
 		}
 		if deadLetterRepository != nil {
-			// A failed dead-letter schema is best-effort: the staff routes are
-			// turned off, the service is not.
 			if err := deadLetterRepository.EnsureSchema(ctx); err != nil {
 				log.Error("dead_letter_schema_failed", "error", err)
 				deadLetterRepository = nil
@@ -142,10 +132,7 @@ func main() {
 		return nil
 	}
 
-	// Schema migrations and EnsureSchema run under the same advisory lock, so
-	// two replicas starting together cannot apply DDL to the same tables at the
-	// same time. A migration failure is fatal: the repositories that follow
-	// assume the migrated schema.
+	// Migrations run under the advisory lock so replicas starting together never apply DDL concurrently.
 	if cfg.MigrateOnStart {
 		if err := migrate.UpWithCallback(ctx, postgresDB, "notification", migrations.Notification(), migrate.Options{
 			LockID:      migrate.LockIDSharedPostgres,
@@ -365,8 +352,6 @@ func main() {
 		WithChannels(notificationPreferences, whatsAppAccountRepository)
 	adminInbox := infrastructure.NewAuthAdminInbox(cfg.AuthServiceURL, serviceCaller, nil)
 	dispatchAlertUseCase := application.NewDispatchAlertUseCase(alertSettingsReader, sendMessageUseCase, adminInbox, eventClaims, log)
-	// Platform alerts ride the system tenant, so they are a separate subject
-	// from a tenant's own notifications and a separate consumer.
 	if _, alertSubErr := bus.Subscribe(ctx, "tm.system.alert.raised", "platform-alerts", verified(dispatchAlertUseCase.Handle)); alertSubErr != nil {
 		log.Error("platform_alert_subscribe_failed", "error", alertSubErr)
 	}
@@ -381,7 +366,6 @@ func main() {
 		log.Error("job_offer_responded_subscribe_failed", "error", subErr.Error())
 	}
 
-	// Wired without a push provider too: alert SMS rides the same fanout.
 	var fanoutDevices application.PushDeviceRepository = pushDeviceRepository
 	if pushProvider == nil {
 		fanoutDevices = noPushDevices{pushDeviceRepository}
@@ -434,8 +418,6 @@ func main() {
 		campaignRepository,
 		suppressionRepository,
 		messageProvider,
-		// WhatsApp goes out as a template, which is the only path that returns
-		// a provider message id for later receipts to match on.
 		whatsAppMessageProvider,
 		cfg.WhatsAppTemplateLanguage,
 		usageCharger,
@@ -444,17 +426,10 @@ func main() {
 	listCampaignsUseCase := application.NewListCampaignsUseCase(campaignRepository)
 	suppressRecipientUseCase := application.NewSuppressRecipientUseCase(suppressionRepository)
 
-	// Delivery and read receipts already arrive on the WhatsApp webhook, so
-	// campaign recipients are updated from the same place rather than a second
-	// stream of the same events.
 	handleWhatsAppWebhookUseCase = handleWhatsAppWebhookUseCase.WithCampaignReceipts(
 		application.NewApplyCampaignReceiptUseCase(campaignRepository, clock),
 	)
 
-	// An inbound photo that is not a driver-status reply becomes a waybill in
-	// fleet. Reuses the same provider that already downloads/sends WhatsApp
-	// media, and the same internal-service-token pattern dispatch uses to call
-	// fleet.
 	fleetWaybillClient := infrastructure.NewFleetWaybillClient(cfg.FleetServiceURL, serviceCaller, nil)
 	handleWhatsAppWebhookUseCase = handleWhatsAppWebhookUseCase.WithAccountRefresher(whatsAppConnector)
 	handleWhatsAppWebhookUseCase = handleWhatsAppWebhookUseCase.WithWaybillCapture(
@@ -579,7 +554,6 @@ func main() {
 		"dispatch": "DISPATCHER",
 	}), userTokens)
 	handlerWithAuth = httpx.WithErrorAlerts(handlerWithAuth, alert.NewNtfyClient(cfg.NtfyErrorTopicURL, cfg.NtfyErrorAuthToken), httpx.NewRecentRequests(3), cfg.ServiceName)
-	// Kong answers CORS in every deployed environment.
 	var handlerWithCORS http.Handler = handlerWithAuth
 	if cfg.CORSEnabled {
 		handlerWithCORS = httpx.WithCORS(handlerWithCORS, cfg.CORSOrigins)

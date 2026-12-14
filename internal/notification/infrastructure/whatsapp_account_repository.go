@@ -152,9 +152,6 @@ RETURNING ` + whatsAppAccountColumns
 	return stored, nil
 }
 
-// UpdateAccountStatus rewrites only what a status check learns. It matches the
-// phone number too, so a check that raced a reconnect to another number
-// changes nothing.
 func (r *PostgresWhatsAppAccountRepository) UpdateAccountStatus(ctx context.Context, account domain.WhatsAppAccount) error {
 	account = normalizeWhatsAppAccount(account)
 	_, err := r.db.ExecContext(ctx, `

@@ -10,9 +10,6 @@ import (
 	httpx "github.com/truckmoov/services-go/pkg/http"
 )
 
-// PlatformInboxTools are the staff actions beyond reading: owning a
-// conversation, notes, attachments, scheduled sends, retries and canned
-// replies.
 type PlatformInboxTools struct {
 	Admin     *application.PlatformInboxAdmin
 	Media     *application.PlatformMediaSendUseCase
@@ -249,7 +246,6 @@ var inlineMediaTypes = map[string]bool{
 	"video/mp4": true, "video/3gpp": true,
 }
 
-// Only types a browser shows harmlessly are inline; everything else downloads.
 func mediaDisposition(contentType, filename string) string {
 	kind := "attachment"
 	if inlineMediaTypes[strings.ToLower(strings.TrimSpace(strings.SplitN(contentType, ";", 2)[0]))] {

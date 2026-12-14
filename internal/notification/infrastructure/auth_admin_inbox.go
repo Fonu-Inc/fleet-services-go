@@ -18,8 +18,6 @@ const adminInboxRequestTimeout = 5 * time.Second
 
 var ErrAdminInboxNotConfigured = errors.New("admin inbox is not configured")
 
-// AuthAdminInbox records in-app platform alerts in the auth service, which
-// serves them to the admin portal's notification centre.
 type AuthAdminInbox struct {
 	baseURL    string
 	caller     *identity.Caller

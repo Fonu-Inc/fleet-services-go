@@ -9,15 +9,10 @@ import (
 )
 
 const (
-	dueCampaignPage = 100
-	// interruptedRetryDelay is how long an interrupted recipient waits before
-	// its one automatic retry, so a slow provider has time to confirm first.
+	dueCampaignPage       = 100
 	interruptedRetryDelay = 15 * time.Minute
 )
 
-// CampaignRunner starts every campaign that is due, whichever tenant owns it,
-// charging each tenant's wallet through the normal send rules. Replicas can
-// all run it: the claim inside Execute lets exactly one of them win a campaign.
 type CampaignRunner struct {
 	repository CampaignRepository
 	send       *SendCampaignUseCase
@@ -28,7 +23,6 @@ func NewCampaignRunner(repository CampaignRepository, send *SendCampaignUseCase,
 	return &CampaignRunner{repository: repository, send: send, clock: clock}
 }
 
-// RunDue returns how many campaigns this call started.
 func (r *CampaignRunner) RunDue(ctx context.Context) (int, error) {
 	now := r.clock.Now()
 	due, err := r.repository.ListDueCampaigns(ctx, now, now.Add(-campaignStaleAfter), dueCampaignPage)
@@ -48,10 +42,6 @@ func (r *CampaignRunner) RunDue(ctx context.Context) (int, error) {
 	return started, failures
 }
 
-// RetryInterrupted sends once more to recipients a dead run left unconfirmed,
-// when no provider message id was ever reported for them. It returns how many
-// campaigns it retried for. Anything that fails again stays failed, for an
-// operator to retry.
 func (r *CampaignRunner) RetryInterrupted(ctx context.Context) (int, error) {
 	now := r.clock.Now()
 	claimed, err := r.repository.ClaimInterruptedForRetry(ctx, now.Add(-interruptedRetryDelay), now, dueCampaignPage)
@@ -72,9 +62,6 @@ func (r *CampaignRunner) RetryInterrupted(ctx context.Context) (int, error) {
 	return retried, failures
 }
 
-// givesRetryBack is whether a retry that did not run leaves the recipient its
-// automatic retry. A cancelled or deleted campaign and a refused wallet are
-// final answers.
 func givesRetryBack(err error) bool {
 	return !errors.Is(err, ErrCampaignCancelled) && !errors.Is(err, ErrCampaignNotFound) && !errors.Is(err, ErrInsufficientFunds)
 }

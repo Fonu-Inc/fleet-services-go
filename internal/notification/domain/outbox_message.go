@@ -24,11 +24,8 @@ type OutboxMessage struct {
 	Retries           int
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
-	// ContentType is "" for plain text or ContentTypeHTML.
-	ContentType string `json:",omitempty"`
-	// Masked means Content had a one-time code replaced by OTPMask, so the
-	// stored text can never be sent again.
-	Masked bool `json:",omitempty"`
+	ContentType       string `json:",omitempty"`
+	Masked            bool   `json:",omitempty"`
 }
 
 func NewOutboxMessage(params OutboxMessage) (OutboxMessage, error) {

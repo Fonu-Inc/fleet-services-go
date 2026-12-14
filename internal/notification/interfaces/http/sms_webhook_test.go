@@ -101,8 +101,6 @@ func TestSMSWebhookAcceptsTheBodyShapesDotgoSends(t *testing.T) {
 	}
 }
 
-// Dotgo does not sign its callbacks, so the token in the URL is the only thing
-// standing between a stranger and the delivery status of real messages.
 func TestSMSWebhookRefusesARequestWithoutTheToken(t *testing.T) {
 	targets := map[string]string{
 		"no token":    "/notify/sms/webhook",
@@ -163,8 +161,6 @@ func TestSMSWebhookRejectsWhatItCannotRead(t *testing.T) {
 func TestSMSWebhookIsPublicInTheRouteTable(t *testing.T) {
 	handler, _, _, _, _, _, _ := notificationHandlerForTests(t)
 
-	// No bearer token: the route is reached by Dotgo, and the token in the
-	// query is what it is checked with. It must not be swallowed by auth.
 	req := httptest.NewRequest(http.MethodPost, "/notify/sms/webhook?token=anything", strings.NewReader(`{}`))
 	res := httptest.NewRecorder()
 	handler.ServeHTTP(res, req)
