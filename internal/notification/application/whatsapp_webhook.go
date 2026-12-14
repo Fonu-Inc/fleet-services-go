@@ -84,145 +84,163 @@ func (u *HandleWhatsAppWebhookUseCase) Execute(ctx context.Context, command Hand
 	for _, entry := range payload.Entry {
 		for _, change := range entry.Changes {
 			u.refreshAccountOnChange(ctx, entry.ID, change.Field)
-			contactNames := map[string]string{}
-			for _, contact := range change.Value.Contacts {
-				waID := normalizeConversationPhone(contact.WAID)
-				if waID == "" {
-					continue
-				}
-				contactNames[waID] = strings.TrimSpace(contact.Profile.Name)
-			}
-			for _, status := range change.Value.Statuses {
-				handled, err := u.applyWebhookStatus(ctx, status)
-				if err != nil {
-					return processed, err
-				}
-				processed += handled
-			}
-			for _, message := range change.Value.Messages {
-				if u.alreadyStored(ctx, message.ID) {
-					continue
-				}
-				conversation, ok, err := resolveWebhookConversation(ctx, u.repository, u.accountRepository, strings.TrimSpace(change.Value.Metadata.PhoneNumberID), message)
-				if err != nil {
-					return processed, err
-				}
-				if !ok {
-					conversation, ok, err = u.openSystemConversation(ctx, strings.TrimSpace(change.Value.Metadata.PhoneNumberID), message)
-					if err != nil {
-						return processed, err
-					}
-				}
-				if !ok {
-					u.logDroppedInbound(ctx, strings.TrimSpace(change.Value.Metadata.PhoneNumberID))
-					continue
-				}
-
-				receivedAt := parseWebhookTimestamp(message.Timestamp, u.clock.Now())
-				wasLocked := conversation.IsLocked(receivedAt)
-				preview, messageType, mediaType, mediaID, mediaLink, caption, payloadMap := extractWebhookMessageDetails(message)
-				fromPhone := normalizeConversationPhone(message.From)
-				if name := contactNames[fromPhone]; strings.TrimSpace(name) != "" && strings.TrimSpace(conversation.DriverName) == "" {
-					conversation.DriverName = strings.TrimSpace(name)
-				}
-				conversation.LastInboundMessageAt = timePointer(receivedAt)
-				conversation.WindowExpiresAt = timePointer(receivedAt.Add(whatsAppConversationWindow))
-				conversation.LastMessageAt = timePointer(receivedAt)
-				conversation.LastMessagePreview = preview
-				conversation.LastMessageDirection = domain.WhatsAppDirectionInbound
-				conversation.LastMessageType = messageType
-				conversation.UpdatedAt = receivedAt.UTC()
-				savedConversation, err := u.repository.SaveConversation(ctx, conversation)
-				if err != nil {
-					return processed, err
-				}
-
-				messageRecord, err := u.repository.SaveMessage(ctx, domain.WhatsAppConversationMessage{
-					ID:                u.idGenerator.New("wam"),
-					TenantID:          savedConversation.TenantID,
-					ConversationID:    savedConversation.ID,
-					ProviderMessageID: strings.TrimSpace(message.ID),
-					Direction:         domain.WhatsAppDirectionInbound,
-					MessageType:       messageType,
-					Status:            "received",
-					FromPhone:         fromPhone,
-					ToPhone:           strings.TrimSpace(change.Value.Metadata.DisplayPhoneNumber),
-					Text:              preview,
-					MediaType:         mediaType,
-					MediaID:           mediaID,
-					MediaLink:         mediaLink,
-					Caption:           caption,
-					Payload:           payloadMap,
-					CreatedAt:         receivedAt.UTC(),
-					UpdatedAt:         receivedAt.UTC(),
-				})
-				if err != nil {
-					return processed, err
-				}
-				if keyword, ok := extractDriverStatusKeyword(message, preview, payloadMap); ok {
-					updatedMessage, handleErr := u.recordDriverStatusRequestFromWebhook(
-						ctx,
-						savedConversation,
-						messageRecord,
-						keyword,
-						preview,
-						firstNonEmpty(messageContextID(message), ""),
-						receivedAt,
-					)
-					if handleErr == nil {
-						messageRecord = updatedMessage
-					}
-				} else if strings.EqualFold(mediaType, "image") && strings.TrimSpace(mediaID) != "" {
-					u.captureWaybillFromMessage(ctx, savedConversation.TenantID, mediaID, fromPhone, receivedAt)
-				}
-				u.platform.MessageCreated(ctx, messageRecord)
-				u.platform.ConversationUpdated(ctx, savedConversation)
-				u.publishActivity(ctx, activitylog.PublishCommand{
-					TenantID:   savedConversation.TenantID,
-					Service:    "notification",
-					Action:     "whatsapp.message.received",
-					EntityType: "message",
-					EntityID:   messageRecord.ID,
-					Summary:    "Driver replied on WhatsApp",
-					ActorID:    firstNonEmpty(fromPhone, savedConversation.DriverPhone),
-					ActorRole:  "driver",
-					OccurredAt: receivedAt,
-					Metadata: map[string]any{
-						"conversation_id":     savedConversation.ID,
-						"provider_message_id": messageRecord.ProviderMessageID,
-						"from_phone":          fromPhone,
-						"message_type":        messageType,
-						"preview":             preview,
-					},
-				})
-				if wasLocked {
-					windowExpiresAt := ""
-					if savedConversation.WindowExpiresAt != nil {
-						windowExpiresAt = savedConversation.WindowExpiresAt.UTC().Format(time.RFC3339)
-					}
-					u.publishActivity(ctx, activitylog.PublishCommand{
-						TenantID:   savedConversation.TenantID,
-						Service:    "notification",
-						Action:     "whatsapp.conversation.window.opened",
-						EntityType: "conversation",
-						EntityID:   savedConversation.ID,
-						Summary:    "WhatsApp conversation opened by driver reply",
-						ActorID:    firstNonEmpty(fromPhone, savedConversation.DriverPhone),
-						ActorRole:  "driver",
-						OccurredAt: receivedAt,
-						Metadata: map[string]any{
-							"driver_phone":        savedConversation.DriverPhone,
-							"window_expires_at":   windowExpiresAt,
-							"source_message_id":   messageRecord.ID,
-							"provider_message_id": messageRecord.ProviderMessageID,
-						},
-					})
-				}
-				processed++
+			handled, err := u.handleChange(ctx, change)
+			processed += handled
+			if err != nil {
+				return processed, err
 			}
 		}
 	}
 	return processed, nil
+}
+
+func (u *HandleWhatsAppWebhookUseCase) handleChange(ctx context.Context, change whatsAppWebhookChange) (int, error) {
+	contactNames := map[string]string{}
+	for _, contact := range change.Value.Contacts {
+		if waID := normalizeConversationPhone(contact.WAID); waID != "" {
+			contactNames[waID] = strings.TrimSpace(contact.Profile.Name)
+		}
+	}
+	processed := 0
+	for _, status := range change.Value.Statuses {
+		handled, err := u.applyWebhookStatus(ctx, status)
+		if err != nil {
+			return processed, err
+		}
+		processed += handled
+	}
+	for _, message := range change.Value.Messages {
+		stored, err := u.handleInbound(ctx, change.Value.Metadata, message, contactNames)
+		if err != nil {
+			return processed, err
+		}
+		if stored {
+			processed++
+		}
+	}
+	return processed, nil
+}
+
+func (u *HandleWhatsAppWebhookUseCase) handleInbound(ctx context.Context, metadata whatsAppWebhookMetadata, message whatsAppWebhookMessage, contactNames map[string]string) (bool, error) {
+	if u.alreadyStored(ctx, message.ID) {
+		return false, nil
+	}
+	phoneNumberID := strings.TrimSpace(metadata.PhoneNumberID)
+	conversation, ok, err := resolveWebhookConversation(ctx, u.repository, u.accountRepository, phoneNumberID, message)
+	if err != nil {
+		return false, err
+	}
+	if !ok {
+		conversation, ok, err = u.openSystemConversation(ctx, phoneNumberID, message)
+		if err != nil {
+			return false, err
+		}
+	}
+	if !ok {
+		u.logDroppedInbound(ctx, phoneNumberID)
+		return false, nil
+	}
+
+	receivedAt := parseWebhookTimestamp(message.Timestamp, u.clock.Now())
+	wasLocked := conversation.IsLocked(receivedAt)
+	preview, messageType, mediaType, mediaID, mediaLink, caption, payloadMap := extractWebhookMessageDetails(message)
+	fromPhone := normalizeConversationPhone(message.From)
+	if name := strings.TrimSpace(contactNames[fromPhone]); name != "" && strings.TrimSpace(conversation.DriverName) == "" {
+		conversation.DriverName = name
+	}
+	conversation.LastInboundMessageAt = timePointer(receivedAt)
+	conversation.WindowExpiresAt = timePointer(receivedAt.Add(whatsAppConversationWindow))
+	conversation.LastMessageAt = timePointer(receivedAt)
+	conversation.LastMessagePreview = preview
+	conversation.LastMessageDirection = domain.WhatsAppDirectionInbound
+	conversation.LastMessageType = messageType
+	conversation.UpdatedAt = receivedAt.UTC()
+	savedConversation, err := u.repository.SaveConversation(ctx, conversation)
+	if err != nil {
+		return false, err
+	}
+
+	messageRecord, err := u.repository.SaveMessage(ctx, domain.WhatsAppConversationMessage{
+		ID:                u.idGenerator.New("wam"),
+		TenantID:          savedConversation.TenantID,
+		ConversationID:    savedConversation.ID,
+		ProviderMessageID: strings.TrimSpace(message.ID),
+		Direction:         domain.WhatsAppDirectionInbound,
+		MessageType:       messageType,
+		Status:            "received",
+		FromPhone:         fromPhone,
+		ToPhone:           strings.TrimSpace(metadata.DisplayPhoneNumber),
+		Text:              preview,
+		MediaType:         mediaType,
+		MediaID:           mediaID,
+		MediaLink:         mediaLink,
+		Caption:           caption,
+		Payload:           payloadMap,
+		CreatedAt:         receivedAt.UTC(),
+		UpdatedAt:         receivedAt.UTC(),
+	})
+	if err != nil {
+		return false, err
+	}
+	if keyword, ok := extractDriverStatusKeyword(message, preview, payloadMap); ok {
+		updatedMessage, err := u.recordDriverStatusRequestFromWebhook(ctx, savedConversation, messageRecord, keyword, preview, messageContextID(message), receivedAt)
+		if err == nil {
+			messageRecord = updatedMessage
+		}
+		warnOnError("driver_status_request_failed", err, "message_id", messageRecord.ID)
+	} else if strings.EqualFold(mediaType, "image") && strings.TrimSpace(mediaID) != "" {
+		u.captureWaybillFromMessage(ctx, savedConversation.TenantID, mediaID, fromPhone, receivedAt)
+	}
+	u.platform.MessageCreated(ctx, messageRecord)
+	u.platform.ConversationUpdated(ctx, savedConversation)
+	u.announceInbound(ctx, savedConversation, messageRecord, fromPhone, messageType, preview, receivedAt, wasLocked)
+	return true, nil
+}
+
+func (u *HandleWhatsAppWebhookUseCase) announceInbound(ctx context.Context, conversation domain.WhatsAppConversation, message domain.WhatsAppConversationMessage, fromPhone, messageType, preview string, receivedAt time.Time, wasLocked bool) {
+	actorID := firstNonEmpty(fromPhone, conversation.DriverPhone)
+	u.publishActivity(ctx, activitylog.PublishCommand{
+		TenantID:   conversation.TenantID,
+		Service:    "notification",
+		Action:     "whatsapp.message.received",
+		EntityType: "message",
+		EntityID:   message.ID,
+		Summary:    "Driver replied on WhatsApp",
+		ActorID:    actorID,
+		ActorRole:  "driver",
+		OccurredAt: receivedAt,
+		Metadata: map[string]any{
+			"conversation_id":     conversation.ID,
+			"provider_message_id": message.ProviderMessageID,
+			"from_phone":          fromPhone,
+			"message_type":        messageType,
+			"preview":             preview,
+		},
+	})
+	if !wasLocked {
+		return
+	}
+	windowExpiresAt := ""
+	if conversation.WindowExpiresAt != nil {
+		windowExpiresAt = conversation.WindowExpiresAt.UTC().Format(time.RFC3339)
+	}
+	u.publishActivity(ctx, activitylog.PublishCommand{
+		TenantID:   conversation.TenantID,
+		Service:    "notification",
+		Action:     "whatsapp.conversation.window.opened",
+		EntityType: "conversation",
+		EntityID:   conversation.ID,
+		Summary:    "WhatsApp conversation opened by driver reply",
+		ActorID:    actorID,
+		ActorRole:  "driver",
+		OccurredAt: receivedAt,
+		Metadata: map[string]any{
+			"driver_phone":        conversation.DriverPhone,
+			"window_expires_at":   windowExpiresAt,
+			"source_message_id":   message.ID,
+			"provider_message_id": message.ProviderMessageID,
+		},
+	})
 }
 
 func (u *HandleWhatsAppWebhookUseCase) publishActivity(ctx context.Context, command activitylog.PublishCommand) {
@@ -256,25 +274,29 @@ func (u *HandleWhatsAppWebhookUseCase) openSystemConversation(ctx context.Contex
 
 type whatsAppWebhookPayload struct {
 	Entry []struct {
-		ID      string `json:"id"`
-		Changes []struct {
-			Field string `json:"field"`
-			Value struct {
-				Metadata struct {
-					DisplayPhoneNumber string `json:"display_phone_number"`
-					PhoneNumberID      string `json:"phone_number_id"`
-				} `json:"metadata"`
-				Contacts []struct {
-					Profile struct {
-						Name string `json:"name"`
-					} `json:"profile"`
-					WAID string `json:"wa_id"`
-				} `json:"contacts"`
-				Messages []whatsAppWebhookMessage `json:"messages"`
-				Statuses []whatsAppWebhookStatus  `json:"statuses"`
-			} `json:"value"`
-		} `json:"changes"`
+		ID      string                  `json:"id"`
+		Changes []whatsAppWebhookChange `json:"changes"`
 	} `json:"entry"`
+}
+
+type whatsAppWebhookChange struct {
+	Field string `json:"field"`
+	Value struct {
+		Metadata whatsAppWebhookMetadata `json:"metadata"`
+		Contacts []struct {
+			Profile struct {
+				Name string `json:"name"`
+			} `json:"profile"`
+			WAID string `json:"wa_id"`
+		} `json:"contacts"`
+		Messages []whatsAppWebhookMessage `json:"messages"`
+		Statuses []whatsAppWebhookStatus  `json:"statuses"`
+	} `json:"value"`
+}
+
+type whatsAppWebhookMetadata struct {
+	DisplayPhoneNumber string `json:"display_phone_number"`
+	PhoneNumberID      string `json:"phone_number_id"`
 }
 
 type whatsAppWebhookMessage struct {
