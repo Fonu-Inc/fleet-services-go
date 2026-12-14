@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"sort"
 	"sync"
 	"time"
@@ -37,8 +38,10 @@ func NewPostgresQuarantineRepository(db *sql.DB) *PostgresQuarantineRepository {
 }
 
 func (r *PostgresQuarantineRepository) EnsureSchema(ctx context.Context) error {
-	_, err := r.db.ExecContext(ctx, quarantineSchema)
-	return err
+	if _, err := r.db.ExecContext(ctx, quarantineSchema); err != nil {
+		return fmt.Errorf("create tracking_quarantine: %w", err)
+	}
+	return nil
 }
 
 func (r *PostgresQuarantineRepository) Record(ctx context.Context, imei string, count int, at time.Time) error {
@@ -61,7 +64,7 @@ LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	devices := []application.QuarantinedDevice{}
 	for rows.Next() {
 		var device application.QuarantinedDevice
@@ -85,7 +88,11 @@ func (r *PostgresQuarantineRepository) SetStatus(ctx context.Context, imei, stat
 	if err != nil {
 		return err
 	}
-	if changed, _ := result.RowsAffected(); changed > 0 {
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("quarantine status rows affected: %w", err)
+	}
+	if changed > 0 {
 		return nil
 	}
 	return r.explainRefusal(ctx, imei, status)
@@ -128,7 +135,7 @@ func (r *PostgresQuarantineRepository) BlockedIMEIs(ctx context.Context) ([]stri
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	imeis := []string{}
 	for rows.Next() {
 		var imei string
@@ -149,7 +156,10 @@ WHERE status <> $1
 	if err != nil {
 		return 0, err
 	}
-	removed, _ := result.RowsAffected()
+	removed, err := result.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("quarantine prune rows affected: %w", err)
+	}
 	return int(removed), nil
 }
 

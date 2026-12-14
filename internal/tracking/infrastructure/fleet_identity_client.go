@@ -32,8 +32,6 @@ func (r identityRow) toIdentity() application.DeviceIdentity {
 	}
 }
 
-// FleetIdentityClient reads fleet's device identities: the full snapshot, page
-// by page, and a single lookup for one IMEI.
 type FleetIdentityClient struct {
 	fleetURL string
 	getter   serviceGetter
@@ -41,8 +39,8 @@ type FleetIdentityClient struct {
 
 func NewFleetIdentityClient(fleetURL string, caller *identity.Caller) *FleetIdentityClient {
 	return &FleetIdentityClient{
-		fleetURL: strings.TrimRight(strings.TrimSpace(fleetURL), "/"),
-		getter:   serviceGetter{caller: caller, client: &http.Client{Timeout: snapshotTimeout}},
+		fleetURL: trimURL(fleetURL),
+		getter:   newServiceGetter(caller, snapshotTimeout),
 	}
 }
 

@@ -73,7 +73,6 @@ func (r *RedisLatestLocationRepository) Save(location application.LatestLocation
 	if err != nil {
 		return fmt.Errorf("marshal latest location: %w", err)
 	}
-	// One connection, one RTT for snapshot + index membership.
 	_, err = r.store.Pipeline(
 		[]string{"SET", redisLatestLocationKey(location.TenantID, location.VehicleID), string(payload), "EX", strconv.Itoa(r.ttlSeconds)},
 		[]string{"SADD", redisLatestLocationIndexKey(location.TenantID), location.VehicleID},

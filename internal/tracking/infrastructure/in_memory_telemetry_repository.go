@@ -9,7 +9,6 @@ import (
 	"github.com/truckmoov/services-go/internal/tracking/application"
 )
 
-// InMemoryTelemetryRepository is a test/dev TelemetryStore with no external deps.
 type InMemoryTelemetryRepository struct {
 	mu      sync.RWMutex
 	samples []application.TelemetrySample

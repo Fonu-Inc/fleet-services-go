@@ -371,8 +371,8 @@ func TestHandler_VehicleHistoryWithNoPointsIsAnEmptyArray(t *testing.T) {
 
 type fakeVehicleScope struct{ ids []string }
 
-func (f fakeVehicleScope) VehicleScope(context.Context, string, string) ([]string, bool, error) {
-	return f.ids, false, nil
+func (f fakeVehicleScope) VehicleScope(context.Context, string, string) ([]string, error) {
+	return f.ids, nil
 }
 
 func TestHandler_OwnerOperatorSeesOnlyOwnedVehicles(t *testing.T) {

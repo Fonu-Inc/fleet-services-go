@@ -64,8 +64,7 @@ func (r *RedisIMEIResolver) Resolve(imei string) (*application.DeviceIdentity, e
 	return &identity, nil
 }
 
-// read slides the expiry on every hit, so a device that keeps reporting never
-// ages out of the cache just because fleet has had nothing new to say about it.
+// read slides the expiry so a device that keeps reporting never ages out of the cache.
 func (r *RedisIMEIResolver) read(key string) ([]byte, bool, error) {
 	if r.ttlSeconds > 0 {
 		return r.store.GetEX(key, r.ttlSeconds)

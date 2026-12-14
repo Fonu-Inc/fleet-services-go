@@ -7,12 +7,10 @@ import (
 	"github.com/truckmoov/services-go/internal/tracking/application"
 )
 
-// OrderedAsyncHistoryRepository takes history Append off the ingest hot path
-// while preserving newest-first order per vehicle: each key has one worker
-// that drains a buffered channel in call order.
+// OrderedAsyncHistoryRepository keeps per-vehicle order with one draining worker per vehicle.
 type OrderedAsyncHistoryRepository struct {
 	inner   application.LocationHistoryRepository
-	queues  sync.Map // string -> *historyQueue
+	queues  sync.Map
 	log     *slog.Logger
 	bufSize int
 }

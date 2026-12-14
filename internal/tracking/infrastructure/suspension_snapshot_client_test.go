@@ -23,7 +23,7 @@ func snapshotCaller(t *testing.T) *identity.Caller {
 
 func TestSuspensionSnapshotClient_LoadsTenantsAndPagedDevices(t *testing.T) {
 	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":{"tenants":[{"tenantId":"t1"},{"tenantId":"t2"}]}}`)
+		_, _ = fmt.Fprint(w, `{"data":{"tenants":[{"tenantId":"t1"},{"tenantId":"t2"}]}}`)
 	}))
 	defer auth.Close()
 	fleet := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -32,10 +32,10 @@ func TestSuspensionSnapshotClient_LoadsTenantsAndPagedDevices(t *testing.T) {
 			return
 		}
 		if r.URL.Query().Get("cursor") == "" {
-			fmt.Fprint(w, `{"data":{"devices":[{"imei":"111"}],"nextCursor":"c2"}}`)
+			_, _ = fmt.Fprint(w, `{"data":{"devices":[{"imei":"111"}],"nextCursor":"c2"}}`)
 			return
 		}
-		fmt.Fprint(w, `{"devices":[{"imei":"222"}],"nextCursor":null}`)
+		_, _ = fmt.Fprint(w, `{"devices":[{"imei":"222"}],"nextCursor":null}`)
 	}))
 	defer fleet.Close()
 
@@ -50,7 +50,7 @@ func TestSuspensionSnapshotClient_LoadsTenantsAndPagedDevices(t *testing.T) {
 
 func TestSuspensionSnapshotClient_ErrorsWhenEitherSourceFails(t *testing.T) {
 	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"data":{"tenants":[],"devices":[]}}`)
+		_, _ = fmt.Fprint(w, `{"data":{"tenants":[],"devices":[]}}`)
 	}))
 	defer ok.Close()
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

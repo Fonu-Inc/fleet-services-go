@@ -22,15 +22,15 @@ func TestFleetLiveScopeClient_FailsClosed(t *testing.T) {
 	}
 	for _, tc := range cases {
 		fleet := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			fmt.Fprint(w, tc.body)
+			_, _ = fmt.Fprint(w, tc.body)
 		}))
-		ids, whole, err := NewFleetLiveScopeClient(fleet.URL, snapshotCaller(t)).VehicleScope(context.Background(), "t1", "u1")
+		ids, err := NewFleetLiveScopeClient(fleet.URL, snapshotCaller(t)).VehicleScope(context.Background(), "t1", "u1")
 		fleet.Close()
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
-		if whole || len(ids) != tc.owned {
-			t.Errorf("%s: got ids=%v whole=%v, want %d owned and not whole", tc.name, ids, whole, tc.owned)
+		if len(ids) != tc.owned {
+			t.Errorf("%s: got ids=%v, want %d owned", tc.name, ids, tc.owned)
 		}
 	}
 }

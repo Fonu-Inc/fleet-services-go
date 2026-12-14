@@ -64,8 +64,7 @@ func (p *EventPublisher) PublishLocationUpdate(ctx context.Context, event domain
 	return ack()
 }
 
-// BeginLocationUpdate starts a core-NATS publish (Flush ack) so Redis work can
-// overlap; JetStream is best-effort async for durable consumers.
+// BeginLocationUpdate starts the publish so the caller's Redis writes overlap the ack.
 func (p *EventPublisher) BeginLocationUpdate(ctx context.Context, event domain.LocationUpdate) (func() error, error) {
 	envelope := p.locationEnvelope(event)
 	if bp, ok := p.bus.(beginCorePublisher); ok {

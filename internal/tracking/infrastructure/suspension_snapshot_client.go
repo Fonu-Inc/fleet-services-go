@@ -2,10 +2,7 @@ package infrastructure
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -18,7 +15,6 @@ const (
 	snapshotTimeout  = 5 * time.Second
 	snapshotPageSize = 5000
 	snapshotMaxPages = 1000
-	snapshotMaxBody  = 16 * 1024 * 1024
 )
 
 type SuspensionSnapshotClient struct {
@@ -27,23 +23,11 @@ type SuspensionSnapshotClient struct {
 	getter   serviceGetter
 }
 
-type serviceGetter struct {
-	caller *identity.Caller
-	client *http.Client
-}
-
-type statusError struct {
-	callee string
-	status int
-}
-
-func (e *statusError) Error() string { return fmt.Sprintf("%s answered %d", e.callee, e.status) }
-
 func NewSuspensionSnapshotClient(authURL, fleetURL string, caller *identity.Caller) *SuspensionSnapshotClient {
 	return &SuspensionSnapshotClient{
-		authURL:  strings.TrimRight(strings.TrimSpace(authURL), "/"),
-		fleetURL: strings.TrimRight(strings.TrimSpace(fleetURL), "/"),
-		getter:   serviceGetter{caller: caller, client: &http.Client{Timeout: snapshotTimeout}},
+		authURL:  trimURL(authURL),
+		fleetURL: trimURL(fleetURL),
+		getter:   newServiceGetter(caller, snapshotTimeout),
 	}
 }
 
@@ -59,7 +43,7 @@ func (c *SuspensionSnapshotClient) Load(ctx context.Context) (application.Suspen
 	return application.SuspensionSnapshot{Tenants: tenants, IMEIs: imeis, OwnerOperators: owners}, nil
 }
 
-func (c *SuspensionSnapshotClient) loadTenants(ctx context.Context) (map[string]struct{}, map[string]struct{}, error) {
+func (c *SuspensionSnapshotClient) loadTenants(ctx context.Context) (tenants, owners map[string]struct{}, err error) {
 	var page struct {
 		Tenants []struct {
 			TenantID string `json:"tenantId"`
@@ -69,17 +53,13 @@ func (c *SuspensionSnapshotClient) loadTenants(ctx context.Context) (map[string]
 	if err := c.getter.get(ctx, c.authURL+"/auth/internal/suspensions", "auth", &page); err != nil {
 		return nil, nil, err
 	}
-	tenants := make(map[string]struct{}, len(page.Tenants))
+	tenants = make(map[string]struct{}, len(page.Tenants))
 	for _, tenant := range page.Tenants {
-		if id := strings.TrimSpace(tenant.TenantID); id != "" {
-			tenants[id] = struct{}{}
-		}
+		addTrimmed(tenants, tenant.TenantID)
 	}
-	owners := make(map[string]struct{}, len(page.OwnerOperatorTenants))
+	owners = make(map[string]struct{}, len(page.OwnerOperatorTenants))
 	for _, id := range page.OwnerOperatorTenants {
-		if id = strings.TrimSpace(id); id != "" {
-			owners[id] = struct{}{}
-		}
+		addTrimmed(owners, id)
 	}
 	return tenants, owners, nil
 }
@@ -99,9 +79,7 @@ func (c *SuspensionSnapshotClient) loadDevices(ctx context.Context) (map[string]
 			return nil, err
 		}
 		for _, device := range page.Devices {
-			if imei := strings.TrimSpace(device.IMEI); imei != "" {
-				imeis[imei] = struct{}{}
-			}
+			addTrimmed(imeis, device.IMEI)
 		}
 		if page.NextCursor == nil || *page.NextCursor == "" {
 			return imeis, nil
@@ -111,43 +89,8 @@ func (c *SuspensionSnapshotClient) loadDevices(ctx context.Context) (map[string]
 	return nil, fmt.Errorf("more than %d pages", snapshotMaxPages)
 }
 
-func (c serviceGetter) get(ctx context.Context, endpoint, callee string, out any) error {
-	return c.getActing(ctx, endpoint, callee, identity.ActingFor{}, out)
-}
-
-func (c serviceGetter) getActing(ctx context.Context, endpoint, callee string, acting identity.ActingFor, out any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
-	if err != nil {
-		return err
+func addTrimmed(set map[string]struct{}, value string) {
+	if value = strings.TrimSpace(value); value != "" {
+		set[value] = struct{}{}
 	}
-	if !c.caller.Authorize(req, callee, acting) {
-		return fmt.Errorf("cannot identify this service to %s", callee)
-	}
-	resp, err := c.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != http.StatusOK {
-		return &statusError{callee: callee, status: resp.StatusCode}
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, snapshotMaxBody))
-	if err != nil {
-		return err
-	}
-	return decodeEnveloped(body, out)
-}
-
-// decodeEnveloped accepts both the {data: ...} envelope and a bare body.
-func decodeEnveloped(body []byte, out any) error {
-	var envelope struct {
-		Data json.RawMessage `json:"data"`
-	}
-	if err := json.Unmarshal(body, &envelope); err != nil {
-		return err
-	}
-	if len(envelope.Data) > 0 && string(envelope.Data) != "null" {
-		return json.Unmarshal(envelope.Data, out)
-	}
-	return json.Unmarshal(body, out)
 }

@@ -13,7 +13,6 @@ import (
 
 const quarantineAlertSubject = "tm." + identity.SystemTenantID + ".alert.raised"
 
-// QuarantineAlerter raises a platform security alert for a noisy unknown IMEI.
 type QuarantineAlerter struct {
 	bus eventbus.EventBus
 	log *slog.Logger
