@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,8 +14,7 @@ import (
 	"time"
 )
 
-// AccessChangedSubject names a user whose access changed, or with all set
-// every user; every instance drops its cached copy.
+// AccessChangedSubject carries a userId, or all, whose cached access every instance drops.
 const AccessChangedSubject = "tm.system.access.changed"
 
 const (
@@ -26,7 +26,6 @@ const (
 
 var errAuthRouteMissing = errors.New("auth answered 404 without a user-not-found body")
 
-// Access is what a user may do right now, as auth sees it.
 type Access struct {
 	UserID           string   `json:"userId"`
 	TenantID         string   `json:"tenantId"`
@@ -34,21 +33,17 @@ type Access struct {
 	Active           bool     `json:"active"`
 	Permissions      []string `json:"permissions"`
 	OrganizationType string   `json:"organizationType"`
-	// Features are the feature keys on for the user's tenant; nil when auth
-	// sent none.
-	Features []string `json:"features"`
+	Features         []string `json:"features"`
 }
 
-// AccessLookup is the answer to one question to auth.
 type AccessLookup int
 
 const (
 	// AccessUnknown means auth could not be asked, which is not the same as suspended.
 	AccessUnknown AccessLookup = iota
 	AccessFound
-	// AccessNoUser means auth knows no such user.
 	AccessNoUser
-	// AccessUnavailable means auth's route did not answer as auth (wrong URL,
+	// AccessUnavailable means something other than auth answered (wrong URL,
 	// gateway): callers fail closed and nothing is cached.
 	AccessUnavailable
 )
@@ -59,9 +54,8 @@ type cachedAccess struct {
 	at     time.Time
 }
 
-// AccessClient asks auth what a user may do, so a suspension or a role
-// change applies on the user's next request instead of when their token
-// expires.
+// AccessClient asks auth what a user may do, so a suspension or role change
+// applies on the next request instead of when the token expires.
 type AccessClient struct {
 	authURL string
 	caller  *Caller
@@ -79,21 +73,18 @@ func NewAccessClient(authURL string, caller *Caller) *AccessClient {
 	}
 }
 
-// Forget drops a user's cached access.
 func (c *AccessClient) Forget(userID string) {
 	c.mu.Lock()
 	delete(c.cache, userID)
 	c.mu.Unlock()
 }
 
-// ForgetAll drops every cached user.
 func (c *AccessClient) ForgetAll() {
 	c.mu.Lock()
 	c.cache = map[string]cachedAccess{}
 	c.mu.Unlock()
 }
 
-// Changed applies an AccessChangedSubject event.
 func (c *AccessClient) Changed(data map[string]any) {
 	if all, _ := data["all"].(bool); all {
 		c.ForgetAll()
@@ -104,7 +95,7 @@ func (c *AccessClient) Changed(data map[string]any) {
 	}
 }
 
-// Get returns the user's access and whether auth knew the user.
+// Get falls back to the last cached answer, possibly stale, when auth cannot be asked.
 func (c *AccessClient) Get(ctx context.Context, userID string) (Access, AccessLookup) {
 	c.mu.Lock()
 	cached, ok := c.cache[userID]
@@ -114,9 +105,11 @@ func (c *AccessClient) Get(ctx context.Context, userID string) (Access, AccessLo
 	}
 	access, lookup, err := c.fetch(ctx, userID)
 	if errors.Is(err, errAuthRouteMissing) {
+		slog.Default().Error("access_check_unavailable", "error", err.Error())
 		return Access{}, AccessUnavailable
 	}
 	if err != nil {
+		slog.Default().Warn("access_check_failed", "cached", ok, "error", err.Error())
 		return cached.access, cached.lookup
 	}
 	c.mu.Lock()
@@ -146,18 +139,21 @@ func isUserNotFound(body []byte) bool {
 func (c *AccessClient) fetch(ctx context.Context, userID string) (Access, AccessLookup, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.authURL+"/auth/internal/access/"+url.PathEscape(userID), nil)
 	if err != nil {
-		return Access{}, AccessUnknown, err
+		return Access{}, AccessUnknown, fmt.Errorf("build access request: %w", err)
 	}
 	if !c.caller.Authorize(req, "auth", ActingFor{}) {
-		return Access{}, AccessUnknown, fmt.Errorf("cannot identify this service to auth")
+		return Access{}, AccessUnknown, errors.New("cannot identify this service to auth")
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return Access{}, AccessUnknown, err
+		return Access{}, AccessUnknown, fmt.Errorf("ask auth for access: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, notFoundBodyLimit))
+		body, err := io.ReadAll(io.LimitReader(resp.Body, notFoundBodyLimit))
+		if err != nil {
+			return Access{}, AccessUnknown, fmt.Errorf("%w: %w", errAuthRouteMissing, err)
+		}
 		if isUserNotFound(body) {
 			return Access{}, AccessNoUser, nil
 		}
@@ -169,9 +165,12 @@ func (c *AccessClient) fetch(ctx context.Context, userID string) (Access, Access
 	var envelope struct {
 		Data Access `json:"data"`
 	}
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
+	if err != nil {
+		return Access{}, AccessUnknown, fmt.Errorf("read access: %w", err)
+	}
 	if err := json.Unmarshal(body, &envelope); err != nil {
-		return Access{}, AccessUnknown, err
+		return Access{}, AccessUnknown, fmt.Errorf("decode access: %w", err)
 	}
 	return envelope.Data, AccessFound, nil
 }
