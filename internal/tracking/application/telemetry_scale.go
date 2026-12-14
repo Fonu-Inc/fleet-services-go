@@ -5,8 +5,7 @@ import (
 	"strings"
 )
 
-// signalBars is the top of the GSM signal-bar scale a protocol reports in
-// Traccar's rssi attribute. Protocols not listed are read as 3GPP CSQ (0-31).
+// signalBars is the top of a protocol's rssi bar scale; unlisted protocols report 3GPP CSQ (0-31).
 var signalBars = map[string]float64{
 	"gt06":      4,
 	"teltonika": 5,
@@ -14,9 +13,7 @@ var signalBars = map[string]float64{
 
 const csqUnknown = 99
 
-// SignalPercent scales a tracker's raw signal reading to 0-100. Negative
-// readings are dBm (-113 worst, -51 best); positive ones are bars or CSQ
-// depending on the protocol. Nil when the reading is absent or unknowable.
+// SignalPercent reads negatives as dBm (-113 worst, -51 best) and positives as bars or CSQ.
 func SignalPercent(protocol string, raw *float64) *float64 {
 	if raw == nil {
 		return nil
@@ -36,9 +33,7 @@ func SignalPercent(protocol string, raw *float64) *float64 {
 	return clampPercent(pct)
 }
 
-// BatteryPercent keeps a battery level that is already a percentage (Traccar's
-// batteryLevel) inside 0-100. Battery voltage is not converted: the curve
-// depends on the cell, which the platform does not know.
+// BatteryPercent does not convert voltage: the curve depends on a cell the platform does not know.
 func BatteryPercent(raw *float64) *float64 {
 	if raw == nil {
 		return nil
@@ -57,8 +52,7 @@ func clampPercent(v float64) *float64 {
 	return &v
 }
 
-// FuelPercent passes a reading through only when it can be a tank percentage;
-// trackers that report litres send values this cannot tell apart, see TD-25.
+// FuelPercent cannot tell litres from percent within 0-100, see TD-25.
 func FuelPercent(raw *float64) *float64 {
 	if raw == nil || math.IsNaN(*raw) || *raw < 0 || *raw > 100 {
 		return nil

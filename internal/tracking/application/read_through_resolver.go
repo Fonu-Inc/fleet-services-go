@@ -23,10 +23,8 @@ const (
 
 var ErrIdentitySourceDown = errors.New("fleet identity lookup unavailable")
 
-// ReadThroughResolver answers from the cache and, on a miss, asks fleet about
-// that one IMEI before anyone concludes the device is unknown. A fleet failure
-// is an error, never an "unknown", so the sender retries instead of being
-// quarantined.
+// ReadThroughResolver asks fleet on a cache miss; a fleet failure is an error,
+// never an "unknown", so the sender retries instead of being quarantined.
 type ReadThroughResolver struct {
 	cache  IMEIResolver
 	source IdentitySource
@@ -71,9 +69,7 @@ func (r *ReadThroughResolver) Evict(imei string) error {
 	return r.cache.Evict(imei)
 }
 
-// EventSide is the view event consumers use: it reads the cache only, so a new
-// device's own event never triggers a fleet call, yet its upsert still clears
-// any "unknown" memory of that IMEI.
+// EventSide reads the cache only, so a device's own event never triggers a fleet call.
 func (r *ReadThroughResolver) EventSide() IMEIResolver {
 	return eventSideResolver{cache: r.cache, owner: r}
 }

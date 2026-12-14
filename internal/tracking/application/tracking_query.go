@@ -13,14 +13,10 @@ type TrackingQueryUseCase struct {
 	defaultTenant string
 }
 
-// VehicleTracksReader reads several vehicles' recorded positions since a moment,
-// oldest first, from the full telemetry history.
 type VehicleTracksReader interface {
 	VehicleTracks(ctx context.Context, tenantID string, vehicleIDs []string, since time.Time) (map[string][]TrackPoint, error)
 }
 
-// UseRecordedTracks makes VehicleHistorySince read the telemetry history
-// instead of the capped live trail.
 func (u *TrackingQueryUseCase) UseRecordedTracks(tracks VehicleTracksReader) {
 	u.tracks = tracks
 }
@@ -59,16 +55,13 @@ func (u *TrackingQueryUseCase) VehicleHistory(_ context.Context, tenantID, vehic
 	if err != nil {
 		return nil, err
 	}
-	// Never nil, so the response is [] rather than null.
 	if history == nil {
 		history = []LatestLocation{}
 	}
 	return history, nil
 }
 
-// VehicleHistorySince is each vehicle's trail observed at or after since,
-// newest first. Without recorded tracks it falls back to the live trail, which
-// keeps a capped number of points, so a busy tracker's trail can start later.
+// VehicleHistorySince falls back to the capped live trail without recorded tracks, so a busy tracker's trail can start later.
 func (u *TrackingQueryUseCase) VehicleHistorySince(ctx context.Context, tenantID string, vehicleIDs []string, since time.Time) (map[string][]LatestLocation, error) {
 	resolvedTenant := u.resolveTenant(tenantID)
 	if u.tracks != nil {

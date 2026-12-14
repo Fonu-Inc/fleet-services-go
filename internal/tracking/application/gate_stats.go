@@ -14,8 +14,6 @@ const (
 	gateStatsMaxKeys   = 20000
 )
 
-// BlockedDevice is what the gate has seen from one blocked sender. Counts live
-// in memory only, so they restart from zero with the service.
 type BlockedDevice struct {
 	DeviceID     string    `json:"deviceId"`
 	IMEI         string    `json:"imei"`
@@ -98,7 +96,6 @@ type BlockedDevicesReport struct {
 	Devices     []BlockedDevice `json:"devices"`
 }
 
-// BlockedDevices lists senders the gate dropped since the service started.
 func (g *IngestGate) BlockedDevices() BlockedDevicesReport {
 	report := BlockedDevicesReport{CountsSince: CountsSinceRestart, Devices: []BlockedDevice{}}
 	if g == nil {

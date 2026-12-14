@@ -5,9 +5,6 @@ import (
 	"time"
 )
 
-// TelemetrySample is one decoded device report persisted to the time-series store.
-// GPS is always present; the remaining signals are optional (nil when the vendor
-// payload omits them).
 type TelemetrySample struct {
 	TenantID        string     `json:"tenant_id"`
 	DeviceID        string     `json:"device_id"`
@@ -35,7 +32,6 @@ type TelemetrySample struct {
 	EventID         string     `json:"event_id,omitempty"`
 }
 
-// TelemetryAggregates is the 24h rolling data-quality summary for a device.
 type TelemetryAggregates struct {
 	SampleCount        int      `json:"sample_count"`
 	AvgIntervalSeconds *float64 `json:"avg_interval_seconds,omitempty"`
@@ -44,14 +40,12 @@ type TelemetryAggregates struct {
 	WindowEnd          string   `json:"window_end"`
 }
 
-// FirmwareReport is one firmware version observed for a device, with first/last seen.
 type FirmwareReport struct {
 	Version   string `json:"version"`
 	FirstSeen string `json:"first_seen"`
 	LastSeen  string `json:"last_seen"`
 }
 
-// TelemetryStore persists samples and serves the device-detail read paths.
 type TelemetryStore interface {
 	SaveSample(ctx context.Context, sample TelemetrySample) error
 	LatestSample(ctx context.Context, tenantID, deviceID string) (*TelemetrySample, bool, error)
@@ -69,9 +63,6 @@ const (
 	DeviceHealthUnknown  DeviceHealth = "unknown"
 )
 
-// DeriveHealth maps time-since-last-contact to a health band: online within one
-// status-timeout window, degraded within three, offline beyond, unknown if the
-// device has never reported.
 func DeriveHealth(lastContact time.Time, now time.Time, statusTimeoutSeconds int) DeviceHealth {
 	if lastContact.IsZero() {
 		return DeviceHealthUnknown
@@ -91,15 +82,11 @@ func DeriveHealth(lastContact time.Time, now time.Time, statusTimeoutSeconds int
 	}
 }
 
-// BucketedTelemetryStore averages signal and battery per time bucket so a long
-// window fits in one response however often the device reports.
 type BucketedTelemetryStore interface {
 	BucketedHistory(ctx context.Context, tenantID, deviceID string, since time.Time, bucket time.Duration) ([]TelemetrySample, error)
 }
 
-// ReconnectStore finds when a device last came back after a silence longer
-// than gap. found is false when it never went silent since `since`; at is
-// then its first report in the window.
+// ReconnectStore: found is false when the device never went silent since `since`; at is then its first report.
 type ReconnectStore interface {
 	LastReconnect(ctx context.Context, tenantID, deviceID string, since time.Time, gap time.Duration) (at time.Time, found bool, err error)
 }

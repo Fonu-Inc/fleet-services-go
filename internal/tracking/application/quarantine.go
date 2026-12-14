@@ -49,8 +49,6 @@ type QuarantineStore interface {
 	Prune(ctx context.Context, cutoff time.Time) (int, error)
 }
 
-// QuarantineAlerter tells platform staff that one unknown IMEI is flooding
-// ingest.
 type QuarantineAlerter interface {
 	NoisyIMEI(ctx context.Context, imei string, count int)
 }
@@ -66,9 +64,8 @@ type hourWindow struct {
 	alerted bool
 }
 
-// Quarantine keeps a minimal record of senders whose IMEI nobody registered.
-// Writes are batched per IMEI so a chatty unknown device costs one upsert per
-// flush window, not one per message.
+// Quarantine records senders whose IMEI nobody registered, batched per IMEI
+// so a chatty unknown device costs one upsert per flush window.
 type Quarantine struct {
 	store   QuarantineStore
 	clock   Clock
@@ -115,10 +112,10 @@ func (q *Quarantine) Observe(ctx context.Context, imei string) {
 	}
 	if err := q.store.Record(ctx, imei, count, now); err != nil {
 		q.giveBack(imei, count)
+		q.warn("quarantine_record_failed", imei, err)
 	}
 }
 
-// noisy is true once per window, on the message that crosses the threshold.
 func (q *Quarantine) noisy(imei string, now time.Time) bool {
 	q.mu.Lock()
 	defer q.mu.Unlock()
@@ -203,11 +200,17 @@ func (q *Quarantine) Clear(ctx context.Context, imei string) {
 	delete(q.hourly, imei)
 	delete(q.blocked, imei)
 	q.mu.Unlock()
-	_ = q.store.Remove(ctx, imei)
+	if err := q.store.Remove(ctx, imei); err != nil {
+		q.warn("quarantine_clear_failed", imei, err)
+	}
 }
 
-// IsBlocked reports a staff block on an unknown IMEI. Blocked senders are
-// refused at ingest and never recorded again.
+func (q *Quarantine) warn(event, imei string, err error) {
+	if q.log != nil {
+		q.log.Warn(event, "imei", imei, "error", err.Error())
+	}
+}
+
 func (q *Quarantine) IsBlocked(imei string) bool {
 	if q == nil {
 		return false
@@ -230,7 +233,7 @@ func (q *Quarantine) Unblock(ctx context.Context, imei string) error {
 	if err := q.setStatus(ctx, imei, QuarantineActive); err != nil {
 		return err
 	}
-	_ = q.Reload(ctx)
+	q.reloadLogged(ctx)
 	return nil
 }
 
@@ -252,8 +255,6 @@ func (q *Quarantine) setStatus(ctx context.Context, imei, status string) error {
 	return nil
 }
 
-// Reload refreshes the blocked set from the store so a block made on another
-// instance takes effect here too.
 func (q *Quarantine) Reload(ctx context.Context) error {
 	if q == nil || q.store == nil {
 		return nil
@@ -272,8 +273,7 @@ func (q *Quarantine) Reload(ctx context.Context) error {
 	return nil
 }
 
-// Prune deletes rows idle or dismissed for longer than the retention window.
-// Blocked rows are kept, since deleting one would lift the block.
+// Prune keeps blocked rows, since deleting one would lift the block.
 func (q *Quarantine) Prune(ctx context.Context) (int, error) {
 	if q == nil || q.store == nil {
 		return 0, nil
@@ -281,8 +281,6 @@ func (q *Quarantine) Prune(ctx context.Context) (int, error) {
 	return q.store.Prune(ctx, q.clock.Now().Add(-QuarantineRetention))
 }
 
-// Run loads the blocked set and prunes at start, then reloads every minute and
-// prunes daily until ctx ends.
 func (q *Quarantine) Run(ctx context.Context) {
 	if q == nil || q.store == nil {
 		return

@@ -13,8 +13,7 @@ type SuspensionSource interface {
 	Load(ctx context.Context) (SuspensionSnapshot, error)
 }
 
-// SuspendedIMEIIndex is the shared record of which devices were suspended at the
-// last load, so any pod can find identities that still carry a stale flag.
+// SuspendedIMEIIndex is shared across pods so any pod can clear a stale suspended flag.
 type SuspendedIMEIIndex interface {
 	Members() ([]string, error)
 	Add(imeis ...string) error
@@ -45,7 +44,6 @@ func (s *SuspensionSync) Reload(ctx context.Context) error {
 	return nil
 }
 
-// LoadInitial tries a few times so ingest starts with the lists in place.
 func (s *SuspensionSync) LoadInitial(ctx context.Context, attempts int, backoff time.Duration) error {
 	var err error
 	for attempt := 0; attempt < attempts; attempt++ {
@@ -60,8 +58,6 @@ func (s *SuspensionSync) LoadInitial(ctx context.Context, attempts int, backoff 
 	return err
 }
 
-// Run reloads every interval until ctx ends; after a failure it retries sooner,
-// and the last good lists stay in force.
 func (s *SuspensionSync) Run(ctx context.Context, interval time.Duration) {
 	wait := interval
 	failures := 0
@@ -110,7 +106,11 @@ func (s *SuspensionSync) reconcileIdentities(snapshot SuspensionSnapshot) {
 
 func (s *SuspensionSync) setIdentityFlag(imei string, suspended bool) {
 	identity, err := s.resolver.Resolve(imei)
-	if err != nil || identity == nil || identity.Suspended == suspended {
+	if err != nil {
+		s.log.Warn("identity_flag_read_failed", "imei", imei, "error", err.Error())
+		return
+	}
+	if identity == nil || identity.Suspended == suspended {
 		return
 	}
 	identity.Suspended = suspended
@@ -137,8 +137,6 @@ func (s *SuspensionSync) writeIndex(snapshot SuspensionSnapshot, released []stri
 	}
 }
 
-// ConsumeTenantSuspensionUseCase applies tm.*.tenant.suspended and
-// tm.*.tenant.reinstated to this pod's tenant set right away.
 type ConsumeTenantSuspensionUseCase struct {
 	gate *IngestGate
 }

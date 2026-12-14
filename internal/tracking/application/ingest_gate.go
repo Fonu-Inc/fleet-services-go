@@ -104,8 +104,7 @@ func (g *IngestGate) Begin() time.Time {
 	return g.clock.Now()
 }
 
-// Replace swaps in a snapshot taken after startedAt and re-applies tenant events
-// that arrived while it was loading, so a slow load cannot undo a newer event.
+// Replace re-applies tenant events that arrived after startedAt, so a slow load cannot undo a newer event.
 func (g *IngestGate) Replace(snapshot SuspensionSnapshot, startedAt time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -124,8 +123,6 @@ func (g *IngestGate) Replace(snapshot SuspensionSnapshot, startedAt time.Time) {
 	g.loaded = true
 }
 
-// OwnerOperator reports whether the last loaded list names this tenant as an
-// owner operator.
 func (g *IngestGate) OwnerOperator(tenantID string) bool {
 	if g == nil {
 		return false
@@ -136,7 +133,6 @@ func (g *IngestGate) OwnerOperator(tenantID string) bool {
 	return owner
 }
 
-// DeviceSuspended reports whether the last loaded list holds this IMEI.
 func (g *IngestGate) DeviceSuspended(imei string) bool {
 	if g == nil {
 		return false
@@ -153,7 +149,6 @@ func (g *IngestGate) ReloadFailed() {
 	}
 }
 
-// Evaluate returns the skip reason, or "" when the message may pass.
 func (g *IngestGate) Evaluate(tenantID string, identity *DeviceIdentity, imei string) string {
 	if g == nil {
 		return ""

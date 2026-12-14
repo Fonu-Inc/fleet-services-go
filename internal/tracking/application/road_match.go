@@ -9,7 +9,6 @@ import (
 	"github.com/truckmoov/services-go/internal/tracking/domain"
 )
 
-// RoadMatch is the road the last point of a trace was matched onto.
 type RoadMatch struct {
 	Latitude         float64
 	Longitude        float64
@@ -19,8 +18,6 @@ type RoadMatch struct {
 	WayID            int64
 }
 
-// RoadMatcher map-matches a chronological trace and describes its last point;
-// ok is false when that point matched no road.
 type RoadMatcher interface {
 	MatchLast(ctx context.Context, trace []LatestLocation) (match RoadMatch, ok bool, err error)
 }
@@ -42,9 +39,7 @@ type RoadMatchConfig struct {
 	Concurrency int
 }
 
-// RoadMatchService works out which road each moving fix was on. It runs beside
-// ingest, never in it: Valhalla is one replica, and a slow or failed match must
-// not hold up the live map or a tracker's retry.
+// RoadMatchService runs beside ingest, never in it: Valhalla is one replica.
 type RoadMatchService struct {
 	history   LocationHistoryRepository
 	matcher   RoadMatcher
@@ -83,8 +78,7 @@ func (s *RoadMatchService) WithMetrics(metrics RoadMatchMetrics) *RoadMatchServi
 	return s
 }
 
-// Submit matches the fix in the background. When every slot is busy the fix is
-// dropped rather than queued: the next fix of a moving truck will be matched.
+// Submit drops rather than queues when busy: the truck's next fix will be matched.
 func (s *RoadMatchService) Submit(update domain.LocationUpdate) {
 	if update.SpeedKPH == nil || *update.SpeedKPH < s.cfg.MinSpeedKPH {
 		return
@@ -134,8 +128,7 @@ func (s *RoadMatchService) match(ctx context.Context, update domain.LocationUpda
 	})
 }
 
-// recentTrace is the vehicle's last few fixes, oldest first, ending at this
-// one. Older fixes are dropped: a gap of minutes is a different drive.
+// recentTrace drops older fixes: a gap of minutes is a different drive.
 func (s *RoadMatchService) recentTrace(update domain.LocationUpdate) ([]LatestLocation, error) {
 	history, err := s.history.History(update.TenantID, update.VehicleID, s.cfg.TracePoints)
 	if err != nil {

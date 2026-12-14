@@ -7,19 +7,16 @@ import (
 	"time"
 )
 
-// TrackPoint is one recorded position of a vehicle.
 type TrackPoint struct {
 	At        time.Time
 	Latitude  float64
 	Longitude float64
 }
 
-// VehicleTrackStore reads a vehicle's recorded positions, oldest first.
 type VehicleTrackStore interface {
 	VehicleTrack(ctx context.Context, tenantID, vehicleID string, from, to time.Time, limit int) ([]TrackPoint, error)
 }
 
-// TripWindow asks for the stats of one trip: a vehicle between two moments.
 type TripWindow struct {
 	ID        string     `json:"id"`
 	VehicleID string     `json:"vehicle_id"`
@@ -27,8 +24,6 @@ type TripWindow struct {
 	To        *time.Time `json:"to,omitempty"`
 }
 
-// TripStats is what the recorded positions say about one trip. Fields are nil
-// when there are too few positions to tell.
 type TripStats struct {
 	ID              string   `json:"id"`
 	VehicleID       string   `json:"vehicle_id"`
@@ -44,8 +39,7 @@ const (
 	MaxTripWindows    = 100
 	maxTripWindowSpan = 31 * 24 * time.Hour
 	// shortcut: a trip's track is capped at this many positions; past it the stats cover the first part only. Page the read when trips get longer.
-	maxTripPoints = 20000
-	// A hop faster than this between two fixes is a GPS jump, not driving.
+	maxTripPoints   = 20000
 	maxPlausibleKPH = 200.0
 )
 
@@ -88,7 +82,6 @@ func (u *TripStatsUseCase) Stats(ctx context.Context, tenantID string, windows [
 	return out, nil
 }
 
-// SummariseTrack turns positions (oldest first) into distance, duration and average speed.
 func SummariseTrack(points []TrackPoint) TripStats {
 	stats := TripStats{PointCount: len(points)}
 	if len(points) == 0 {
@@ -103,8 +96,7 @@ func SummariseTrack(points []TrackPoint) TripStats {
 	stats.EndedAt = &end
 
 	km := 0.0
-	// Hops are measured from the last accepted point, so one GPS jump drops only itself
-	// and not the real hop after it.
+	// Measured from the last accepted point, so one GPS jump drops only itself.
 	last := points[0]
 	for _, p := range points[1:] {
 		hop := haversineKM(last.Latitude, last.Longitude, p.Latitude, p.Longitude)

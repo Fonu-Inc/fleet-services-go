@@ -24,8 +24,7 @@ type IdentityPage struct {
 	NextCursor string
 }
 
-// IdentitySource is fleet's record of every live device. Lookup answers
-// (nil, nil) only for a definitive "no such device"; any failure is an error.
+// IdentitySource.Lookup answers (nil, nil) only for a definitive "no such device".
 type IdentitySource interface {
 	Page(ctx context.Context, cursor string, limit int) (IdentityPage, error)
 	Lookup(ctx context.Context, imei string) (*DeviceIdentity, error)
@@ -45,8 +44,7 @@ func (noopIdentityMetrics) ReadThrough(string) {}
 func (noopIdentityMetrics) Conflict()          {}
 func (noopIdentityMetrics) Quarantined()       {}
 
-// Warmup holds ingest back until the first identity snapshot is in, but never
-// past the deadline: after that ingest relies on read-through alone.
+// Warmup holds ingest back until the first identity snapshot is in, but never past the deadline.
 type Warmup struct {
 	clock    Clock
 	deadline time.Time
@@ -83,8 +81,7 @@ func stockAllocation(current, next DeviceIdentity) bool {
 		current.IMEI == next.IMEI
 }
 
-// identitySeeder writes authoritative Fleet identities into the cache. A tenant's
-// device cannot be overwritten by another tenant, and a held device stays held.
+// identitySeeder never lets another tenant overwrite a device, and a held device stays held.
 type identitySeeder struct {
 	cache   IMEIResolver
 	gate    *IngestGate
@@ -142,7 +139,7 @@ func (s *IdentitySync) Reload(ctx context.Context) error {
 	for pages := 0; pages < identityMaxPages; pages++ {
 		page, err := s.source.Page(ctx, cursor, identityPageSize)
 		if err != nil {
-			return err
+			return fmt.Errorf("identity page: %w", err)
 		}
 		for _, identity := range page.Identities {
 			if err := s.seeder.seed(identity); err != nil {
@@ -161,8 +158,7 @@ func (s *IdentitySync) Reload(ctx context.Context) error {
 	return fmt.Errorf("more than %d pages", identityMaxPages)
 }
 
-// Run loads at once, retrying with backoff until it succeeds, then refreshes
-// every interval plus jitter so pods do not hit fleet together.
+// Run adds jitter to each refresh so pods do not hit fleet together.
 func (s *IdentitySync) Run(ctx context.Context, interval time.Duration) {
 	var wait time.Duration
 	failures := 0

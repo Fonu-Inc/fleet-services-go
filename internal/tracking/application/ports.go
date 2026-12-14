@@ -35,22 +35,17 @@ type IDGenerator interface {
 }
 
 type LatestLocation struct {
-	TenantID  string   `json:"tenant_id"`
-	VehicleID string   `json:"vehicle_id"`
-	DeviceID  string   `json:"device_id"`
-	Latitude  float64  `json:"latitude"`
-	Longitude float64  `json:"longitude"`
-	SpeedKPH  *float64 `json:"speed_kph,omitempty"`
-	Heading   *float64 `json:"heading,omitempty"`
-	AccuracyM *float64 `json:"accuracy_m,omitempty"`
-	// FuelLevel is the latest fuel reading the device sent, when it sends one.
-	FuelLevel  *float64  `json:"fuel_level,omitempty"`
-	FixTimeRFC string    `json:"fix_time"`
-	ObservedAt time.Time `json:"observed_at"`
-	EventID    string    `json:"event_id"`
-	// VendorPositionID is the source system's own identifier for this fix
-	// (e.g. Traccar's position.id). Empty when the vendor adapter doesn't
-	// supply one. Used only for retry/duplicate-delivery detection, never
-	// published downstream.
-	VendorPositionID string `json:"vendor_position_id,omitempty"`
+	TenantID         string    `json:"tenant_id"`
+	VehicleID        string    `json:"vehicle_id"`
+	DeviceID         string    `json:"device_id"`
+	Latitude         float64   `json:"latitude"`
+	Longitude        float64   `json:"longitude"`
+	SpeedKPH         *float64  `json:"speed_kph,omitempty"`
+	Heading          *float64  `json:"heading,omitempty"`
+	AccuracyM        *float64  `json:"accuracy_m,omitempty"`
+	FuelLevel        *float64  `json:"fuel_level,omitempty"`
+	FixTimeRFC       string    `json:"fix_time"`
+	ObservedAt       time.Time `json:"observed_at"`
+	EventID          string    `json:"event_id"`
+	VendorPositionID string    `json:"vendor_position_id,omitempty"`
 }

@@ -10,7 +10,6 @@ const (
 	hoursPerDay   = 24
 )
 
-// HourCount is accepted messages in one UTC clock hour.
 type HourCount struct {
 	HourStart time.Time `json:"hourStart"`
 	Count     int       `json:"count"`
@@ -28,8 +27,6 @@ type minuteSlot struct {
 	count  int
 }
 
-// MessageRate counts accepted location messages per minute for the last 24
-// hours. It lives in memory only, so it restarts from zero with the service.
 type MessageRate struct {
 	mu    sync.Mutex
 	since time.Time

@@ -3,15 +3,14 @@ package application
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"time"
 )
 
 const telemetryWindow = 24 * time.Hour
 
-// reconnectWindow bounds how far back the start of an online streak is looked for.
 const reconnectWindow = 7 * 24 * time.Hour
 
-// DeviceOverview backs the device-detail Overview tab.
 type DeviceOverview struct {
 	DeviceID        string     `json:"device_id"`
 	VehicleID       string     `json:"vehicle_id,omitempty"`
@@ -32,8 +31,7 @@ type HeartbeatConfig struct {
 	OfflineThresholdSeconds int      `json:"offline_threshold_seconds"`
 }
 
-// HealthCheck is when the device entered its current health. AtLeast means it
-// has held it since before the look-back window, so At is a lower bound.
+// HealthCheck.AtLeast means the health held since before the look-back window, so At is a lower bound.
 type HealthCheck struct {
 	At      string `json:"at,omitempty"`
 	Result  string `json:"result"`
@@ -53,7 +51,6 @@ type DeviceConnectivity struct {
 	LastHealthCheck          HealthCheck     `json:"last_health_check"`
 }
 
-// DeviceTelemetry backs the Telemetry tab.
 type DeviceTelemetry struct {
 	DeviceID   string              `json:"device_id"`
 	Latest     *TelemetrySample    `json:"latest,omitempty"`
@@ -61,7 +58,6 @@ type DeviceTelemetry struct {
 	Aggregates TelemetryAggregates `json:"aggregates_24h"`
 }
 
-// DeviceFirmware backs the Firmware tab.
 type DeviceFirmware struct {
 	DeviceID                 string           `json:"device_id"`
 	CurrentVersion           string           `json:"current_version,omitempty"`
@@ -81,7 +77,6 @@ func NewDeviceTelemetryQueryUseCase(store TelemetryStore, clock Clock, statusTim
 	return &DeviceTelemetryQueryUseCase{store: store, clock: clock, statusTimeoutSeconds: statusTimeoutSeconds, simResolver: simResolver}
 }
 
-// VehicleOf is the vehicle the device last reported for; found is false when it never reported.
 func (u *DeviceTelemetryQueryUseCase) VehicleOf(ctx context.Context, tenantID, deviceID string) (string, bool, error) {
 	if u.store == nil {
 		return "", false, nil
@@ -96,7 +91,10 @@ func (u *DeviceTelemetryQueryUseCase) VehicleOf(ctx context.Context, tenantID, d
 func (u *DeviceTelemetryQueryUseCase) Overview(ctx context.Context, tenantID, deviceID string) (DeviceOverview, error) {
 	view := DeviceOverview{DeviceID: deviceID, Health: string(DeviceHealthUnknown)}
 	if u.simResolver != nil {
-		if sim, simErr := u.simResolver.Resolve(tenantID, deviceID); simErr == nil && sim != nil {
+		sim, err := u.simResolver.Resolve(tenantID, deviceID)
+		if err != nil {
+			slog.Warn("device_sim_read_failed", "tenant", tenantID, "device", deviceID, "error", err)
+		} else {
 			view.SIM = sim
 		}
 	}
@@ -171,10 +169,8 @@ func (u *DeviceTelemetryQueryUseCase) Connectivity(ctx context.Context, tenantID
 	return view, nil
 }
 
-// healthChange dates the device's current health. Health is a function of the
-// last contact alone, so degraded and offline began exactly when the silence
-// crossed a threshold, and online began at the first report after the last
-// silence longer than the status timeout.
+// healthChange dates the current health: degraded and offline began when the
+// silence crossed a threshold, online at the first report after the last long silence.
 func (u *DeviceTelemetryQueryUseCase) healthChange(ctx context.Context, tenantID, deviceID string, lastContact, now time.Time) (HealthCheck, error) {
 	online, offline := heartbeatThresholds(u.statusTimeoutSeconds)
 	health := DeriveHealth(lastContact, now, u.statusTimeoutSeconds)
@@ -211,8 +207,7 @@ func heartbeatThresholds(statusTimeoutSeconds int) (online, offline int) {
 	return statusTimeoutSeconds, 3 * statusTimeoutSeconds
 }
 
-// Telemetry returns the last 24h. A bucket above zero averages the history per
-// bucket so the whole window is covered; otherwise the newest `limit` samples.
+// Telemetry covers the last 24h: averaged per bucket when bucket > 0, else the newest limit samples.
 func (u *DeviceTelemetryQueryUseCase) Telemetry(ctx context.Context, tenantID, deviceID string, limit int, bucket time.Duration) (DeviceTelemetry, error) {
 	view := DeviceTelemetry{DeviceID: deviceID, History: []TelemetrySample{}}
 	if u.store == nil {
@@ -290,9 +285,7 @@ func (u *DeviceTelemetryQueryUseCase) Firmware(ctx context.Context, tenantID, de
 	return view, nil
 }
 
-// applyDataQuality estimates connectivity quality as received-vs-expected heartbeats
-// over the window, where one heartbeat is expected per status-timeout interval. A
-// silent device (zero samples) correctly yields 0%, the most diagnostic moment.
+// applyDataQuality is received vs expected heartbeats, one expected per status timeout.
 func applyDataQuality(agg *TelemetryAggregates, statusTimeoutSeconds int) {
 	if statusTimeoutSeconds <= 0 {
 		return

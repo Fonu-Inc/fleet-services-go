@@ -272,7 +272,9 @@ func TestSuspensionSync_StartupAndRestart(t *testing.T) {
 	if restarted.Ready() {
 		t.Fatal("fresh pod starts not ready")
 	}
-	NewSuspensionSync(h.source, restarted, h.resolver, &fakeIndex{members: map[string]struct{}{}}, logger.New("test")).Reload(context.Background())
+	if err := NewSuspensionSync(h.source, restarted, h.resolver, &fakeIndex{members: map[string]struct{}{}}, logger.New("test")).Reload(context.Background()); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
 	if restarted.Evaluate("t1", nil, "") != SkipTenantSuspended {
 		t.Fatal("restarted pod must block suspended tenant after load")
 	}

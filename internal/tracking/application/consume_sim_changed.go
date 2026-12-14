@@ -8,8 +8,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/eventbus"
 )
 
-// ConsumeSIMChangedUseCase keeps the device→SIM resolver cache in sync with auth's
-// SIM events (subject tm.*.sim.changed), keyed by the assigned device id.
 type ConsumeSIMChangedUseCase struct {
 	resolver SIMResolver
 	log      *slog.Logger
