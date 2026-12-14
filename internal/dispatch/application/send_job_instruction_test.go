@@ -137,85 +137,54 @@ func TestSendJobInstructionUseCaseExecuteRequiresCargo(t *testing.T) {
 	}
 }
 
-func TestSendJobInstructionUseCaseExecuteRejectsNonAssignedDriver(t *testing.T) {
-	repo := newLifecycleRepository()
-	sender := &jobInstructionSenderStub{}
-	ids := &lifecycleID{}
-	now := time.Date(2026, 4, 3, 12, 0, 0, 0, time.UTC)
-	job, err := domain.NewJob(domain.Job{
-		ID:                  "job-1",
-		Reference:           "TM-2847",
-		TenantID:            "tenant-1",
-		Pickup:              domain.JobStop{Address: "Apapa Port"},
-		Dropoff:             domain.JobStop{Address: "Ikeja Industrial Estate"},
-		CargoDescription:    "Electronics, 50kg",
-		Priority:            domain.PriorityUrgent,
-		Status:              domain.StatusAssigned,
-		AssignedDriverID:    "driver-1",
-		AssignedDriverPhone: "+2348012345678",
-		AssignedVehicleID:   "vehicle-1",
-		CreatedAt:           now,
-		UpdatedAt:           now,
-	})
-	if err != nil {
-		t.Fatalf("new job: %v", err)
+func TestSendJobInstructionUseCaseExecuteRefusesWrongDriverOrStatus(t *testing.T) {
+	cases := []struct {
+		name     string
+		status   domain.JobStatus
+		driverID string
+		want     error
+	}{
+		{"non-assigned driver", domain.StatusAssigned, "driver-2", ErrJobInstructionDriverMismatch},
+		{"job past assigned", domain.StatusEnRoute, "driver-1", ErrJobInstructionStatusNotSendable},
 	}
-	if err := repo.Save(job); err != nil {
-		t.Fatalf("save seed job: %v", err)
-	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newLifecycleRepository()
+			now := time.Date(2026, 4, 3, 12, 0, 0, 0, time.UTC)
+			job, err := domain.NewJob(domain.Job{
+				ID:                  "job-1",
+				Reference:           "TM-2847",
+				TenantID:            "tenant-1",
+				Pickup:              domain.JobStop{Address: "Apapa Port"},
+				Dropoff:             domain.JobStop{Address: "Ikeja Industrial Estate"},
+				CargoDescription:    "Electronics, 50kg",
+				Priority:            domain.PriorityUrgent,
+				Status:              tc.status,
+				AssignedDriverID:    "driver-1",
+				AssignedDriverPhone: "+2348012345678",
+				AssignedVehicleID:   "vehicle-1",
+				CreatedAt:           now,
+				UpdatedAt:           now,
+			})
+			if err != nil {
+				t.Fatalf("new job: %v", err)
+			}
+			if err := repo.Save(job); err != nil {
+				t.Fatalf("save seed job: %v", err)
+			}
 
-	useCase := NewSendJobInstructionUseCase(repo, sender, lifecycleClock{now: now}, ids, "default")
-
-	_, err = useCase.Execute(context.Background(), SendJobInstructionCommand{
-		TenantID:     "tenant-1",
-		JobID:        "job-1",
-		DriverID:     "driver-2",
-		TemplateName: "job_assignment_v1",
-		DriverName:   "Chukwuma Okafor",
-	})
-	if !errors.Is(err, ErrJobInstructionDriverMismatch) {
-		t.Fatalf("expected ErrJobInstructionDriverMismatch, got %v", err)
-	}
-}
-
-func TestSendJobInstructionUseCaseExecuteRejectsJobPastAssigned(t *testing.T) {
-	repo := newLifecycleRepository()
-	sender := &jobInstructionSenderStub{}
-	ids := &lifecycleID{}
-	now := time.Date(2026, 4, 3, 12, 0, 0, 0, time.UTC)
-	job, err := domain.NewJob(domain.Job{
-		ID:                  "job-1",
-		Reference:           "TM-2847",
-		TenantID:            "tenant-1",
-		Pickup:              domain.JobStop{Address: "Apapa Port"},
-		Dropoff:             domain.JobStop{Address: "Ikeja Industrial Estate"},
-		CargoDescription:    "Electronics, 50kg",
-		Priority:            domain.PriorityUrgent,
-		Status:              domain.StatusEnRoute,
-		AssignedDriverID:    "driver-1",
-		AssignedDriverPhone: "+2348012345678",
-		AssignedVehicleID:   "vehicle-1",
-		CreatedAt:           now,
-		UpdatedAt:           now,
-	})
-	if err != nil {
-		t.Fatalf("new job: %v", err)
-	}
-	if err := repo.Save(job); err != nil {
-		t.Fatalf("save seed job: %v", err)
-	}
-
-	useCase := NewSendJobInstructionUseCase(repo, sender, lifecycleClock{now: now}, ids, "default")
-
-	_, err = useCase.Execute(context.Background(), SendJobInstructionCommand{
-		TenantID:     "tenant-1",
-		JobID:        "job-1",
-		DriverID:     "driver-1",
-		TemplateName: "job_assignment_v1",
-		DriverName:   "Chukwuma Okafor",
-	})
-	if !errors.Is(err, ErrJobInstructionStatusNotSendable) {
-		t.Fatalf("expected ErrJobInstructionStatusNotSendable, got %v", err)
+			useCase := NewSendJobInstructionUseCase(repo, &jobInstructionSenderStub{}, lifecycleClock{now: now}, &lifecycleID{}, "default")
+			_, err = useCase.Execute(context.Background(), SendJobInstructionCommand{
+				TenantID:     "tenant-1",
+				JobID:        "job-1",
+				DriverID:     tc.driverID,
+				TemplateName: "job_assignment_v1",
+				DriverName:   "Chukwuma Okafor",
+			})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("expected %v, got %v", tc.want, err)
+			}
+		})
 	}
 }
 

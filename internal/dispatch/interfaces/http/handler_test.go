@@ -547,34 +547,7 @@ func TestHandler_SendJobInstructionRejectsMismatchedDriver(t *testing.T) {
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(httpx.NewRoutes(mux, false, nil, nil))
 
-	createRes := dispatchRequest(
-		t,
-		mux,
-		http.MethodPost,
-		"/dispatch/jobs",
-		`{
-			"pickupLocation":"Oshodi Market",
-			"deliveryLocation":"Ikorodu",
-			"cargoDescription":"Food products",
-			"priority":"normal"
-		}`,
-	)
-	if createRes.Code != http.StatusCreated {
-		t.Fatalf("expected status %d, got %d body=%s", http.StatusCreated, createRes.Code, createRes.Body.String())
-	}
-
-	createdJob := decodeJobBody(t, createRes.Body.Bytes())
-
-	assignRes := dispatchRequest(
-		t,
-		mux,
-		http.MethodPost,
-		"/dispatch/jobs/"+createdJob.ID+"/assign",
-		`{"vehicle_id":"vehicle-100","driver_id":"driver-100","driver_phone":"+2348012345678"}`,
-	)
-	if assignRes.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d body=%s", http.StatusOK, assignRes.Code, assignRes.Body.String())
-	}
+	createdJob := createAssignedFoodJob(t, mux)
 
 	sendRes := dispatchRequest(
 		t,
@@ -598,34 +571,7 @@ func TestHandler_SendJobInstructionRejectsJobPastAssigned(t *testing.T) {
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(httpx.NewRoutes(mux, false, nil, nil))
 
-	createRes := dispatchRequest(
-		t,
-		mux,
-		http.MethodPost,
-		"/dispatch/jobs",
-		`{
-			"pickupLocation":"Oshodi Market",
-			"deliveryLocation":"Ikorodu",
-			"cargoDescription":"Food products",
-			"priority":"normal"
-		}`,
-	)
-	if createRes.Code != http.StatusCreated {
-		t.Fatalf("expected status %d, got %d body=%s", http.StatusCreated, createRes.Code, createRes.Body.String())
-	}
-
-	createdJob := decodeJobBody(t, createRes.Body.Bytes())
-
-	assignRes := dispatchRequest(
-		t,
-		mux,
-		http.MethodPost,
-		"/dispatch/jobs/"+createdJob.ID+"/assign",
-		`{"vehicle_id":"vehicle-100","driver_id":"driver-100","driver_phone":"+2348012345678"}`,
-	)
-	if assignRes.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d body=%s", http.StatusOK, assignRes.Code, assignRes.Body.String())
-	}
+	createdJob := createAssignedFoodJob(t, mux)
 
 	statusRes := dispatchRequest(
 		t,
@@ -663,34 +609,7 @@ func TestHandler_SendJobInstructionRejectsMismatchedStoredPhone(t *testing.T) {
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(httpx.NewRoutes(mux, false, nil, nil))
 
-	createRes := dispatchRequest(
-		t,
-		mux,
-		http.MethodPost,
-		"/dispatch/jobs",
-		`{
-			"pickupLocation":"Oshodi Market",
-			"deliveryLocation":"Ikorodu",
-			"cargoDescription":"Food products",
-			"priority":"normal"
-		}`,
-	)
-	if createRes.Code != http.StatusCreated {
-		t.Fatalf("expected status %d, got %d body=%s", http.StatusCreated, createRes.Code, createRes.Body.String())
-	}
-
-	createdJob := decodeJobBody(t, createRes.Body.Bytes())
-
-	assignRes := dispatchRequest(
-		t,
-		mux,
-		http.MethodPost,
-		"/dispatch/jobs/"+createdJob.ID+"/assign",
-		`{"vehicle_id":"vehicle-100","driver_id":"driver-100","driver_phone":"+2348012345678"}`,
-	)
-	if assignRes.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d body=%s", http.StatusOK, assignRes.Code, assignRes.Body.String())
-	}
+	createdJob := createAssignedFoodJob(t, mux)
 
 	sendRes := dispatchRequest(
 		t,
@@ -714,34 +633,7 @@ func TestHandler_DriverStatusRequestWorkflow(t *testing.T) {
 	mux := http.NewServeMux()
 	handler.RegisterRoutes(httpx.NewRoutes(mux, false, nil, nil))
 
-	createRes := dispatchRequest(
-		t,
-		mux,
-		http.MethodPost,
-		"/dispatch/jobs",
-		`{
-			"pickupLocation":"Oshodi Market",
-			"deliveryLocation":"Ikorodu",
-			"cargoDescription":"Food products",
-			"priority":"normal"
-		}`,
-	)
-	if createRes.Code != http.StatusCreated {
-		t.Fatalf("expected status %d, got %d body=%s", http.StatusCreated, createRes.Code, createRes.Body.String())
-	}
-
-	createdJob := decodeJobBody(t, createRes.Body.Bytes())
-
-	assignRes := dispatchRequest(
-		t,
-		mux,
-		http.MethodPost,
-		"/dispatch/jobs/"+createdJob.ID+"/assign",
-		`{"vehicle_id":"vehicle-100","driver_id":"driver-100","driver_phone":"+2348012345678"}`,
-	)
-	if assignRes.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d body=%s", http.StatusOK, assignRes.Code, assignRes.Body.String())
-	}
+	createdJob := createAssignedFoodJob(t, mux)
 
 	requestRes := dispatchRequest(
 		t,
@@ -1535,4 +1427,37 @@ func decodeData(t *testing.T, body []byte, dest any) {
 	if err := json.Unmarshal(envelope.Data, dest); err != nil {
 		t.Fatalf("decode data: %v", err)
 	}
+}
+
+func createAssignedFoodJob(t *testing.T, mux *http.ServeMux) domain.Job {
+	t.Helper()
+	createRes := dispatchRequest(
+		t,
+		mux,
+		http.MethodPost,
+		"/dispatch/jobs",
+		`{
+			"pickupLocation":"Oshodi Market",
+			"deliveryLocation":"Ikorodu",
+			"cargoDescription":"Food products",
+			"priority":"normal"
+		}`,
+	)
+	if createRes.Code != http.StatusCreated {
+		t.Fatalf("expected status %d, got %d body=%s", http.StatusCreated, createRes.Code, createRes.Body.String())
+	}
+
+	createdJob := decodeJobBody(t, createRes.Body.Bytes())
+
+	assignRes := dispatchRequest(
+		t,
+		mux,
+		http.MethodPost,
+		"/dispatch/jobs/"+createdJob.ID+"/assign",
+		`{"vehicle_id":"vehicle-100","driver_id":"driver-100","driver_phone":"+2348012345678"}`,
+	)
+	if assignRes.Code != http.StatusOK {
+		t.Fatalf("expected status %d, got %d body=%s", http.StatusOK, assignRes.Code, assignRes.Body.String())
+	}
+	return createdJob
 }
