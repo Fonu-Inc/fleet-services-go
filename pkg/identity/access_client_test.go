@@ -1,6 +1,7 @@
 package identity
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -28,5 +29,22 @@ func TestAnAllChangeDropsEveryUser(t *testing.T) {
 	c.Changed(map[string]any{"all": true})
 	if len(c.cache) != 0 {
 		t.Fatalf("expected an empty cache, got %d", len(c.cache))
+	}
+}
+
+func TestAStaleAnswerOnlyOutlivesAnAuthOutageForTheGrace(t *testing.T) {
+	c := NewAccessClient("http://auth", nil)
+	suspendedLongAgo := accessCacheTTL + accessStaleGrace + time.Second
+	for age, want := range map[time.Duration]AccessLookup{
+		accessCacheTTL + time.Second: AccessFound,
+		suspendedLongAgo:             AccessUnavailable,
+	} {
+		c.cache["u1"] = cachedAccess{access: Access{Active: true}, lookup: AccessFound, at: time.Now().Add(-age)}
+		if _, got := c.Get(context.Background(), "u1"); got != want {
+			t.Fatalf("answer %s old: got %v, want %v", age, got, want)
+		}
+	}
+	if _, got := c.Get(context.Background(), "nobody-cached"); got != AccessUnavailable {
+		t.Fatalf("nothing cached: got %v, want AccessUnavailable", got)
 	}
 }

@@ -1,11 +1,14 @@
 package httpx
 
 import (
+	"net"
 	"net/http"
 	"strings"
 	"sync"
 	"time"
 )
+
+const bucketSweepEvery = time.Minute
 
 type tokenBucket struct {
 	tokens    float64
@@ -30,23 +33,28 @@ func (b *tokenBucket) allow() bool {
 }
 
 type rateLimiter struct {
-	mu      sync.Mutex
-	buckets map[string]*tokenBucket
-	rps     float64
-	burst   float64
+	mu        sync.Mutex
+	buckets   map[string]*tokenBucket
+	rps       float64
+	burst     float64
+	idleAfter time.Duration
+	swept     time.Time
 }
 
 func newRateLimiter(rps, burst int) *rateLimiter {
 	return &rateLimiter{
-		buckets: make(map[string]*tokenBucket),
-		rps:     float64(rps),
-		burst:   float64(burst),
+		buckets:   make(map[string]*tokenBucket),
+		rps:       float64(rps),
+		burst:     float64(burst),
+		idleAfter: max(bucketSweepEvery, time.Duration(float64(burst)/float64(rps)*float64(time.Second))),
+		swept:     time.Now(),
 	}
 }
 
 func (rl *rateLimiter) bucket(ip string) *tokenBucket {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
+	rl.sweep()
 	b, ok := rl.buckets[ip]
 	if !ok {
 		b = &tokenBucket{
@@ -58,6 +66,23 @@ func (rl *rateLimiter) bucket(ip string) *tokenBucket {
 		rl.buckets[ip] = b
 	}
 	return b
+}
+
+// A bucket idle long enough to have refilled is the same as a new one, so it can go.
+func (rl *rateLimiter) sweep() {
+	now := time.Now()
+	if now.Sub(rl.swept) < bucketSweepEvery {
+		return
+	}
+	rl.swept = now
+	for ip, b := range rl.buckets {
+		b.mu.Lock()
+		idle := now.Sub(b.lastRefil) > rl.idleAfter
+		b.mu.Unlock()
+		if idle {
+			delete(rl.buckets, ip)
+		}
+	}
 }
 
 // GPS ingest is exempt: device traffic arrives through a few gateway IPs.
@@ -85,9 +110,23 @@ func isGPSIngestPath(path string) bool {
 	return strings.HasPrefix(path, "/tracking/ingest")
 }
 
+// Only an in-cluster peer (Kong) is trusted to report the caller, and Kong appends the
+// address it resolved last, so earlier X-Forwarded-For entries are caller-supplied.
 func clientIP(r *http.Request) string {
-	if fwd := r.Header.Get("X-Forwarded-For"); fwd != "" {
-		return fwd
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		peer = r.RemoteAddr
 	}
-	return r.RemoteAddr
+	if ip := net.ParseIP(peer); ip == nil || (!ip.IsPrivate() && !ip.IsLoopback()) {
+		return peer
+	}
+	forwarded := r.Header.Values("X-Forwarded-For")
+	if len(forwarded) == 0 {
+		return peer
+	}
+	hops := strings.Split(forwarded[len(forwarded)-1], ",")
+	if last := strings.TrimSpace(hops[len(hops)-1]); last != "" {
+		return last
+	}
+	return peer
 }

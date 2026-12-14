@@ -19,6 +19,7 @@ const AccessChangedSubject = "tm.system.access.changed"
 const (
 	accessCacheTTL    = 30 * time.Second
 	accessNoUserTTL   = 10 * time.Second
+	accessStaleGrace  = 5 * time.Minute
 	userNotFoundText  = "user not found"
 	notFoundBodyLimit = 4 * 1024
 )
@@ -38,12 +39,10 @@ type Access struct {
 type AccessLookup int
 
 const (
-	// AccessUnknown means auth could not be asked, which is not the same as suspended.
 	AccessUnknown AccessLookup = iota
 	AccessFound
 	AccessNoUser
-	// AccessUnavailable means something other than auth answered (wrong URL,
-	// gateway): callers fail closed and nothing is cached.
+	// AccessUnavailable means there is no trustworthy answer: callers fail closed.
 	AccessUnavailable
 )
 
@@ -92,7 +91,8 @@ func (c *AccessClient) Changed(data map[string]any) {
 	}
 }
 
-// Get serves the last cached answer, however stale, when auth cannot be asked.
+// While auth is unreachable a cached answer is served for a short grace, so a
+// suspension still takes hold within minutes of an outage starting.
 func (c *AccessClient) Get(ctx context.Context, userID string) (Access, AccessLookup) {
 	c.mu.Lock()
 	cached, ok := c.cache[userID]
@@ -106,7 +106,11 @@ func (c *AccessClient) Get(ctx context.Context, userID string) (Access, AccessLo
 		return Access{}, AccessUnavailable
 	}
 	if err != nil {
-		slog.Default().Warn("access_check_failed", "cached", ok, "error", err.Error())
+		usable := ok && time.Since(cached.at) < cacheTTL(cached.lookup)+accessStaleGrace
+		slog.Default().Warn("access_check_failed", "served_cached", usable, "error", err.Error())
+		if !usable {
+			return Access{}, AccessUnavailable
+		}
 		return cached.access, cached.lookup
 	}
 	c.mu.Lock()

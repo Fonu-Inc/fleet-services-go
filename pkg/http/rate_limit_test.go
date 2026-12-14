@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func okHandler() http.Handler {
@@ -100,5 +101,50 @@ func TestWithRateLimit_IngestPathBypassesLimit(t *testing.T) {
 	handler.ServeHTTP(res, req)
 	if res.Code != http.StatusOK {
 		t.Fatalf("vendor ingest: expected 200, got %d", res.Code)
+	}
+}
+
+func TestClientIP(t *testing.T) {
+	cases := []struct {
+		name, peer, forwarded, want string
+	}{
+		{"kong hop uses the address kong appended", "10.42.1.7:5000", "6.6.6.6, 7.7.7.7", "7.7.7.7"},
+		{"kong hop without header uses the peer", "10.42.1.7:5000", "", "10.42.1.7"},
+		{"public peer cannot claim another address", "8.8.8.8:5000", "7.7.7.7", "8.8.8.8"},
+	}
+	for _, c := range cases {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = c.peer
+		if c.forwarded != "" {
+			req.Header.Set("X-Forwarded-For", c.forwarded)
+		}
+		if got := clientIP(req); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestWithRateLimit_SpoofedForwardedPrefixSharesTheCallersBucket(t *testing.T) {
+	handler := WithRateLimit(okHandler(), 1, 1)
+	for i, spoof := range []string{"1.1.1.1", "2.2.2.2"} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = "10.42.1.7:5000"
+		req.Header.Set("X-Forwarded-For", spoof+", 9.9.9.9")
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if want := []int{http.StatusOK, http.StatusTooManyRequests}[i]; res.Code != want {
+			t.Fatalf("request %d: got %d, want %d", i+1, res.Code, want)
+		}
+	}
+}
+
+func TestRateLimiter_SweepDropsRefilledBuckets(t *testing.T) {
+	rl := newRateLimiter(10, 5)
+	rl.bucket("1.1.1.1")
+	rl.buckets["1.1.1.1"].lastRefil = time.Now().Add(-2 * rl.idleAfter)
+	rl.swept = time.Now().Add(-2 * bucketSweepEvery)
+	rl.bucket("2.2.2.2")
+	if _, kept := rl.buckets["1.1.1.1"]; kept || len(rl.buckets) != 1 {
+		t.Fatalf("idle bucket kept: %v", rl.buckets)
 	}
 }

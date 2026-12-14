@@ -67,9 +67,15 @@ func TestAnActiveAccountCarriesItsFeatures(t *testing.T) {
 	}
 }
 
-func TestTheTokenStandsWhenAuthCannotBeAsked(t *testing.T) {
-	if _, ok := claimsAfter(t, accessServer(t, 503, identity.Access{})); !ok {
-		t.Fatal("an unreachable auth must not sign everyone out")
+func TestAnUnreachableAuthWithNothingCachedFailsClosedWith503(t *testing.T) {
+	for _, role := range []string{"DISPATCHER", "OWNER_OPERATOR"} {
+		req := withClaims(httptest.NewRequest(http.MethodGet, "/dispatch/jobs", nil), &AuthClaims{Subject: "u1", Role: role, TenantID: "t1"})
+		rec := httptest.NewRecorder()
+		called := false
+		WithCurrentAccess(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) { called = true }), accessServer(t, 503, identity.Access{})).ServeHTTP(rec, req)
+		if rec.Code != http.StatusServiceUnavailable || called {
+			t.Fatalf("%s: expected 503 without reaching handler, got %d called=%v", role, rec.Code, called)
+		}
 	}
 }
 
@@ -88,12 +94,6 @@ func TestAnOwnerOperatorOutsideTheirOwnOrganisationLosesTheirClaims(t *testing.T
 	}
 	if _, ok := claimsAfterAs(t, accessServer(t, 200, identity.Access{UserID: "u1", Active: true, OrganizationType: "owner_operator"}), "OWNER_OPERATOR"); !ok {
 		t.Fatal("an owner operator in their own organisation keeps their claims")
-	}
-}
-
-func TestAnOwnerOperatorLosesTheirClaimsWhenAuthCannotBeAsked(t *testing.T) {
-	if _, ok := claimsAfterAs(t, accessServer(t, 503, identity.Access{}), "OWNER_OPERATOR"); ok {
-		t.Fatal("an unknown organisation must not leave an owner operator their access")
 	}
 }
 

@@ -41,14 +41,5 @@ func (s subscriber) tenantSuspension(consumer *application.ConsumeTenantSuspensi
 }
 
 func (s subscriber) accessChanged(client *identity.AccessClient) {
-	broadcaster, ok := s.bus.(eventbus.Broadcaster)
-	if !ok {
-		return
-	}
-	if _, err := broadcaster.SubscribeEveryInstance(identity.AccessChangedSubject, func(_ context.Context, e eventbus.EventEnvelope) error {
-		client.Changed(e.Data)
-		return nil
-	}); err != nil {
-		s.log.Warn("access_changed_subscribe_failed", "error", err.Error())
-	}
+	client.FollowChanges(s.bus, s.cfg.EventSigningSecret, eventbus.VerifyOptions{AcceptUnsigned: s.cfg.EventAcceptUnsigned}, s.log)
 }

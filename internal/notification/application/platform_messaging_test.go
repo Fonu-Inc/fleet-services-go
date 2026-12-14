@@ -268,7 +268,7 @@ func TestAccessAuthorizer(t *testing.T) {
 	}{
 		"manager":          {manager, identity.AccessFound, true},
 		"unknown user":     {manager, identity.AccessNoUser, false},
-		"auth unreachable": {manager, identity.AccessUnknown, false},
+		"auth unreachable": {manager, identity.AccessUnavailable, false},
 		"suspended":        {withAccess(manager, func(a *identity.Access) { a.Active = false }), identity.AccessFound, false},
 		"read only":        {withAccess(manager, func(a *identity.Access) { a.Permissions = []string{"admin.messaging.read"} }), identity.AccessFound, false},
 		"tenant user":      {withAccess(manager, func(a *identity.Access) { a.Portal = identity.PortalTenant; a.TenantID = "tenant-a" }), identity.AccessFound, false},

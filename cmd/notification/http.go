@@ -96,16 +96,7 @@ func (w *wiring) handler(ctx context.Context, m *messaging) *notificationhttp.Ha
 }
 
 func (w *wiring) subscribeAccessChanges() {
-	broadcaster, ok := w.bus.(eventbus.Broadcaster)
-	if !ok {
-		return
-	}
-	if _, err := broadcaster.SubscribeEveryInstance(identity.AccessChangedSubject, func(_ context.Context, e eventbus.EventEnvelope) error {
-		w.access.Changed(e.Data)
-		return nil
-	}); err != nil {
-		w.log.Warn("access_changed_subscribe_failed", "error", err.Error())
-	}
+	w.access.FollowChanges(w.bus, w.cfg.EventSigningSecret, eventbus.VerifyOptions{AcceptUnsigned: w.cfg.EventAcceptUnsigned}, w.log)
 }
 
 func (w *wiring) httpHandler(handler *notificationhttp.Handler, db *sql.DB, userTokens *identity.UserTokenVerifier) http.Handler {

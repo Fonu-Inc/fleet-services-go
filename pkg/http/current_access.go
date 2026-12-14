@@ -6,7 +6,7 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// When auth cannot be asked the verified token stands, rather than refusing everyone.
+// Without a current answer from auth the request is refused, not waved through on the token.
 func WithCurrentAccess(next http.Handler, client *identity.AccessClient) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		claims, ok := ClaimsFromRequest(r)
@@ -20,8 +20,7 @@ func WithCurrentAccess(next http.Handler, client *identity.AccessClient) http.Ha
 			return
 		}
 		switch {
-		case lookup == identity.AccessFound && noTenantAccess(claims, access.OrganizationType),
-			lookup != identity.AccessFound && lookup != identity.AccessNoUser && noTenantAccess(claims, ""):
+		case lookup == identity.AccessFound && noTenantAccess(claims, access.OrganizationType):
 			WriteError(w, http.StatusNotFound, http.StatusText(http.StatusNotFound))
 			return
 		case lookup == identity.AccessNoUser, lookup == identity.AccessFound && !access.Active:

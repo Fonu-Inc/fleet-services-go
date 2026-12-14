@@ -231,14 +231,7 @@ func every(ctx context.Context, interval time.Duration, run func()) {
 
 func buildHTTPStack(cfg config.Config, bus eventbus.EventBus, db *sql.DB, handler *dispatchhttp.Handler, userTokens *identity.UserTokenVerifier, log *slog.Logger) http.Handler {
 	accessClient := identity.NewAccessClient(cfg.AuthServiceURL, cfg.ServiceCaller())
-	if broadcaster, ok := bus.(eventbus.Broadcaster); ok {
-		if _, err := broadcaster.SubscribeEveryInstance(identity.AccessChangedSubject, func(_ context.Context, e eventbus.EventEnvelope) error {
-			accessClient.Changed(e.Data)
-			return nil
-		}); err != nil {
-			log.Warn("access_changed_subscribe_failed", "error", err.Error())
-		}
-	}
+	accessClient.FollowChanges(bus, cfg.EventSigningSecret, eventbus.VerifyOptions{AcceptUnsigned: cfg.EventAcceptUnsigned}, log)
 
 	mux := http.NewServeMux()
 	routes := httpx.NewRoutes(mux, cfg.PortalEnforced, log, httpx.RefusalPublisher(bus, "dispatch")).EnforcePermissions(cfg.PermissionsEnforced)
