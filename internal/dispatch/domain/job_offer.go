@@ -6,11 +6,7 @@ import (
 	"time"
 )
 
-// Offer statuses. Withdrawn is not in the reference build's vocabulary, which
-// lists only PENDING/ACCEPTED/DECLINED/EXPIRED, but it is needed: when the
-// same job is offered to several carriers and one accepts, the rest must close
-// out. Marking them DECLINED would say the carrier chose not to take the job,
-// which did not happen — nobody at that carrier did anything.
+// Withdrawn closes the other offers when one carrier accepts; declined would claim the carrier chose not to.
 const (
 	OfferStatusPending   = "pending"
 	OfferStatusAccepted  = "accepted"
@@ -19,22 +15,14 @@ const (
 	OfferStatusWithdrawn = "withdrawn"
 )
 
-// JobOffer is one cargo owner's offer of one job to one target organisation.
-//
-// The same job can be offered to several carriers at once, so a job has many
-// offers and at most one of them may ever be accepted.
 type JobOffer struct {
 	ID    string
 	JobID string
-	// CarrierJobID is the job's id under the carrier once accepted. It differs
-	// from JobID only when the carrier already held a job with that id.
+	// CarrierJobID differs from JobID only when the carrier already held a job with that id.
 	CarrierJobID     string
 	OfferingTenantID string
 	TargetTenantID   string
-	// Separate from the job's own amount. The requirements note the two may
-	// genuinely differ — a margin for the intermediary — and that this must be
-	// intentional and visible only to the party who should see it: the carrier
-	// sees the offered rate, not the cargo owner's own figure.
+	// May differ from the job's own amount (an intermediary's margin); the carrier sees only this.
 	OfferedRateNgn float64
 	Status         string
 	ExpiresAt      time.Time
@@ -88,7 +76,6 @@ func NewJobOffer(params JobOffer) (JobOffer, error) {
 	}, nil
 }
 
-// CarrierJob is the job id the carrier sees after acceptance.
 func (o JobOffer) CarrierJob() string {
 	if o.CarrierJobID != "" {
 		return o.CarrierJobID
@@ -96,17 +83,11 @@ func (o JobOffer) CarrierJob() string {
 	return o.JobID
 }
 
-// IsExpired reports whether the offer's window has passed.
-//
-// Judged live against now, not against a stored flag: the requirements are
-// explicit that accepting an expired offer must be refused even if the
-// browser's copy is minutes old, and a flag set once by a sweep can itself be
-// a minute stale.
+// Judged live against now, not a stored flag, so a stale browser copy cannot accept an expired offer.
 func (o JobOffer) IsExpired(now time.Time) bool {
 	return !o.ExpiresAt.After(now)
 }
 
-// CanRespond reports whether Accept or Decline may still be called.
 func (o JobOffer) CanRespond(now time.Time) bool {
 	return o.Status == OfferStatusPending && !o.IsExpired(now)
 }
@@ -125,9 +106,6 @@ func (o JobOffer) Decline(note string, now time.Time) (JobOffer, error) {
 	return o.respond(OfferStatusDeclined, note, now), nil
 }
 
-// Withdraw closes an offer pre-empted by another carrier's acceptance for the
-// same job. Only reachable while still pending: an offer already declined or
-// expired needs no further closing.
 func (o JobOffer) Withdraw(now time.Time) JobOffer {
 	if o.Status != OfferStatusPending {
 		return o
@@ -135,7 +113,6 @@ func (o JobOffer) Withdraw(now time.Time) JobOffer {
 	return o.respond(OfferStatusWithdrawn, "Job accepted by another carrier", now)
 }
 
-// Expire closes a pending offer whose window passed with nobody acting.
 func (o JobOffer) Expire(now time.Time) (JobOffer, error) {
 	if o.Status != OfferStatusPending {
 		return JobOffer{}, errors.New("only a pending offer expires")

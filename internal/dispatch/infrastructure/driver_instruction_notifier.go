@@ -18,9 +18,6 @@ func NewDriverInstructionNotifier(bus eventbus.EventBus) *DriverInstructionNotif
 	return &DriverInstructionNotifier{bus: bus}
 }
 
-// NotifyJobInstruction publishes the request for the notification service to
-// message the driver. It carries everything the message needs, so the
-// consumer does not have to call back for the job.
 func (n *DriverInstructionNotifier) NotifyJobInstruction(ctx context.Context, job domain.Job, message string) error {
 	tenantID := strings.TrimSpace(job.TenantID)
 	if tenantID == "" || strings.TrimSpace(job.ID) == "" || strings.TrimSpace(job.AssignedDriverID) == "" || strings.TrimSpace(message) == "" {

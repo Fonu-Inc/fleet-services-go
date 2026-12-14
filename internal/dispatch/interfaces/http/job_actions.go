@@ -7,7 +7,6 @@ import (
 	httpx "github.com/truckmoov/services-go/pkg/http"
 )
 
-// decodeTenantPost is the shared prelude of the POST job actions: method, body, then tenant.
 func decodeTenantPost[T any](w http.ResponseWriter, r *http.Request) (T, string, bool) {
 	var zero T
 	if !allowMethods(w, r, http.MethodPost) {

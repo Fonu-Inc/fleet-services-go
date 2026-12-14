@@ -54,7 +54,7 @@ func (r *InMemoryJobRepository) FindByTenant(tenantID string) ([]domain.Job, err
 		results = append(results, job)
 	}
 
-	// Returning jobs in creation order makes API responses deterministic for tests and debugging.
+	// Creation order keeps responses deterministic.
 	sort.SliceStable(results, func(i, j int) bool {
 		return results[i].CreatedAt.Before(results[j].CreatedAt)
 	})

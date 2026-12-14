@@ -12,9 +12,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// FleetCountsReader asks fleet how many vehicles and drivers a tenant has —
-// fleet's data, asked for rather than duplicated, the same pattern
-// AuthEntitlementsReader uses to ask auth for plan quotas.
 type FleetCountsReader struct {
 	baseURL    string
 	caller     *identity.Caller
@@ -41,10 +38,6 @@ type fleetCountsResponse struct {
 	} `json:"data"`
 }
 
-// TenantCounts returns (0, 0, nil) rather than an error when fleet is
-// unreachable or the tenant has nothing — a capacity signal that fails soft,
-// the same way MaxActiveJobs does, rather than breaking the whole network
-// overview screen over one linked operator's fleet service being slow.
 func (r *FleetCountsReader) TenantCounts(ctx context.Context, tenantID string) (int, int, error) {
 	if r.baseURL == "" {
 		return 0, 0, nil

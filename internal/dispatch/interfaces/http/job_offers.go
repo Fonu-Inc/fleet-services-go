@@ -25,7 +25,6 @@ func writeJobOffersUnconfigured(w http.ResponseWriter) {
 	httpx.WriteError(w, http.StatusServiceUnavailable, "job offers are not configured")
 }
 
-// serveTenantRead answers a GET with fetch's result for the caller's tenant, or 502 when it fails.
 func serveTenantRead[T any](w http.ResponseWriter, r *http.Request, fetch func(ctx context.Context, tenantID string) (T, error)) {
 	if !allowMethods(w, r, http.MethodGet) {
 		return
@@ -120,7 +119,6 @@ func (h *Handler) createJobOffer(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteOK(w, http.StatusCreated, offer)
 }
 
-// respondToJobOffer handles /dispatch/job-offers/{id}/accept and .../decline.
 func (h *Handler) respondToJobOffer(w http.ResponseWriter, r *http.Request) {
 	if !allowMethods(w, r, http.MethodPost) {
 		return

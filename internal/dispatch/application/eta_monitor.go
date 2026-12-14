@@ -12,20 +12,14 @@ type AlertPublisher interface {
 	PublishAlert(ctx context.Context, tenantID, alertType, severity, jobID, vehicleID string, details map[string]any) error
 }
 
-// ActiveJobTenantLister names the tenants that have jobs in progress, so a
-// background sweep covers every real tenant rather than one configured name.
 type ActiveJobTenantLister interface {
 	ListTenantsWithActiveJobs(ctx context.Context) ([]string, error)
 }
 
-// InProgressJobSource reads only a tenant's jobs that are underway, so a sweep
-// does not decode the tenant's whole history.
 type InProgressJobSource interface {
 	FindInProgressByTenant(ctx context.Context, tenantID string) ([]domain.Job, error)
 }
 
-// LateAlertStore persists which jobs already raised a late alert so a restart
-// does not repeat them.
 type LateAlertStore interface {
 	LateAlertedJobIDs(ctx context.Context, tenantID string) (map[string]bool, error)
 	MarkLateAlerted(ctx context.Context, tenantID, jobID string) error
@@ -58,9 +52,7 @@ func NewEtaMonitorUseCase(
 	}
 }
 
-// Check raises a late alert for every active job of every tenant that has
-// passed its drop-off window. A tenant that cannot be read is skipped, so one
-// failing tenant does not silence the others.
+// A tenant that cannot be read is skipped, so it does not silence the others.
 func (u *EtaMonitorUseCase) Check(ctx context.Context) {
 	tenantIDs, err := u.tenants.ListTenantsWithActiveJobs(ctx)
 	if err != nil {
@@ -105,8 +97,6 @@ func (u *EtaMonitorUseCase) jobsToCheck(ctx context.Context, tenantID string) []
 	return jobs
 }
 
-// alertedJobs returns the tenant's already-alerted job ids, from the store when
-// there is one, else from memory pruned to jobs still in progress.
 func (u *EtaMonitorUseCase) alertedJobs(ctx context.Context, tenantID string, jobs []domain.Job) (map[string]bool, bool) {
 	if u.store != nil {
 		ids, err := u.store.LateAlertedJobIDs(ctx, tenantID)

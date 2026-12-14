@@ -9,8 +9,6 @@ import (
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 )
 
-// OperatorPerformanceEntry is one linked operator's row on the "Operator
-// Performance (last 30 days)" table.
 type OperatorPerformanceEntry struct {
 	OperatorTenantID  string  `json:"operator_tenant_id"`
 	Jobs              int     `json:"jobs"`
@@ -20,8 +18,6 @@ type OperatorPerformanceEntry struct {
 	Rating            float64 `json:"rating"`
 }
 
-// OperatorPerformanceUseCase computes, per linked operator, how they did
-// against jobs this aggregator sent them in the trailing window.
 type OperatorPerformanceUseCase struct {
 	relationships AggregatorRelationshipRepository
 	offers        JobOfferRepository
@@ -123,10 +119,6 @@ func (u *OperatorPerformanceUseCase) Execute(ctx context.Context, aggregatorTena
 	return entries, nil
 }
 
-// deliveredWithinDeadline reports whether a delivered job's delivery
-// timestamp (its "job_status_updated" timeline entry to delivered) fell at
-// or before the job's own deadline. A job with no deadline set counts as
-// on time — there was nothing to miss.
 func deliveredWithinDeadline(job domain.Job) bool {
 	if job.Deadline == nil {
 		return true
@@ -138,7 +130,7 @@ func deliveredWithinDeadline(job domain.Job) bool {
 	return !deliveredAt.After(*job.Deadline)
 }
 
-// deliveredTimestamp prefers the stamped DeliveredAt; the timeline's latest entry moves with later edits.
+// Prefer the stamped DeliveredAt; the timeline's latest entry moves with later edits.
 func deliveredTimestamp(job domain.Job) *time.Time {
 	if job.DeliveredAt != nil {
 		return job.DeliveredAt
@@ -146,8 +138,6 @@ func deliveredTimestamp(job domain.Job) *time.Time {
 	return job.TimelineDeliveredAt()
 }
 
-// TopPerformingOperatorsUseCase ranks linked operators by completed job
-// volume, tie-broken by rating — the requirements' own ordering.
 type TopPerformingOperatorsUseCase struct {
 	relationships AggregatorRelationshipRepository
 	offers        JobOfferRepository

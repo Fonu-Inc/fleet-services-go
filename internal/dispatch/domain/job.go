@@ -27,8 +27,7 @@ type JobStop struct {
 	Date         string   `json:"date,omitempty"`
 	TimeFrom     string   `json:"time_from,omitempty"`
 	TimeTo       string   `json:"time_to,omitempty"`
-	// Kind and Group describe an in-between stop: "pickup" or "delivery" (empty for a plain
-	// drop-by), and the id that pairs a pickup with its delivery, which must come after it.
+	// Kind is pickup, delivery or empty for a plain stop; Group pairs a pickup with its later delivery.
 	Kind  string `json:"kind,omitempty"`
 	Group string `json:"group,omitempty"`
 }
@@ -44,8 +43,6 @@ type JobDimensions struct {
 	HeightCm float64 `json:"height_cm,omitempty"`
 }
 
-// JobCargoDetails is what the job wizard collects beyond the core cargo
-// fields. Stored in the job payload, so it needs no column of its own.
 type JobCargoDetails struct {
 	Category        string         `json:"cargo_category,omitempty"`
 	PackagesCount   int            `json:"packages_count,omitempty"`
@@ -64,9 +61,7 @@ type JobAttachment struct {
 	UploadedAt  time.Time `json:"uploaded_at"`
 }
 
-// JobPunctuality records how a delivered job met its deadline. Stored at
-// completion rather than recomputed later: the traffic that made a driver late
-// is not observable after the fact.
+// Stored at completion: the traffic that made a driver late cannot be observed afterwards.
 type JobPunctuality struct {
 	Deadline                time.Time `json:"deadline"`
 	CompletedAt             time.Time `json:"completed_at"`
@@ -139,8 +134,7 @@ type Job struct {
 	CreatedBy               *string               `json:"created_by"`
 	CreatedAt               time.Time             `json:"created_at"`
 	UpdatedAt               time.Time             `json:"updated_at"`
-	// Version is the stored copy this job was read from. Save refuses a job
-	// whose version is no longer the stored one, then stores Version+1.
+	// Version is the stored copy this job was read from; Save refuses a stale one, then stores Version+1.
 	Version int64 `json:"version,omitempty"`
 }
 

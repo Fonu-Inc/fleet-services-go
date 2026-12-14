@@ -56,7 +56,6 @@ func rejectClientTenantQuery(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-// requireDispatcher admits only the roles that run dispatch, answering 401 or 403 otherwise.
 func requireDispatcher(w http.ResponseWriter, r *http.Request) (string, bool) {
 	claims, ok := httpx.ClaimsFromRequest(r)
 	if !ok || claims == nil || strings.TrimSpace(claims.TenantID) == "" {

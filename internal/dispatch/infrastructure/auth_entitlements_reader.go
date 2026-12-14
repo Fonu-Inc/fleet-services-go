@@ -12,11 +12,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// AuthEntitlementsReader reads a tenant's plan entitlements from auth.
-//
-// Auth owns the plan and what it includes; this asks rather than keeping a
-// second copy, for the same reason FleetClient asks fleet for vehicle and
-// driver details instead of reading fleet's tables directly.
 type AuthEntitlementsReader struct {
 	baseURL    string
 	caller     *identity.Caller
@@ -36,9 +31,6 @@ func NewAuthEntitlementsReader(baseURL string, caller *identity.Caller, client *
 	}
 }
 
-// entitlementsResponse mirrors only the one field this reader needs. A quota
-// is absent, the string "unlimited", or a whole number — the same "unset means
-// unlimited, not zero" rule every other quota on the platform follows.
 type entitlementsResponse struct {
 	Data *struct {
 		Quotas struct {
@@ -47,9 +39,6 @@ type entitlementsResponse struct {
 	} `json:"data"`
 }
 
-// MaxActiveJobs returns nil for no cap — an unset limit, a tenant with no
-// plan, or auth being unreachable all mean the same thing here: do not refuse
-// an acceptance over a number this service could not obtain.
 func (r *AuthEntitlementsReader) MaxActiveJobs(ctx context.Context, tenantID string) (*int, error) {
 	if r.baseURL == "" {
 		return nil, nil

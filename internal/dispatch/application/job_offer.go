@@ -26,12 +26,6 @@ type CreateJobOfferCommand struct {
 	ExpiresAt        time.Time
 }
 
-// CreateJobOfferUseCase puts a job in front of a carrier in the offering
-// tenant's network: only an operator with an active relationship to it.
-//
-// The job stays owned by the offering tenant until an offer is accepted — an
-// offer is a proposal, and a job that has merely been offered has not changed
-// hands.
 type CreateJobOfferUseCase struct {
 	offers        JobOfferRepository
 	jobs          JobRepository
@@ -112,7 +106,6 @@ type RespondToJobOfferCommand struct {
 	Note     string
 }
 
-// DeclineJobOfferUseCase records that a carrier does not want the job.
 type DeclineJobOfferUseCase struct {
 	offers    JobOfferRepository
 	publisher JobOfferEventPublisher
@@ -147,9 +140,6 @@ func (u *DeclineJobOfferUseCase) Execute(ctx context.Context, command RespondToJ
 	return declined, nil
 }
 
-// AcceptJobOfferUseCase is the consequential half of this screen: accepting
-// does not just change a status, it hands the job to the carrier, and the
-// requirements are explicit that this must happen as one unit of work.
 type AcceptJobOfferUseCase struct {
 	offers       JobOfferRepository
 	entitlements ActiveJobEntitlementsReader
@@ -190,15 +180,11 @@ func (u *AcceptJobOfferUseCase) Execute(ctx context.Context, command RespondToJo
 	if offer.TargetTenantID != command.TenantID {
 		return AcceptJobOfferResult{}, ErrNotYourOffer
 	}
-	// Checked here for a fast, specific refusal. The transaction re-checks
-	// pending/expired itself under a row lock, because a second offer could be
-	// answered in the moment between this read and the write.
+	// Only a fast, specific refusal: the transaction re-checks under a row lock.
 	if !offer.CanRespond(u.clock.Now()) {
 		return AcceptJobOfferResult{}, errors.New("this offer can no longer be responded to")
 	}
 
-	// The cap and the reason both come from the server, per the requirements —
-	// never a client-supplied count.
 	if err := u.assertUnderCap(ctx, command.TenantID); err != nil {
 		return AcceptJobOfferResult{}, err
 	}
@@ -235,10 +221,6 @@ func (u *AcceptJobOfferUseCase) assertUnderCap(ctx context.Context, tenantID str
 	return nil
 }
 
-// ActiveJobCapacityUseCase answers the eligibility banner: a maximum, a
-// current count, and — the point the requirements call out — a
-// human-readable reason, all decided server-side rather than assembled by the
-// client from separate numbers.
 type ActiveJobCapacityUseCase struct {
 	entitlements ActiveJobEntitlementsReader
 	activeJobs   func(ctx context.Context, tenantID string) (int, error)
@@ -283,8 +265,6 @@ func (u *ActiveJobCapacityUseCase) Execute(ctx context.Context, tenantID string)
 	}, nil
 }
 
-// ListJobOffersUseCase serves the Incoming and Past tabs, plus the incoming
-// count badge.
 type ListJobOffersUseCase struct {
 	offers JobOfferRepository
 }
@@ -305,9 +285,7 @@ func (u *ListJobOffersUseCase) Execute(ctx context.Context, query JobOfferQuery)
 		return ListJobOffersResult{}, err
 	}
 
-	// The badge counts every pending offer for this tenant, not the current
-	// page or tab — it has to be right even while the operator is looking at
-	// Past Offers.
+	// The badge counts every pending offer, not just the current page or tab.
 	incoming, err := u.offers.CountPending(ctx, query.TenantID)
 	if err != nil {
 		return ListJobOffersResult{}, err
@@ -316,9 +294,6 @@ func (u *ListJobOffersUseCase) Execute(ctx context.Context, query JobOfferQuery)
 	return ListJobOffersResult{Offers: offers, Total: total, IncomingCount: incoming}, nil
 }
 
-// ExpireJobOffersUseCase moves offers whose window passed into Past without
-// anyone acting — the requirements flag the reference build's bug of leaving
-// expired offers sitting in Incoming, and name the fix explicitly.
 type ExpireJobOffersUseCase struct {
 	offers JobOfferRepository
 	clock  Clock

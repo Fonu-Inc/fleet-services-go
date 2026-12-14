@@ -8,20 +8,13 @@ import (
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 )
 
-// Free-flow speed used to work out what the drive would have taken on an empty
-// road. The gap between that and the traffic-aware routing is the allowance a
-// driver is not held responsible for.
+// Free-flow speed; the gap to the traffic-aware estimate is the delay a driver is not held responsible for.
 const freeFlowSpeedKPH = 45.0
 
-// RouteEstimator returns a traffic-aware duration and the distance for a drive
-// through the given points in order.
 type RouteEstimator interface {
 	RouteEstimate(ctx context.Context, points []RoutePoint) (durationSeconds int64, distanceKm float64, err error)
 }
 
-// BuildJobPunctuality measures a delivered job against its deadline, widened by
-// the traffic the drive actually ran into. A job with no deadline is not scored:
-// there is nothing to be late for.
 func BuildJobPunctuality(
 	ctx context.Context,
 	job domain.Job,
@@ -48,9 +41,7 @@ func BuildJobPunctuality(
 	}
 }
 
-// trafficAllowanceSeconds is the difference between the routed duration and the
-// same distance at free-flow speed. A routing failure yields zero rather than a
-// guess: an unmeasured delay is not an excused one.
+// A routing failure yields zero allowance rather than failing the delivery.
 func trafficAllowanceSeconds(ctx context.Context, job domain.Job, estimator RouteEstimator) int64 {
 	if estimator == nil {
 		return 0

@@ -275,8 +275,6 @@ func (u *RoutingUseCase) planRoute(
 	}, nil
 }
 
-// fleetVehicleClass maps the body types the web job form offers ("Box Truck",
-// "Low Loader", ...) onto the truck/van/trailer classes fleet vehicles carry.
 func fleetVehicleClass(raw string) string {
 	value := strings.TrimSpace(strings.ToLower(raw))
 	switch value {

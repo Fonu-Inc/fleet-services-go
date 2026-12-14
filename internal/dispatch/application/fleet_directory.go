@@ -14,14 +14,11 @@ var (
 	ErrVehicleMaintenanceBlocked = errors.New("vehicle blocked by maintenance")
 )
 
-// MaintenanceGate is an optional FleetDirectory extra: the reason the tenant's
-// maintenance rules block a vehicle from dispatch, or "" when it may go.
 type MaintenanceGate interface {
 	MaintenanceBlockReason(ctx context.Context, tenantID, vehicleID string) (string, error)
 }
 
-// verifyMaintenance applies only when the vehicle changes, so a job already on
-// a vehicle is not trapped by a rule saved after it was assigned.
+// Only a vehicle change is checked, so a rule saved later cannot trap a job already on its vehicle.
 func verifyMaintenance(ctx context.Context, fleet FleetDirectory, tenantID, vehicleID, currentVehicleID string) error {
 	gate, ok := fleet.(MaintenanceGate)
 	vehicleID = strings.TrimSpace(vehicleID)
@@ -38,8 +35,7 @@ func verifyMaintenance(ctx context.Context, fleet FleetDirectory, tenantID, vehi
 	return nil
 }
 
-// FleetDirectory answers whether a driver or vehicle exists in a tenant. A
-// false with no error means fleet answered no; an error means it could not say.
+// A false with no error means fleet answered no; an error means it could not say.
 type FleetDirectory interface {
 	DriverExists(ctx context.Context, tenantID, driverID string) (bool, error)
 	VehicleExists(ctx context.Context, tenantID, vehicleID string) (bool, error)
@@ -47,8 +43,7 @@ type FleetDirectory interface {
 
 type existsFunc func(ctx context.Context, tenantID, id string) (bool, error)
 
-// verifyAssignees refuses ids fleet does not know. Without a directory
-// (tests, in-memory runs) ids are trusted.
+// Without a directory (tests, in-memory runs) ids are trusted.
 func verifyAssignees(ctx context.Context, fleet FleetDirectory, tenantID, driverID, vehicleID string) error {
 	if fleet == nil {
 		return nil

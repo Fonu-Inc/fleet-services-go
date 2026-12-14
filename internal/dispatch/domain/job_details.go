@@ -58,8 +58,7 @@ type JobDetailsUpdate struct {
 	VehicleType      string
 }
 
-// JobDetailsPatch carries only the fields a caller sent. Nil keeps the job's
-// current value.
+// JobDetailsPatch carries only the fields a caller sent; nil keeps the current value.
 type JobDetailsPatch struct {
 	Pickup           *JobStop
 	Dropoff          *JobStop

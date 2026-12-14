@@ -60,8 +60,7 @@ func NewPostgresJobRepository(db *sql.DB) *PostgresJobRepository {
 }
 
 func (r *PostgresJobRepository) EnsureSchema(ctx context.Context) error {
-	// Store the whole aggregate as JSONB while surfacing workflow fields in columns
-	// so the dispatch service gains relational durability without changing its domain model.
+	// The whole aggregate is stored as JSONB; workflow fields are surfaced in columns for querying.
 	if _, err := r.db.ExecContext(ctx, dispatchJobSchema); err != nil {
 		return fmt.Errorf("ensure dispatch job schema: %w", err)
 	}
@@ -97,8 +96,7 @@ ALTER TABLE dispatch_jobs
 		return err
 	}
 
-	// Canonicalize older persisted priority values so the database, API responses,
-	// and frontend all use the same vocabulary: low, normal, high, urgent.
+	// Canonicalize older priority values to low, normal, high, urgent.
 	if _, err := r.db.ExecContext(ctx, `
 UPDATE dispatch_jobs
 SET
@@ -138,8 +136,7 @@ type deliveredBackfill struct {
 	deliveredAt  time.Time
 }
 
-// backfillDeliveredAt stamps delivered_at on delivered jobs that predate it,
-// from their timeline. Jobs with no delivered entry stay null. Idempotent.
+// backfillDeliveredAt stamps delivered_at from the timeline for jobs that predate it. Idempotent.
 func (r *PostgresJobRepository) backfillDeliveredAt(ctx context.Context) error {
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT tenant_id, id, payload FROM dispatch_jobs WHERE status = 'delivered' AND delivered_at IS NULL`)
@@ -210,8 +207,7 @@ func (r *PostgresJobRepository) MarkLateAlerted(ctx context.Context, tenantID, j
 	return err
 }
 
-// Save writes the job only if the stored copy is still the one it was read
-// from, so two concurrent edits cannot silently overwrite each other.
+// Save writes only if the stored copy is still the one read, so concurrent edits cannot overwrite each other.
 func (r *PostgresJobRepository) Save(job domain.Job) error {
 	readVersion := job.Version
 	job.Version++
@@ -384,7 +380,6 @@ func scanJobRows(rows *sql.Rows) ([]domain.Job, error) {
 	return jobs, nil
 }
 
-// ListTenantsWithActiveJobs names every tenant with a job still in progress.
 func (r *PostgresJobRepository) ListTenantsWithActiveJobs(ctx context.Context) ([]string, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT DISTINCT tenant_id FROM dispatch_jobs WHERE status NOT IN ('created', 'delivered', 'cancelled')`)
 	if err != nil {

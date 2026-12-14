@@ -30,8 +30,6 @@ func NewSolverRouteOptimizer(client solverv1.RouteSolverClient, valhallaClient *
 	return &SolverRouteOptimizer{client: client, valhallaClient: valhallaClient, authToken: authToken}
 }
 
-// withAuth attaches the shared bearer token as gRPC call metadata when
-// configured. See config.RouteSolverAuthToken.
 func (o *SolverRouteOptimizer) withAuth(ctx context.Context) context.Context {
 	if o.authToken == "" {
 		return ctx
@@ -80,8 +78,7 @@ func (o *SolverRouteOptimizer) OptimizeRoute(
 	}
 	maxDuration, ok := maxRouteDuration(departure, cmd.DriverShift)
 	if !ok {
-		// The solver's own default is one 8-hour working day, which rules out any long-haul
-		// trip; with no shift given, plan up to a week and let deadlines speak for themselves.
+		// The solver's own default is one 8-hour working day, which rules out any long-haul trip; with no shift given, plan up to a week and let deadlines speak for themselves.
 		maxDuration = int64(unshiftedRouteHorizon.Seconds())
 	}
 	req.MaxRouteDuration = &maxDuration
@@ -100,7 +97,6 @@ type SolverNodeRef struct {
 	stopType string
 }
 
-// solverRequest is what one optimise call sends the solver, plus the node each matrix index stands for.
 type solverRequest struct {
 	nodes       []SolverNodeRef
 	jobs        []*solverv1.Job
@@ -113,9 +109,7 @@ func (r *solverRequest) add(location application.RouteLocation, jobID, stopType 
 	return int32(len(r.nodes) - 1)
 }
 
-// buildSolverRequestData lays out one node per stop. A job's main pickup and delivery are a
-// solver pair; its in-between stops ride between them, a pickup and delivery sharing a group
-// as their own pair and anything else as a plain visit.
+// A job's pickup and delivery are a solver pair; in-between stops sharing a group pair up too, the rest are plain visits.
 func buildSolverRequestData(origin application.RouteLocation, jobs []domain.Job) (solverRequest, error) {
 	req := solverRequest{nodes: []SolverNodeRef{{location: origin, stopType: "origin"}}}
 
@@ -167,8 +161,6 @@ func buildSolverRequestData(origin application.RouteLocation, jobs []domain.Job)
 	return req, nil
 }
 
-// stopPairs groups in-between stops by position: [pickup, delivery] for a group holding exactly
-// one of each, [i, -1] for every other stop, in the order the stops were entered.
 func stopPairs(stops []domain.JobStop) [][2]int {
 	type members struct{ pickups, deliveries []int }
 	groups := map[string]*members{}

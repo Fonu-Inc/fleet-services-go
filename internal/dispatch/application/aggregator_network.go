@@ -10,10 +10,7 @@ import (
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 )
 
-// listAllAcceptedByAggregatorOffering pages through every offer this
-// aggregator has ever made. Bounded at 500: an MVP-scale read, matching how
-// activeJobCounter elsewhere in this service loops a tenant's jobs in Go
-// rather than pushing the aggregation into SQL.
+// Bounded at 500 offers: an MVP-scale read done in Go rather than SQL.
 const aggregatorOfferScanLimit = 500
 
 func listAllOfferingOffers(ctx context.Context, offers JobOfferRepository, aggregatorTenantID string) ([]domain.JobOffer, error) {
@@ -33,8 +30,6 @@ func listAllOfferingOffers(ctx context.Context, offers JobOfferRepository, aggre
 	return all, nil
 }
 
-// SummaryFiguresUseCase answers the eight aggregate figures shown at the top
-// of the network overview screen, each without loading the full list behind it.
 type SummaryFiguresUseCase struct {
 	relationships AggregatorRelationshipRepository
 	jobs          JobRepository
@@ -127,9 +122,6 @@ func roundToTwoDecimals(value float64) float64 {
 	return float64(int(value*100+0.5)) / 100
 }
 
-// SubDispatchStatus is the queue's own simplified status vocabulary — a
-// summary over Job + JobOffer state, not a status either of those stores
-// directly.
 type SubDispatchStatus string
 
 const (
@@ -149,9 +141,6 @@ type SubDispatchQueueEntry struct {
 	UpdatedAt  time.Time         `json:"updated_at"`
 }
 
-// SubDispatchQueueUseCase lists every job this aggregator has ever sub-
-// dispatched (or could) — jobs it still owns unassigned, plus jobs it has
-// offered out, wherever those jobs currently live.
 type SubDispatchQueueUseCase struct {
 	offers JobOfferRepository
 	jobs   JobRepository
@@ -227,9 +216,7 @@ func (u *SubDispatchQueueUseCase) Execute(ctx context.Context, aggregatorTenantI
 				entry.Status = SubDispatchInTransit
 			}
 		default:
-			// Declined/withdrawn/expired with no active successor: falls back
-			// to whatever entries[] already had it as (pending_assignment if
-			// still owned by the aggregator, or left out if it moved on).
+			// Declined, withdrawn or expired with no successor: keep whatever entries already holds.
 			if !exists {
 				continue
 			}
@@ -254,10 +241,6 @@ func routeSummary(job domain.Job) string {
 	return pickup + " → " + dropoff
 }
 
-// OperatorComplianceEntry is one linked operator's row on the "Compliance
-// Snapshot" panel. KYC is omitted (see ComplianceStatusReader) — insurance and
-// roadworthiness standing are folded into the same rate/counts fleet already
-// computes for a tenant's own compliance documents screen.
 type OperatorComplianceEntry struct {
 	OperatorTenantID      string `json:"operator_tenant_id"`
 	Total                 int    `json:"total"`
@@ -267,8 +250,6 @@ type OperatorComplianceEntry struct {
 	ComplianceRatePercent int    `json:"compliance_rate_percent"`
 }
 
-// ComplianceSnapshotUseCase rolls up each linked operator's compliance
-// standing, for the network overview's Compliance Snapshot panel.
 type ComplianceSnapshotUseCase struct {
 	relationships AggregatorRelationshipRepository
 	compliance    ComplianceStatusReader
@@ -314,11 +295,6 @@ var (
 	ErrSubDispatchJobNotFound           = errors.New("job not found")
 )
 
-// AssignSubDispatchJobUseCase is "Assign sub-dispatch job" — the aggregator
-// picking a linked operator for a job sitting in Pending Assignment. It is a
-// thin, validated wrapper over the existing job-offer machinery: the
-// requirements are explicit that sub-dispatch is job offers again, one level
-// up, and the offer mechanism should be built once.
 type AssignSubDispatchJobUseCase struct {
 	relationships AggregatorRelationshipRepository
 	createOffer   *CreateJobOfferUseCase

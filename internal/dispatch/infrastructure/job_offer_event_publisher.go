@@ -10,14 +10,7 @@ import (
 	"github.com/truckmoov/services-go/pkg/ids"
 )
 
-// JobOfferEventPublisher puts an offer on each tenant's own subject.
-//
-// This is the closest thing to a push notification the platform has today:
-// the realtime gateway fans a tenant's subject out to whichever of that
-// tenant's browsers are connected, so a carrier looking at the app sees the
-// offer appear. It is not a mobile push — no APNs/FCM registration exists
-// anywhere in this codebase — so a carrier who is not looking at the app right
-// now is not reached by this alone. Building that is a separate piece of work.
+// Only connected browsers hear these; there is no mobile push.
 type JobOfferEventPublisher struct {
 	bus eventbus.EventBus
 }
@@ -31,8 +24,7 @@ func (p *JobOfferEventPublisher) PublishOfferCreated(ctx context.Context, offer 
 }
 
 func (p *JobOfferEventPublisher) PublishOfferResponded(ctx context.Context, offer domain.JobOffer) error {
-	// The offering tenant is who needs to know an offer was answered — they are
-	// the one deciding whether to offer the job elsewhere next.
+	// The offering tenant decides whether to offer the job elsewhere next.
 	return p.publish(ctx, offer.OfferingTenantID, "job.offer.responded", offer)
 }
 

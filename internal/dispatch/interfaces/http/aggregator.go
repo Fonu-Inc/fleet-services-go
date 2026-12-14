@@ -133,7 +133,6 @@ func (h *Handler) addOperator(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteOK(w, http.StatusCreated, relationship)
 }
 
-// removeOperator handles /dispatch/aggregator/operators/{id}/remove.
 func (h *Handler) removeOperator(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAggregator(w) || !allowMethods(w, r, http.MethodPost) {
 		return
@@ -163,7 +162,6 @@ func (h *Handler) removeOperator(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteOK(w, http.StatusOK, relationship)
 }
 
-// acceptAggregatorInvite handles /dispatch/aggregator/invites/{id}/accept.
 func (h *Handler) acceptAggregatorInvite(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAggregator(w) || !allowMethods(w, r, http.MethodPost) {
 		return
@@ -190,7 +188,6 @@ func (h *Handler) acceptAggregatorInvite(w http.ResponseWriter, r *http.Request)
 	httpx.WriteOK(w, http.StatusOK, relationship)
 }
 
-// assignSubDispatchJob handles /dispatch/aggregator/sub-dispatch/{jobId}/assign.
 func (h *Handler) assignSubDispatchJob(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAggregator(w) || !allowMethods(w, r, http.MethodPost) {
 		return
@@ -243,7 +240,6 @@ func (h *Handler) rateOperator(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteOK(w, http.StatusCreated, rating)
 }
 
-// paySettlement handles /dispatch/aggregator/settlements/{id}/pay.
 func (h *Handler) paySettlement(w http.ResponseWriter, r *http.Request) {
 	if !h.requireAggregator(w) || !allowMethods(w, r, http.MethodPost) {
 		return

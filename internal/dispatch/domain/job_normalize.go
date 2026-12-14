@@ -31,7 +31,7 @@ func normalizeStop(stop JobStop) JobStop {
 	}
 }
 
-// normalizeStopKind keeps only the kinds routing understands; anything else is a plain stop.
+// Only the kinds routing understands are kept; anything else is a plain stop.
 func normalizeStopKind(kind string) string {
 	switch kind = strings.ToLower(strings.TrimSpace(kind)); kind {
 	case StopKindPickup, StopKindDelivery:
@@ -99,7 +99,6 @@ func normalizeOptionalTime(value *time.Time) *time.Time {
 	return &normalized
 }
 
-// normalizeOptionalText keeps a blank value absent rather than an empty string.
 func normalizeOptionalText(value *string) *string {
 	if value == nil {
 		return nil

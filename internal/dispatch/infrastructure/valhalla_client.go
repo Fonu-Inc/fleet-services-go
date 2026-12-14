@@ -48,12 +48,10 @@ type ValhallaMatrixCell struct {
 	Distance *float64 `json:"distance"`
 }
 
-// unreachableSeconds is far beyond any route horizon, so the solver's
-// duration dimension rejects the arc instead of treating it as free.
+// unreachableSeconds is far beyond any route horizon, so the solver's duration dimension rejects the arc instead of treating it as free.
 const unreachableSeconds int64 = math.MaxInt32
 
-// truckTopSpeedKPH caps planned truck speed at the highway limit; Valhalla's
-// default of 120 km/h makes ETAs optimistic.
+// truckTopSpeedKPH caps planned truck speed at the highway limit; Valhalla's default of 120 km/h makes ETAs optimistic.
 const truckTopSpeedKPH = 80
 
 type valhallaTruckOptions struct {
@@ -264,9 +262,6 @@ func (v *ValhallaClient) GetTurnByTurnDirections(ctx context.Context, payload []
 	return &output, nil
 }
 
-// RoutePreview is one truck route through the points in the order supplied: one encoded
-// polyline6 per leg (joined strings would not decode as one polyline), the duration in
-// seconds and the distance in kilometres. It neither reorders stops nor consults the solver.
 func (v *ValhallaClient) RoutePreview(ctx context.Context, points []ValhallaLocStruct) ([]string, int64, float64, error) {
 	legs, summary, err := v.RouteLegs(ctx, points)
 	if err != nil {
@@ -284,7 +279,6 @@ func (v *ValhallaClient) RoutePreview(ctx context.Context, points []ValhallaLocS
 	return shapes, int64(math.Round(summary.Time)), summary.Length, nil
 }
 
-// RouteLegs is the truck route through the points in order, kept leg by leg.
 func (v *ValhallaClient) RouteLegs(ctx context.Context, points []ValhallaLocStruct) ([]ValhallaRouteLeg, ValhallaRouteSummary, error) {
 	if len(points) < 2 {
 		return nil, ValhallaRouteSummary{}, fmt.Errorf("valhalla route requires at least two points")
@@ -303,8 +297,7 @@ func (v *ValhallaClient) RouteLegs(ctx context.Context, points []ValhallaLocStru
 	return output.Trip.Legs, output.Trip.Summary, nil
 }
 
-// LegAlternates is up to n other truck drives between two points. Valhalla only offers
-// alternates for two-point routes, and may find fewer than asked or none.
+// Valhalla only offers alternates for two-point routes, and may find fewer than asked.
 func (v *ValhallaClient) LegAlternates(ctx context.Context, from, to ValhallaLocStruct, n int) ([]ValhallaRouteLeg, error) {
 	var output ValhallaRouteResponse
 	err := v.get(ctx, "route", OptimizeRouteInput{
@@ -328,8 +321,6 @@ func (v *ValhallaClient) LegAlternates(ctx context.Context, from, to ValhallaLoc
 	return legs, nil
 }
 
-// RouteShape returns the legs' polylines joined with ";" for the overview map, which
-// draws the route a driver was already given, so ordering is an input, not a question.
 func (v *ValhallaClient) RouteShape(ctx context.Context, points []ValhallaLocStruct) (string, string, error) {
 	shapes, _, _, err := v.RoutePreview(ctx, points)
 	if err != nil {
@@ -338,15 +329,11 @@ func (v *ValhallaClient) RouteShape(ctx context.Context, points []ValhallaLocStr
 	return strings.Join(shapes, ";"), "polyline6", nil
 }
 
-// RouteEstimate returns the routed duration in seconds and distance in
-// kilometres for the given ordered points.
 func (v *ValhallaClient) RouteEstimate(ctx context.Context, points []ValhallaLocStruct) (int64, float64, error) {
 	_, seconds, km, err := v.RoutePreview(ctx, points)
 	return seconds, km, err
 }
 
-// DistanceMatrix returns kilometres and seconds between every pair of points, nil
-// where no road joins a pair.
 func (v *ValhallaClient) DistanceMatrix(ctx context.Context, points []ValhallaLocStruct) ([][]*float64, [][]*int64, error) {
 	var output ValhallaMatrixResponse
 	err := v.get(ctx, "sources_to_targets", ValhallaMatrixApiInput{
@@ -381,11 +368,9 @@ func (v *ValhallaClient) DistanceMatrix(ctx context.Context, points []ValhallaLo
 	return km, seconds, nil
 }
 
-// valhallaClientError reports Valhalla's answers about the request itself (no road near a
-// point, no path, a distance limit) rather than a fault in the router.
+// valhallaClientError reports Valhalla's answers about the request itself (no road near a point, no path, a distance limit) rather than a fault in the router.
 func valhallaClientError(code int) bool { return code >= 100 && code < 500 }
 
-// get calls a Valhalla service with input as its json query and decodes the reply into out.
 func (v *ValhallaClient) get(ctx context.Context, service string, input, out any) error {
 	body, err := json.Marshal(input)
 	if err != nil {

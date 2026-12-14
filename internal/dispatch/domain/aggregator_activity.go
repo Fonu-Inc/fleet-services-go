@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// AggregatorActivityEntry is one row of the Live Network Activity feed —
-// written directly by whatever use case caused it, rather than assembled
-// from a separate event stream.
 type AggregatorActivityType string
 
 const (
@@ -21,13 +18,10 @@ type AggregatorActivityEntry struct {
 	ID                 string
 	AggregatorTenantID string
 	Type               AggregatorActivityType
-	// Description is built once, server-side, from the structured fields
-	// below — never the only record of what happened, so it can be relinked
-	// or relocalised without re-deriving it from a sentence.
-	Description       string
-	RelatedEntityType string
-	RelatedEntityID   string
-	OccurredAt        time.Time
+	Description        string
+	RelatedEntityType  string
+	RelatedEntityID    string
+	OccurredAt         time.Time
 }
 
 func NewAggregatorActivityEntry(params AggregatorActivityEntry) (AggregatorActivityEntry, error) {

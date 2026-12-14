@@ -6,11 +6,6 @@ import (
 	"time"
 )
 
-// OperatorRating is one cargo owner's (or aggregator's) rating of the
-// operator who ran a delivered job. This is the only source for the average
-// rating, performance-table rating and top-operators ranking the network
-// overview screen shows — there is nowhere else in the system a rating is
-// captured.
 type OperatorRating struct {
 	ID               string
 	JobID            string

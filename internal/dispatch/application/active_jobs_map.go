@@ -13,8 +13,6 @@ import (
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 )
 
-// Statuses that put a job on the live map. A created job has nobody driving it
-// and a delivered or cancelled one is over.
 var activeMapStatuses = map[domain.JobStatus]bool{
 	domain.StatusAssigned: true,
 	domain.StatusEnRoute:  true,
@@ -27,7 +25,6 @@ type RoutePoint struct {
 	Longitude float64 `json:"longitude"`
 }
 
-// RouteShaper turns an ordered list of points into an encoded route geometry.
 type RouteShaper interface {
 	RouteShape(ctx context.Context, points []RoutePoint) (shape string, encoding string, err error)
 }
@@ -72,9 +69,7 @@ type shapeCacheEntry struct {
 	expiresAt time.Time
 }
 
-// ActiveJobsMapUseCase assembles the live delivery map. Route geometry is
-// cached by the waypoints it was built from, so a dashboard polling every few
-// seconds costs one Valhalla call per job per TTL rather than one per request.
+// Geometry is cached by waypoints, so a polling dashboard costs one Valhalla call per job per TTL.
 type ActiveJobsMapUseCase struct {
 	repository    JobRepository
 	shaper        RouteShaper
@@ -176,8 +171,7 @@ func toWaypoint(stop domain.JobStop, stopType string, sequence int) ActiveJobWay
 	}
 }
 
-// shapeFor never fails the request: a map without geometry still plots its
-// pins, so a Valhalla outage degrades the route line rather than the page.
+// shapeFor never fails the request: without geometry the map still plots its pins.
 func (u *ActiveJobsMapUseCase) shapeFor(ctx context.Context, waypoints []ActiveJobWaypoint) (string, string) {
 	if u.shaper == nil {
 		return "", ""

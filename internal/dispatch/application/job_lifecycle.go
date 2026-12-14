@@ -27,9 +27,7 @@ type JobStatusChangedEmitter interface {
 	Execute(ctx context.Context, command PublishJobStatusChangedCommand) (PublishJobStatusChangedResult, error)
 }
 
-// DriverInstructionNotifier asks the notification service to message the
-// job's assigned driver. It only queues the request: whether the message
-// reached the driver is reported back through RecordDriverInstructionOutcome.
+// DriverInstructionNotifier only queues the message; delivery is reported back through RecordDriverInstructionOutcome.
 type DriverInstructionNotifier interface {
 	NotifyJobInstruction(ctx context.Context, job domain.Job, message string) error
 }
@@ -50,16 +48,11 @@ type JobLifecycleUseCase struct {
 	fleet         FleetDirectory
 }
 
-// WithRouteEstimator enables punctuality capture on delivery. Optional: without
-// it a delivered job still records deadline adherence, just with no traffic
-// allowance.
 func (u *JobLifecycleUseCase) WithRouteEstimator(estimator RouteEstimator) *JobLifecycleUseCase {
 	u.estimator = estimator
 	return u
 }
 
-// WithFleetDirectory makes assignment refuse a driver or vehicle fleet does
-// not know in the job's tenant.
 func (u *JobLifecycleUseCase) WithFleetDirectory(fleet FleetDirectory) *JobLifecycleUseCase {
 	u.fleet = fleet
 	return u
@@ -172,8 +165,7 @@ func (u *JobLifecycleUseCase) CreateJob(ctx context.Context, command CreateJobCo
 	return job, nil
 }
 
-// newJobID refuses a caller-chosen id already in use: saving would overwrite
-// that job, its history and its creator.
+// A caller-chosen id already in use would overwrite that job, its history and its creator.
 func (u *JobLifecycleUseCase) newJobID(tenantID, requested string) (string, error) {
 	jobID := strings.TrimSpace(requested)
 	if jobID == "" {

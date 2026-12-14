@@ -82,7 +82,6 @@ func (u *JobLifecycleUseCase) ListJobs(_ context.Context, tenantID string, filte
 	return filtered, nil
 }
 
-// jobStatusFinder lets a status-filtered list skip loading every other job.
 type jobStatusFinder interface {
 	FindByTenantStatuses(tenantID string, statuses []domain.JobStatus) ([]domain.Job, error)
 }
@@ -107,8 +106,6 @@ func matchingJobStatuses(match func(domain.JobStatus) bool) []domain.JobStatus {
 	return statuses
 }
 
-// jobDeadlineOnDate reports whether the job's deadline falls on the given
-// calendar day (compared in UTC). Jobs without a deadline never match.
 func jobDeadlineOnDate(job domain.Job, date time.Time) bool {
 	if job.Deadline == nil {
 		return false
@@ -117,9 +114,6 @@ func jobDeadlineOnDate(job domain.Job, date time.Time) bool {
 	return d.Year() == date.Year() && d.Month() == date.Month() && d.Day() == date.Day()
 }
 
-// jobDeadlineWithin reports whether the job's deadline lies inside the
-// inclusive bounds. With no bounds every job matches; with any bound a job
-// without a deadline does not.
 func jobDeadlineWithin(job domain.Job, from, to *time.Time) bool {
 	if from == nil && to == nil {
 		return true

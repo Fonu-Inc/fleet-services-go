@@ -9,9 +9,6 @@ import (
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 )
 
-// announceAssignment emits the status event when the status or the driver
-// changed, and instructs the driver only when they are new to the job: the
-// instruction says nothing about the vehicle.
 func (u *JobLifecycleUseCase) announceAssignment(ctx context.Context, before, after domain.Job, reason string) domain.Job {
 	driverChanged := after.DriverChangedFrom(before)
 	if after.Status != before.Status || driverChanged {
@@ -23,9 +20,7 @@ func (u *JobLifecycleUseCase) announceAssignment(ctx context.Context, before, af
 	return u.instructDriver(ctx, after)
 }
 
-// instructDriver is best effort: assignment never fails because messaging is
-// unavailable. Nothing is written to the timeline here, because nothing has
-// reached the driver yet; the notification service reports the real outcome.
+// Best effort: assignment never fails on messaging, and the timeline waits for notification to report the outcome.
 func (u *JobLifecycleUseCase) instructDriver(ctx context.Context, job domain.Job) domain.Job {
 	if u.notifier == nil {
 		return job
@@ -37,9 +32,6 @@ func (u *JobLifecycleUseCase) instructDriver(ctx context.Context, job domain.Job
 	return job
 }
 
-// ResendDriverInstruction asks again for the assigned driver to be messaged,
-// for when the first attempt failed or never had a number to send to. Only an
-// assigned job qualifies: after that the driver already has the job.
 func (u *JobLifecycleUseCase) ResendDriverInstruction(ctx context.Context, tenantID, jobID string) (domain.Job, error) {
 	job, err := u.findJobForTenant(tenantID, jobID)
 	if err != nil {
@@ -59,9 +51,7 @@ func (u *JobLifecycleUseCase) saveInstructionOutcome(ctx context.Context, fallba
 	return updated
 }
 
-// RecordDriverInstructionOutcome writes what happened to a driver instruction
-// on the timeline. An outcome for a driver who is no longer assigned is
-// refused, so a late report cannot decorate the new driver's history.
+// An outcome for a driver no longer assigned is refused, so a late report cannot touch the new driver's history.
 func (u *JobLifecycleUseCase) RecordDriverInstructionOutcome(_ context.Context, command RecordDriverInstructionOutcomeCommand) (domain.Job, error) {
 	job, err := u.findJobForTenant(command.TenantID, command.JobID)
 	if err != nil {

@@ -128,19 +128,16 @@ type ListJobsFilter struct {
 	Query     string
 	DriverID  string
 	VehicleID string
-	// Optional range/date filters for the Dispatch Center "Only show
-	// shipments by..." panel. Weight bounds are in kilograms (the handler
-	// converts the tons the UI submits). nil means "not filtering on it".
+	// Weight bounds are in kilograms; nil means no filter.
 	WeightFromKg *float64
 	WeightToKg   *float64
 	AmountFrom   *float64
 	AmountTo     *float64
 	Deadline     *time.Time
-	// CreatedFrom is inclusive, CreatedTo exclusive; nil means unbounded.
+	// CreatedFrom is inclusive, CreatedTo exclusive.
 	CreatedFrom *time.Time
 	CreatedTo   *time.Time
-	// DeadlineFrom/DeadlineTo bound the deadline instant inclusively, so a
-	// client can ask for its own local day instead of the UTC day Deadline uses.
+	// Inclusive instants, so a client can ask for its own local day rather than the UTC day Deadline uses.
 	DeadlineFrom *time.Time
 	DeadlineTo   *time.Time
 }

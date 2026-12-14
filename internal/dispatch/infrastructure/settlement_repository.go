@@ -146,8 +146,7 @@ func (r *PostgresSettlementRepository) ListByAggregator(ctx context.Context, agg
 	return settlements, total, rows.Err()
 }
 
-// Save pays a pending settlement. Only a pending row is updated, so two
-// payments racing each other cannot both record a reference.
+// Only a pending row is updated, so two racing payments cannot both record a reference.
 func (r *PostgresSettlementRepository) Save(ctx context.Context, settlement domain.Settlement) error {
 	result, err := r.db.ExecContext(ctx, `
         UPDATE aggregator_settlements SET

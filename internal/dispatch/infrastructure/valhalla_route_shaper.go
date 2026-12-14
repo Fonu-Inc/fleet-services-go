@@ -34,7 +34,6 @@ func (s *ValhallaRouteShaper) RouteShape(
 	return s.client.RouteShape(ctx, valhallaLocations(points))
 }
 
-// Preview and Matrix serve routes a client plans before any job exists.
 func (s *ValhallaRouteShaper) Preview(
 	ctx context.Context,
 	points []application.RoutePoint,
@@ -80,8 +79,7 @@ func (s *ValhallaRouteShaper) Preview(
 	return fastestFirst(preview, composeAlternatives(legs, legAlternates, alternatives)), nil
 }
 
-// fastestFirst makes the quickest drive the preview's main route. Valhalla's own pick weighs
-// road class as well as time, so a per-leg alternate can beat it on both time and distance.
+// fastestFirst makes the quickest drive the preview's main route. Valhalla's own pick weighs road class as well as time, so a per-leg alternate can beat it on both time and distance.
 func fastestFirst(preview application.RoutePreview, alternatives []application.RouteOption) application.RoutePreview {
 	options := append([]application.RouteOption{{
 		Shapes:          preview.Shapes,
@@ -99,8 +97,7 @@ func fastestFirst(preview application.RoutePreview, alternatives []application.R
 	return preview
 }
 
-// composeAlternatives builds whole routes from per-leg alternates: route k drives leg i
-// by its k-th alternate where one exists and by the main route elsewhere.
+// composeAlternatives builds whole routes from per-leg alternates: route k drives leg i by its k-th alternate where one exists and by the main route elsewhere.
 func composeAlternatives(legs []ValhallaRouteLeg, legAlternates [][]ValhallaRouteLeg, n int) []application.RouteOption {
 	var options []application.RouteOption
 	for k := 0; k < n; k++ {
@@ -143,9 +140,7 @@ func (s *ValhallaRouteShaper) Matrix(ctx context.Context, points []application.R
 	return application.RouteMatrix{DistancesKm: km, DurationsSeconds: seconds}, nil
 }
 
-// RouteEstimate returns the duration and distance Valhalla plans for the drive
-// from its road speeds; no live traffic is applied. Used to work out how much
-// of a late delivery the route itself explains.
+// No live traffic: the estimate explains how much of a late delivery the route itself accounts for.
 func (s *ValhallaRouteShaper) RouteEstimate(
 	ctx context.Context,
 	points []application.RoutePoint,

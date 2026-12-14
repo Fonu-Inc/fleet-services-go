@@ -65,15 +65,11 @@ func (j Job) UpdateStatus(status JobStatus, now time.Time, timelineID string) (J
 	return updated, nil
 }
 
-// IsActive reports whether the job still needs work done on it. Delivered and
-// cancelled jobs are the only terminal states; everything else counts against
-// a carrier's active-job cap.
 func (j Job) IsActive() bool {
 	return j.Status != StatusDelivered && j.Status != StatusCancelled
 }
 
-// TimelineDeliveredAt finds when the job reached delivered from its timeline,
-// for jobs delivered before DeliveredAt was stamped.
+// TimelineDeliveredAt serves jobs delivered before DeliveredAt was stamped.
 func (j Job) TimelineDeliveredAt() *time.Time {
 	for i := len(j.Timeline) - 1; i >= 0; i-- {
 		entry := j.Timeline[i]
@@ -88,8 +84,7 @@ func (j Job) TimelineDeliveredAt() *time.Time {
 	return nil
 }
 
-// stampDelivered records when the job reached delivered, once, so revenue
-// reports can place it in the right month whatever is edited afterwards.
+// Stamped once, so revenue reports place the job in the right month whatever is edited later.
 func (j *Job) stampDelivered(now time.Time) {
 	if j.Status != StatusDelivered || j.DeliveredAt != nil {
 		return

@@ -19,8 +19,7 @@ func (j Job) Assign(driverID, driverPhone, vehicleID string, now time.Time, time
 
 	updated := j
 	updated.applyAssignment(driverID, driverPhone, vehicleID)
-	// Assigned means a driver has been told. A vehicle alone, or the same
-	// driver again, leaves the status where it was.
+	// Assigned means a driver has been told; a vehicle alone or the same driver again keeps the status.
 	if updated.DriverChangedFrom(j) {
 		updated.Status = StatusAssigned
 		updated.releaseDriverState()
@@ -47,8 +46,6 @@ func (j Job) Assign(driverID, driverPhone, vehicleID string, now time.Time, time
 	return updated, nil
 }
 
-// DriverChangedFrom reports whether the job now has a different driver than
-// before: newly assigned or replaced.
 func (j Job) DriverChangedFrom(before Job) bool {
 	return j.AssignedDriverID != before.AssignedDriverID
 }
@@ -86,8 +83,6 @@ func (j *Job) applyAssignment(driverID, driverPhone, vehicleID string) {
 	}
 }
 
-// assignmentEvent names what an assignment changed. A driver change wins over
-// a vehicle change; nothing changed means no timeline entry.
 func assignmentEvent(before, after Job) (string, string) {
 	vehicleChanged := after.AssignedVehicleID != before.AssignedVehicleID
 	switch {
@@ -192,15 +187,7 @@ func (j Job) recordInstructionOutcome(entryType, summary, channel, reason string
 	return updated
 }
 
-// TransferToCarrier hands operational ownership of the job to another tenant.
-//
-// This is what "accepting an offer assigns the job" means concretely: the job
-// becomes the carrier's to dispatch. It does not pick a driver or vehicle —
-// the carrier has neither yet, and choosing one is their own dispatcher's job
-// afterwards through the ordinary Assign flow. Conflating the two would need a
-// driver selected before the carrier has even seen the job. The previous
-// owner's driver and vehicle ids mean nothing in the carrier's fleet, so they
-// are cleared and the job goes back to created.
+// The carrier's own dispatcher picks driver and vehicle later; the old ids mean nothing in its fleet.
 func (j Job) TransferToCarrier(carrierTenantID string, carrierRateNgn float64, now time.Time, timelineID string) (Job, error) {
 	carrierTenantID = strings.TrimSpace(carrierTenantID)
 	if carrierTenantID == "" {
@@ -230,8 +217,6 @@ func (j Job) TransferToCarrier(carrierTenantID string, carrierRateNgn float64, n
 	return updated, nil
 }
 
-// redactForCarrier drops everything the offering tenant keeps internal: its
-// price, notes, history, proofs and author. The carrier is paid its offered rate.
 func (j *Job) redactForCarrier(carrierRateNgn float64) {
 	j.AmountNgn = carrierRateNgn
 	j.Notes = []JobNote{}

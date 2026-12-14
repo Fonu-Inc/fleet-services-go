@@ -11,10 +11,7 @@ import (
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 )
 
-// InMemoryJobOfferRepository backs the in-memory deployment. Accept is guarded
-// by the same mutex as every other write so it is atomic the same way the
-// Postgres implementation's transaction is — one caller's Accept runs to
-// completion before another can observe a half-updated state.
+// Accept shares the write mutex, so it is atomic like the Postgres transaction.
 type InMemoryJobOfferRepository struct {
 	mu     sync.Mutex
 	offers map[string]domain.JobOffer

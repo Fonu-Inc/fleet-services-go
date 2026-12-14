@@ -15,11 +15,7 @@ var (
 	ErrSettlementChanged  = errors.New("this settlement has already been paid")
 )
 
-// WeeklySettlementCloseUseCase closes the most recently finished Mon-Sun UTC
-// week for every active relationship, one settlement per aggregator-operator
-// pair, computed from that week's delivered sub-dispatched jobs. Idempotent:
-// a period already closed for a pair is skipped, so the hourly tick never
-// double-creates.
+// Idempotent: a period already closed for a pair is skipped, so the hourly tick never double-creates.
 type WeeklySettlementCloseUseCase struct {
 	relationships AggregatorRelationshipRepository
 	offers        JobOfferRepository
@@ -43,14 +39,11 @@ func NewWeeklySettlementCloseUseCase(
 	}
 }
 
-// Execute closes settlements across every tenant that has ever linked an
-// operator.
 func (u *WeeklySettlementCloseUseCase) Execute(ctx context.Context) (int, error) {
 	now := u.clock.Now()
 	periodStart, periodEnd := previousWeekWindow(now)
 	if !periodEnd.Before(now) {
-		// The previous week has not fully elapsed yet relative to the clock
-		// under test; nothing to close.
+		// The previous week has not fully elapsed yet.
 		return 0, nil
 	}
 
@@ -137,8 +130,7 @@ func (u *WeeklySettlementCloseUseCase) grossEarningsForPeriod(
 	return gross, nil
 }
 
-// previousWeekWindow returns [start, end) for the Mon-Sun UTC week before
-// the one `now` falls in.
+// previousWeekWindow returns [start, end) of the Mon-Sun UTC week before the one now falls in.
 func previousWeekWindow(now time.Time) (time.Time, time.Time) {
 	nowUTC := now.UTC()
 	weekday := int(nowUTC.Weekday())
@@ -151,7 +143,6 @@ func previousWeekWindow(now time.Time) (time.Time, time.Time) {
 	return previousWeekStart, thisWeekStart
 }
 
-// ListSettlementsUseCase serves the "Settlements & Payouts" table.
 type ListSettlementsUseCase struct {
 	settlements SettlementRepository
 }
@@ -173,7 +164,6 @@ func (u *ListSettlementsUseCase) Execute(ctx context.Context, aggregatorTenantID
 	return ListSettlementsResult{Settlements: settlements, Total: total}, nil
 }
 
-// PaySettlementUseCase records that a pending settlement has been paid.
 type PaySettlementUseCase struct {
 	settlements SettlementRepository
 	activity    AggregatorActivityRepository

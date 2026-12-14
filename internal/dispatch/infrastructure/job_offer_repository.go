@@ -40,15 +40,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_job_offers_pending_job_target
     WHERE status = 'pending';
 `
 
-// PostgresJobOfferRepository owns both job_offers and, for the Accept path
-// only, direct writes to dispatch_jobs.
-//
-// That second part is deliberate and narrow: accepting an offer has to
-// withdraw sibling offers and transfer the job in one transaction, and the
-// existing JobRepository interface has no transaction hook — its Save is an
-// independent upsert keyed on (tenant_id, id), which cannot even express
-// moving a job's tenant_id without knowing the schema. Every other operation
-// here goes through domain.JobOffer and touches only job_offers.
+// Writes dispatch_jobs directly only in Accept: JobRepository has no transaction hook and cannot move a job's tenant.
 type PostgresJobOfferRepository struct {
 	db *sql.DB
 }
@@ -186,8 +178,7 @@ func (r *PostgresJobOfferRepository) SaveExpired(ctx context.Context, offer doma
 	return r.Save(ctx, offer)
 }
 
-// Save moves a pending offer to its answer. Only a pending row is updated, so
-// a decline or expiry racing an acceptance cannot overwrite it.
+// Only a pending row is updated, so a decline or expiry racing an acceptance cannot overwrite it.
 func (r *PostgresJobOfferRepository) Save(ctx context.Context, offer domain.JobOffer) error {
 	result, err := r.db.ExecContext(ctx, `
         UPDATE job_offers SET
@@ -207,20 +198,7 @@ func (r *PostgresJobOfferRepository) Save(ctx context.Context, offer domain.JobO
 	return nil
 }
 
-// Accept is the transactional heart of this screen. Everything the
-// requirements ask for happens inside one transaction, re-validated under a
-// row lock so a race between two carriers resolves correctly rather than by
-// whichever request's earlier read happened to be newer:
-//
-//  1. Lock and re-check the target offer (pending, not expired, belongs to
-//     this tenant) — a second acceptance racing in cannot slip past an earlier
-//     read.
-//  2. Withdraw every other pending offer for the same job, so a job offered to
-//     several carriers cannot be believed to belong to two of them.
-//  3. Lock and re-check the job (not cancelled/delivered), then move it from
-//     its (offering_tenant_id, id) row to (target_tenant_id, id) — a delete and
-//     insert, because tenant_id is part of the primary key and cannot be
-//     updated as a normal column.
+// One transaction under row locks: re-check the offer, withdraw its siblings, then move the job (delete and insert, as tenant_id is in the key).
 func (r *PostgresJobOfferRepository) Accept(
 	ctx context.Context,
 	offerID, targetTenantID, note string,
@@ -362,8 +340,7 @@ func carrierHoldsJob(ctx context.Context, tx *sql.Tx, carrierTenantID, jobID str
 	return exists, nil
 }
 
-// carrierJobIDFor keeps the origin id unless the carrier already holds a job
-// with it, in which case the offer id makes the carrier's copy unique.
+// The offer id keeps the carrier's copy unique when it already holds a job with the origin id.
 func carrierJobIDFor(offer domain.JobOffer, carrierHasJob bool) string {
 	if !carrierHasJob {
 		return offer.JobID

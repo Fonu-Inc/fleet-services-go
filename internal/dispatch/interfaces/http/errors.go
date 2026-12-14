@@ -61,7 +61,6 @@ var errorStatuses = []errorStatus{
 	{target: application.ErrJobInstructionCargoRequired, status: http.StatusBadRequest},
 }
 
-// writeUseCaseError answers a use case error with its mapped status, or fallback when it has none.
 func writeUseCaseError(w http.ResponseWriter, err error, fallback int) {
 	for _, mapping := range errorStatuses {
 		if !errors.Is(err, mapping.target) {

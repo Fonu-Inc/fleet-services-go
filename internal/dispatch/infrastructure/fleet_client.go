@@ -17,8 +17,6 @@ import (
 // fleetResponseLimit fits a tenant's whole vehicle list; a cut-off body fails to decode.
 const fleetResponseLimit = 4 << 20
 
-// FleetClient looks up driver and vehicle details from the fleet service so the
-// dispatch service can enrich job responses without owning that data itself.
 type FleetClient struct {
 	baseURL    string
 	caller     *identity.Caller
@@ -82,8 +80,7 @@ func (c *FleetClient) VehicleExists(ctx context.Context, tenantID, vehicleID str
 	return c.exists(ctx, tenantID, vehiclePath(vehicleID))
 }
 
-// exists treats only fleet's 404 as "no such record"; any other failure is
-// reported so the caller can refuse rather than guess.
+// Only fleet's 404 means no such record; any other failure is reported so the caller can refuse rather than guess.
 func (c *FleetClient) exists(ctx context.Context, tenantID, path string) (bool, error) {
 	var envelope struct{}
 	err := c.get(ctx, tenantID, path, &envelope)
@@ -94,9 +91,7 @@ func (c *FleetClient) exists(ctx context.Context, tenantID, path string) (bool, 
 	return err == nil, err
 }
 
-// MaintenanceBlockReason asks fleet whether the tenant's maintenance rules
-// block the vehicle. Fleet answers every vehicle id, so any failure, a 404
-// included, is reported rather than read as "no rule".
+// Fleet answers every vehicle id, so any failure, a 404 included, is reported rather than read as no rule.
 func (c *FleetClient) MaintenanceBlockReason(ctx context.Context, tenantID, vehicleID string) (string, error) {
 	var envelope struct {
 		Data struct {
@@ -119,7 +114,7 @@ func driverPath(driverID string) string {
 	return "/fleet/drivers/" + url.PathEscape(strings.TrimSpace(driverID))
 }
 
-// The summary view skips the vehicle's devices, maintenance and Traccar trips, which dispatch never reads.
+// The summary view skips devices, maintenance and trips, which dispatch never reads.
 func vehiclePath(vehicleID string) string {
 	return "/fleet/vehicles/" + url.PathEscape(strings.TrimSpace(vehicleID)) + "?view=summary"
 }

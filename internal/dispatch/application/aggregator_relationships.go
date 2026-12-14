@@ -20,16 +20,13 @@ var (
 
 type AddOperatorCommand struct {
 	AggregatorTenantID string
-	// Exactly one of these is set — the client already knows whether it
-	// picked an existing organisation or is inviting a new one.
-	OperatorTenantID string
-	InvitedEmail     string
-	Types            []domain.RelationshipType
-	FeeRatePct       float64
-	Regions          []domain.Region
+	OperatorTenantID   string
+	InvitedEmail       string
+	Types              []domain.RelationshipType
+	FeeRatePct         float64
+	Regions            []domain.Region
 }
 
-// AddOperatorUseCase links an owner-operator into an aggregator's network.
 type AddOperatorUseCase struct {
 	relationships AggregatorRelationshipRepository
 	clock         Clock
@@ -78,9 +75,6 @@ func (u *AddOperatorUseCase) Execute(ctx context.Context, command AddOperatorCom
 	return saved, nil
 }
 
-// AcceptAggregatorInviteUseCase turns a pending link into an active
-// relationship once the operator confirms: an email invite by the invited
-// account, a direct link by the named operator tenant itself.
 type AcceptAggregatorInviteUseCase struct {
 	relationships AggregatorRelationshipRepository
 	activity      AggregatorActivityRepository
@@ -140,9 +134,6 @@ func (u *AcceptAggregatorInviteUseCase) Execute(ctx context.Context, command Acc
 	return accepted, nil
 }
 
-// RemoveOperatorUseCase ends a relationship. Refused while the operator
-// still has active jobs sub-dispatched from this aggregator — money and
-// cargo mid-flight cannot simply be orphaned by a network change.
 type RemoveOperatorUseCase struct {
 	relationships AggregatorRelationshipRepository
 	offers        JobOfferRepository
@@ -218,8 +209,6 @@ func (u *RemoveOperatorUseCase) hasActiveSubDispatchedJobs(ctx context.Context, 
 	return false, nil
 }
 
-// ListLinkedOperatorsUseCase serves the "Linked Owner-Operators" cards: one
-// per active relationship, with that operator's capacity at a glance.
 type ListLinkedOperatorsUseCase struct {
 	relationships AggregatorRelationshipRepository
 	jobs          JobRepository

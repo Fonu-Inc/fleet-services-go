@@ -156,8 +156,7 @@ func (u *SendJobInstructionUseCase) Execute(ctx context.Context, command SendJob
 
 	updatedJob := job.MarkDriverInstructionSent("whatsapp", u.clock.Now(), u.idGenerator.New())
 	if err := u.repository.Save(updatedJob); err != nil {
-		// The WhatsApp send has already succeeded at this point; returning the persistence error
-		// keeps the failure visible instead of falsely claiming the job timeline was updated.
+		// The message already went out; report the save failure rather than claim the timeline was updated.
 		return domain.Job{}, fmt.Errorf("save job after driver instruction send: %w", err)
 	}
 

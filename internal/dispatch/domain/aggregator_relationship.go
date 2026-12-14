@@ -6,10 +6,6 @@ import (
 	"time"
 )
 
-// An aggregator does not own trucks. It holds a relationship with an
-// owner-operator organisation and passes work to them. This is that
-// relationship record — the thing that grants an aggregator visibility into
-// an operator's capacity and performance, and nothing wider.
 type RelationshipType string
 
 const (
@@ -24,17 +20,12 @@ func isKnownRelationshipType(t RelationshipType) bool {
 type RelationshipStatus string
 
 const (
-	// Pending: awaiting the operator's acceptance, by invited email or by tenant id.
 	RelationshipStatusPending RelationshipStatus = "pending"
 	RelationshipStatusActive  RelationshipStatus = "active"
-	// Ended: relationship closed. Kept, not deleted — settlements and past
-	// sub-dispatched jobs still reference it.
+	// Ended relationships are kept: settlements and past sub-dispatched jobs still reference them.
 	RelationshipStatusEnded RelationshipStatus = "ended"
 )
 
-// Region is a fixed reference list, not derived from free-text addresses —
-// the reference build's donut chart has a fixed slice list, and a fuzzy match
-// against job addresses would be the wrong foundation for it.
 type Region string
 
 const (
@@ -59,20 +50,16 @@ func IsKnownRegion(r Region) bool {
 type AggregatorRelationship struct {
 	ID                 string
 	AggregatorTenantID string
-	// Empty until an invited (not-yet-registered) operator accepts.
-	OperatorTenantID string
-	// Set only while OperatorTenantID is empty — the address the invite went to.
-	InvitedEmail string
-	Types        []RelationshipType
-	// Percentage, 0-100. Drives the settlement calculation, so it lives here
-	// rather than as a global constant: two operators can negotiate differently.
-	FeeRatePct  float64
-	Regions     []Region
-	Status      RelationshipStatus
-	EndedAt     *time.Time
-	EndedReason string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	OperatorTenantID   string
+	InvitedEmail       string // set only until an invited operator accepts
+	Types              []RelationshipType
+	FeeRatePct         float64 // percent, 0-100
+	Regions            []Region
+	Status             RelationshipStatus
+	EndedAt            *time.Time
+	EndedReason        string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 func NewAggregatorRelationship(params AggregatorRelationship) (AggregatorRelationship, error) {
@@ -144,8 +131,6 @@ func NewAggregatorRelationship(params AggregatorRelationship) (AggregatorRelatio
 	}, nil
 }
 
-// AcceptInvite is what turns a pending invitation into an active
-// relationship once the invited organisation accepts it.
 func (a AggregatorRelationship) AcceptInvite(operatorTenantID string, now time.Time) (AggregatorRelationship, error) {
 	operatorTenantID = strings.TrimSpace(operatorTenantID)
 	if operatorTenantID == "" {
@@ -163,9 +148,7 @@ func (a AggregatorRelationship) AcceptInvite(operatorTenantID string, now time.T
 	return updated, nil
 }
 
-// End closes the relationship. Whether the operator has active jobs is a
-// cross-aggregate fact the caller must have already checked — this method
-// only enforces the state machine, not that precondition.
+// The caller must already have checked the operator has no active jobs.
 func (a AggregatorRelationship) End(reason string, now time.Time) (AggregatorRelationship, error) {
 	reason = strings.TrimSpace(reason)
 	if a.Status == RelationshipStatusEnded {

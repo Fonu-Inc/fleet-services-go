@@ -88,10 +88,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	// These repositories are used throughout the wiring below. Creating them is
-	// cheap and does not touch the database; their EnsureSchema calls are
-	// collected so migrations and the safety net run as one startup step under
-	// the migration lock.
 	jobRepository := infrastructure.NewPostgresJobRepository(postgresDB)
 	jobOfferRepository := infrastructure.NewPostgresJobOfferRepository(postgresDB)
 	aggregatorRelationshipRepository := infrastructure.NewPostgresAggregatorRelationshipRepository(postgresDB)
@@ -99,8 +95,7 @@ func main() {
 	settlementRepository := infrastructure.NewPostgresSettlementRepository(postgresDB)
 	aggregatorActivityRepository := infrastructure.NewPostgresAggregatorActivityRepository(postgresDB)
 
-	// The first EnsureSchema is fatal: the code below expects its tables. The
-	// rest are logged and the service continues, as they always were.
+	// The first EnsureSchema is fatal; the rest only log, as they always have.
 	ensureSchema := func(ctx context.Context) error {
 		if err := jobRepository.EnsureSchema(ctx); err != nil {
 			log.Error("dispatch_schema_init_failed", "error", err.Error())
@@ -124,10 +119,7 @@ func main() {
 		return nil
 	}
 
-	// Schema migrations and EnsureSchema run under the same advisory lock, so
-	// two replicas starting together cannot apply DDL to the same tables at the
-	// same time. A migration failure is fatal: the code that follows expects the
-	// schema it migrates to.
+	// Migrations and EnsureSchema share one advisory lock so two replicas cannot run DDL at once.
 	if cfg.MigrateOnStart {
 		if err := migrate.UpWithCallback(ctx, postgresDB, "dispatch", migrations.Dispatch(), migrate.Options{
 			LockID:      migrate.LockIDSharedPostgres,
@@ -189,8 +181,7 @@ func main() {
 		routeOptimizer,
 	)
 
-	// The overview map only needs geometry through stops a driver already has,
-	// so it talks to Valhalla directly rather than through the solver.
+	// The map only needs geometry, so it calls Valhalla directly rather than the solver.
 	var routeShaper application.RouteShaper
 	if cfg.ValhallaURL != "" {
 		routeShaper = infrastructure.NewValhallaRouteShaper(infrastructure.NewValhallaClient(cfg.ValhallaURL))
@@ -198,9 +189,6 @@ func main() {
 		log.Warn("active_jobs_map_geometry_disabled", "detail", "VALHALLA_URL is empty; the overview map returns stops without route lines")
 	}
 	if routeShaper != nil {
-		// Punctuality is measured once, at delivery, against a traffic-aware
-		// estimate. Doing it later would score a driver against traffic that
-		// was not there when they drove.
 		if shaper, ok := routeShaper.(application.RouteEstimator); ok {
 			jobLifecycleUseCase = jobLifecycleUseCase.WithRouteEstimator(shaper)
 		}
@@ -310,7 +298,7 @@ func main() {
 				log.Info("settlements_closed", "count", closed)
 			}
 		}
-		// At start and hourly, so a restart never pushes the close back a day; closing twice is a no-op.
+		// At start and hourly, so a restart never delays the close; closing twice is a no-op.
 		closeSettlements()
 		ticker := time.NewTicker(time.Hour)
 		defer ticker.Stop()
@@ -390,8 +378,7 @@ func main() {
 	routes.Handle("/ready", []httpx.Audience{httpx.Public}, httpx.None(), readiness)
 	routes.Handle("/dispatch/ready", []httpx.Audience{httpx.Public}, httpx.None(), readiness)
 
-	// Kong answers CORS in every deployed environment. SERVICE_CORS_ENABLED=true
-	// turns it on here instead, which a local run without Kong needs.
+	// Kong answers CORS when deployed; SERVICE_CORS_ENABLED is for local runs without Kong.
 	handlerWithCORS := metrics.Middleware(mux)
 	if cfg.CORSEnabled {
 		handlerWithCORS = httpx.WithCORS(handlerWithCORS, cfg.CORSOrigins)

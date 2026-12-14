@@ -168,7 +168,6 @@ func (r createJobRequest) dropoffStop() stopRequest {
 	return stopRequest{Address: firstNonEmptyRaw(r.DeliveryLocation, r.DeliveryAddress), Latitude: r.DeliveryLat, Longitude: r.DeliveryLng}
 }
 
-// firstNonEmptyRaw returns the trimmed preferred value, else fallback untouched.
 func firstNonEmptyRaw(preferred, fallback string) string {
 	if trimmed := strings.TrimSpace(preferred); trimmed != "" {
 		return trimmed

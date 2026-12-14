@@ -21,8 +21,6 @@ var (
 	ErrTooManyAttachments = errors.New("a job can have at most 10 attachments")
 )
 
-// JobAttachmentStore keeps the bytes of files a dispatcher attaches to a job.
-// The job itself only holds the file's name, type and size.
 type JobAttachmentStore interface {
 	Save(ctx context.Context, tenantID, jobID string, attachment domain.JobAttachment, data []byte) error
 	Find(ctx context.Context, tenantID, jobID, attachmentID string) (domain.JobAttachment, []byte, bool, error)

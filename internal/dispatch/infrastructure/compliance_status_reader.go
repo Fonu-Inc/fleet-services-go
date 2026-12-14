@@ -13,9 +13,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// ComplianceStatusReader asks fleet for a tenant's compliance-document
-// standing — fleet's data, asked for rather than duplicated, the same pattern
-// FleetCountsReader uses for vehicle/driver counts.
 type ComplianceStatusReader struct {
 	baseURL    string
 	caller     *identity.Caller
@@ -45,9 +42,6 @@ type complianceStatusResponse struct {
 	} `json:"data"`
 }
 
-// Snapshot returns a zero-value snapshot rather than an error when fleet is
-// unreachable — an unavailable compliance read must not break the whole
-// network overview screen over one linked operator.
 func (r *ComplianceStatusReader) Snapshot(ctx context.Context, tenantID string) (application.ComplianceSnapshot, error) {
 	if r.baseURL == "" {
 		return application.ComplianceSnapshot{}, nil

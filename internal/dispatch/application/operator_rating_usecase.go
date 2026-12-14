@@ -13,9 +13,6 @@ var (
 	ErrJobNotDelivered     = errors.New("only a delivered job can be rated")
 )
 
-// RateOperatorUseCase captures the cargo owner's (aggregator's) rating of the
-// operator who ran a delivered job — the only source of rating data on the
-// network overview screen.
 type RateOperatorUseCase struct {
 	relationships AggregatorRelationshipRepository
 	offers        JobOfferRepository
@@ -45,8 +42,7 @@ type RateOperatorCommand struct {
 }
 
 func (u *RateOperatorUseCase) Execute(ctx context.Context, command RateOperatorCommand) (domain.OperatorRating, error) {
-	// Entitlement first, and every miss looks the same, so a rater cannot
-	// probe for other tenants' jobs or links.
+	// Every miss looks the same, so a rater cannot probe other tenants' jobs or links.
 	entitled, err := u.raterSubDispatched(ctx, command)
 	if err != nil {
 		return domain.OperatorRating{}, err
@@ -88,8 +84,6 @@ func (u *RateOperatorUseCase) Execute(ctx context.Context, command RateOperatorC
 	return u.ratings.Create(ctx, rating)
 }
 
-// raterSubDispatched is whether the rater has, or had, an accepted link with
-// the operator and an accepted offer that handed the operator this job.
 func (u *RateOperatorUseCase) raterSubDispatched(ctx context.Context, command RateOperatorCommand) (bool, error) {
 	relationships, err := u.relationships.ListByAggregator(ctx, command.RaterTenantID)
 	if err != nil {

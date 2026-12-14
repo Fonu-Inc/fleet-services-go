@@ -7,11 +7,6 @@ import (
 	"time"
 )
 
-// Settlement is one aggregator-operator pair's money for one week. Money
-// moving between organisations needs an audit trail, not a status field: the
-// gross/fee/net figures are fixed at creation and never recomputed, even if
-// the relationship's fee rate changes afterward — a settlement is what was
-// actually calculated, not what the current rate would produce.
 type SettlementStatus string
 
 const (
@@ -27,9 +22,7 @@ type Settlement struct {
 	PeriodStart        time.Time
 	PeriodEnd          time.Time
 	GrossEarningsNgn   float64
-	// The relationship's fee rate at the moment this was calculated, kept
-	// alongside the money it produced so the figure can be explained later
-	// even if the relationship's rate has since changed.
+	// The fee rate when this was calculated, so the figure stays explainable after the rate changes.
 	FeeRatePctApplied float64
 	AggregatorFeeNgn  float64
 	NetPayoutNgn      float64
@@ -41,10 +34,7 @@ type Settlement struct {
 	UpdatedAt         time.Time
 }
 
-// NewSettlement computes the fee and net payout from the gross and the
-// relationship's fee rate. Rounded to the kobo (2dp): Naira has no smaller
-// unit, and carrying float error into a payout figure is worse than a
-// half-kobo rounding.
+// Rounded to the kobo: Naira has no smaller unit.
 func NewSettlement(params Settlement) (Settlement, error) {
 	if strings.TrimSpace(params.ID) == "" {
 		return Settlement{}, errors.New("settlement id is required")
@@ -98,9 +88,6 @@ func roundToKobo(value float64) float64 {
 	return math.Round(value*100) / 100
 }
 
-// Pay marks a pending settlement paid. Once paid it does not move again —
-// there is no unpay — matching the requirement that this is a real state,
-// not a flag that can be flipped back.
 func (s Settlement) Pay(paymentReference, paidBy string, now time.Time) (Settlement, error) {
 	paymentReference = strings.TrimSpace(paymentReference)
 	if paymentReference == "" {

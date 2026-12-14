@@ -13,9 +13,7 @@ import (
 	httpx "github.com/truckmoov/services-go/pkg/http"
 )
 
-// A driver trip link lets the driver on a job move it forward from their phone,
-// without an account: the token names the tenant, job and driver and is signed.
-// It stops working once the job is given to another driver or is finished.
+// A trip link lets the assigned driver move the job forward without an account; it dies when the job is reassigned or finished.
 
 func nextTripStep(status domain.JobStatus) domain.JobStatus {
 	next, _ := domain.NextDriverReportedStatus(status)
@@ -71,7 +69,6 @@ func tripView(job domain.Job) driverTripView {
 	}
 }
 
-// driverTripLink answers GET /dispatch/jobs/{id}/driver-link for the job's dispatcher.
 func (h *Handler) driverTripLink(w http.ResponseWriter, r *http.Request, jobID string) {
 	if !allowMethods(w, r, http.MethodGet) {
 		return
@@ -96,7 +93,6 @@ func (h *Handler) driverTripLink(w http.ResponseWriter, r *http.Request, jobID s
 	httpx.WriteOK(w, http.StatusOK, map[string]string{"token": h.driverTripToken(tenantID, job.ID, job.AssignedDriverID)})
 }
 
-// driverTrip serves GET and POST /dispatch/driver-trips/{token}[/status] without an account.
 func (h *Handler) driverTrip(w http.ResponseWriter, r *http.Request) {
 	rest := strings.TrimPrefix(r.URL.Path, "/dispatch/driver-trips/")
 	token, action, _ := strings.Cut(rest, "/")

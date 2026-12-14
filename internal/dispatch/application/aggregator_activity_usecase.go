@@ -7,7 +7,6 @@ import (
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 )
 
-// ListAggregatorActivityUseCase serves the Live Network Activity feed.
 type ListAggregatorActivityUseCase struct {
 	activity AggregatorActivityRepository
 }
