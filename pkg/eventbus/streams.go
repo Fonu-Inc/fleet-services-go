@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -12,17 +13,13 @@ import (
 )
 
 const (
-	legacyMainSubject = "tm.*.>"
-	// NotificationSubjects is everything the notification stream captures.
+	legacyMainSubject               = "tm.*.>"
 	NotificationSubjects            = "tm.*.notification.>"
 	DefaultNotificationStreamBytes  = 512 << 20
 	notificationSubjectPrefixLength = 3
 )
 
-// mainStreamDomains is the third subject token of every event the main stream
-// keeps once notifications have their own stream. Stream subjects cannot
-// overlap, so the main stream lists domains instead of tm.*.>. A domain
-// missing here makes publishes to it fail: keep it in step with nats.conf.
+// mainStreamDomains replaces tm.*.> after the notification split; keep it in step with nats.conf.
 var mainStreamDomains = []string{
 	"access", "activity", "alert", "compliance", "device", "dlq", "driver",
 	"fleet", "job", "mailbox", "message", "messaging", "report", "settings",
@@ -30,17 +27,12 @@ var mainStreamDomains = []string{
 	"wallet", "waybill",
 }
 
-// NotificationStream gives notification sends their own replicated stream.
-// The zero Name keeps them on the main stream.
 type NotificationStream struct {
 	Name     string
 	Replicas int
 	MaxBytes int64
 }
 
-// WithNotificationStream makes this bus own the notification stream: it
-// creates it, moves the notification subjects off the main stream, and binds
-// notification consumers to it. Only the notification service passes it.
 func WithNotificationStream(stream NotificationStream) Option {
 	return func(b *natsEventBus) {
 		if stream.Name == "" {
@@ -96,18 +88,14 @@ func overlapsNotifications(subject string) bool {
 	return tokens[2] == "notification" || tokens[2] == "*" || tokens[2] == ">"
 }
 
-// IsNotificationSubject reports whether a subject belongs to the notification
-// stream.
 func IsNotificationSubject(subject string) bool {
 	tokens := strings.Split(subject, ".")
 	return len(tokens) >= 4 && tokens[0] == "tm" && tokens[2] == "notification"
 }
 
 func buildNotificationStreamConfig(stream NotificationStream) *nats.StreamConfig {
-	// WorkQueue keeps sends nobody has consumed yet (Interest would drop them
-	// while no consumer exists) and deletes each one once acked. DiscardNew
-	// refuses a publish when full, so the publisher sees the error instead of
-	// the oldest unsent message vanishing.
+	// WorkQueue keeps unsent work while no consumer exists; DiscardNew makes a
+	// full stream refuse the publish instead of dropping the oldest unsent message.
 	return &nats.StreamConfig{
 		Name:      stream.Name,
 		Subjects:  []string{NotificationSubjects},
@@ -120,15 +108,42 @@ func buildNotificationStreamConfig(stream NotificationStream) *nats.StreamConfig
 	}
 }
 
+var (
+	invalidJetStreamNameChars    = regexp.MustCompile(`[^a-zA-Z0-9_-]+`)
+	repeatedUnderscores          = regexp.MustCompile(`_+`)
+	leadingOrTrailingUnderscores = regexp.MustCompile(`^_+|_+$`)
+)
+
+func sanitizeJetStreamName(streamName string) string {
+	normalized := invalidJetStreamNameChars.ReplaceAllString(streamName, "_")
+	normalized = repeatedUnderscores.ReplaceAllString(normalized, "_")
+	normalized = leadingOrTrailingUnderscores.ReplaceAllString(normalized, "")
+	if normalized == "" {
+		return "truckmoov_events"
+	}
+	return normalized
+}
+
+// Replicas stays at 1: asking for R3 before the cluster forms would fail every service's start-up.
+func buildStreamConfig(streamName string, subjects []string) *nats.StreamConfig {
+	return &nats.StreamConfig{
+		Name:              streamName,
+		Subjects:          subjects,
+		Storage:           nats.FileStorage,
+		Retention:         nats.LimitsPolicy,
+		Discard:           nats.DiscardOld,
+		MaxAge:            7 * 24 * time.Hour,
+		MaxBytes:          1 << 30,
+		MaxMsgsPerSubject: 100_000,
+	}
+}
+
 type streamManager interface {
 	StreamInfo(stream string, opts ...nats.JSOpt) (*nats.StreamInfo, error)
 	AddStream(cfg *nats.StreamConfig, opts ...nats.JSOpt) (*nats.StreamInfo, error)
 	UpdateStream(cfg *nats.StreamConfig, opts ...nats.JSOpt) (*nats.StreamInfo, error)
 }
 
-// ensureMainStream creates or updates the main stream. Once its subjects have
-// been split it never goes back to tm.*.>, which would overlap the
-// notification stream; services that do not own that stream only follow.
 func ensureMainStream(js streamManager, name string) (bool, error) {
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
@@ -149,8 +164,7 @@ func ensureMainStream(js streamManager, name string) (bool, error) {
 			subjects = splitMainSubjects(info.Config.Subjects)
 		}
 		if _, err := js.UpdateStream(buildStreamConfig(name, subjects)); err != nil {
-			// The notification service may have split the stream between our
-			// read and write; read again once.
+			// The notification service may have split the stream in between; read again once.
 			lastErr = fmt.Errorf("update stream %q: %w", name, err)
 			continue
 		}
@@ -159,9 +173,7 @@ func ensureMainStream(js streamManager, name string) (bool, error) {
 	return false, lastErr
 }
 
-// ensureNotificationStream moves notification subjects onto their own stream.
-// Any failure leaves notifications on the main stream and returns false; it
-// never fails start-up.
+// ensureNotificationStream never fails start-up: on failure notifications stay on the main stream.
 func ensureNotificationStream(js streamManager, mainName string, mainSplit bool, stream NotificationStream, log *slog.Logger) bool {
 	cfg := buildNotificationStreamConfig(stream)
 	if mainSplit {

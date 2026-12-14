@@ -21,36 +21,39 @@ type failedDelivery interface {
 }
 
 func redeliveryDelay(delivered uint64) time.Duration {
-	index := int(delivered) - 1
-	if index < 0 {
-		index = 0
-	}
-	if index >= len(redeliveryBackoff) {
-		index = len(redeliveryBackoff) - 1
-	}
+	index := min(max(int(delivered)-1, 0), len(redeliveryBackoff)-1)
 	return redeliveryBackoff[index]
 }
 
-// retryOrTerminate backs off between redeliveries and gives up after
-// maxDeliveries, dead-lettering the event first (kept for retry if that
-// fails), so one event that can never succeed does not loop hot forever.
+// retryOrTerminate backs off between redeliveries and, after maxDeliveries,
+// dead-letters the event and terminates it, so a poison event cannot loop hot.
+// An event whose dead letter fails is kept for another try.
 func retryOrTerminate(msg failedDelivery, log *slog.Logger, subject string, deadLetter func(attempts uint64) error) {
 	meta, err := msg.Metadata()
 	if err != nil {
-		_ = msg.NakWithDelay(redeliveryBackoff[0])
+		log.Warn("event_metadata_unreadable", "subject", subject, "error", err.Error())
+		nak(msg, log, subject, redeliveryBackoff[0])
 		return
 	}
-	if meta.NumDelivered >= maxDeliveries {
-		if deadLetter != nil {
-			if err := deadLetter(meta.NumDelivered); err != nil {
-				log.Error("event_dead_letter_failed", "subject", subject, "deliveries", meta.NumDelivered, "error", err.Error())
-				_ = msg.NakWithDelay(redeliveryBackoff[len(redeliveryBackoff)-1])
-				return
-			}
+	if meta.NumDelivered < maxDeliveries {
+		nak(msg, log, subject, redeliveryDelay(meta.NumDelivered))
+		return
+	}
+	if deadLetter != nil {
+		if err := deadLetter(meta.NumDelivered); err != nil {
+			log.Error("event_dead_letter_failed", "subject", subject, "deliveries", meta.NumDelivered, "error", err.Error())
+			nak(msg, log, subject, redeliveryBackoff[len(redeliveryBackoff)-1])
+			return
 		}
-		log.Error("event_abandoned", "subject", subject, "deliveries", meta.NumDelivered)
-		_ = msg.Term()
-		return
 	}
-	_ = msg.NakWithDelay(redeliveryDelay(meta.NumDelivered))
+	log.Error("event_abandoned", "subject", subject, "deliveries", meta.NumDelivered)
+	if err := msg.Term(); err != nil {
+		log.Error("event_term_failed", "subject", subject, "error", err.Error())
+	}
+}
+
+func nak(msg failedDelivery, log *slog.Logger, subject string, delay time.Duration) {
+	if err := msg.NakWithDelay(delay); err != nil {
+		log.Warn("event_nak_failed", "subject", subject, "error", err.Error())
+	}
 }

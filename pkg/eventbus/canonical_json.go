@@ -13,21 +13,21 @@ import (
 
 const maxSafeInteger = 1<<53 - 1
 
-var ErrUnsupportedValue = errors.New("value cannot be canonicalised")
+var errUnsupportedValue = errors.New("value cannot be canonicalised")
 
 // CanonicalJSON must produce the same bytes as canonicalJson in the TypeScript
-// eventbus library. The value is first reduced to what json.Marshal puts on
-// the wire, so typed Go values and decoded payloads sign identically.
+// eventbus library. Round-tripping through json.Marshal first makes typed Go
+// values and decoded payloads sign identically.
 func CanonicalJSON(v any) ([]byte, error) {
 	wire, err := json.Marshal(v)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrUnsupportedValue, err)
+		return nil, fmt.Errorf("%w: %w", errUnsupportedValue, err)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(wire))
 	decoder.UseNumber()
 	var decoded any
 	if err := decoder.Decode(&decoded); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrUnsupportedValue, err)
+		return nil, fmt.Errorf("%w: %w", errUnsupportedValue, err)
 	}
 	var out bytes.Buffer
 	if err := writeCanonical(&out, decoded); err != nil {
@@ -51,14 +51,14 @@ func writeCanonical(out *bytes.Buffer, value any) error {
 	case map[string]any:
 		return writeCanonicalObject(out, typed)
 	default:
-		return fmt.Errorf("%w: %T", ErrUnsupportedValue, value)
+		return fmt.Errorf("%w: %T", errUnsupportedValue, value)
 	}
 	return nil
 }
 
 func writeCanonicalString(out *bytes.Buffer, s string) error {
 	if !utf8.ValidString(s) {
-		return fmt.Errorf("%w: invalid utf-8", ErrUnsupportedValue)
+		return fmt.Errorf("%w: invalid utf-8", errUnsupportedValue)
 	}
 	out.WriteByte('"')
 	for _, r := range s {
@@ -80,17 +80,17 @@ func writeCanonicalString(out *bytes.Buffer, s string) error {
 func writeCanonicalNumber(out *bytes.Buffer, n json.Number) error {
 	f, err := strconv.ParseFloat(n.String(), 64)
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-		return fmt.Errorf("%w: number %s", ErrUnsupportedValue, n)
+		return fmt.Errorf("%w: number %s", errUnsupportedValue, n)
 	}
 	if f == math.Trunc(f) {
 		if math.Abs(f) > maxSafeInteger {
-			return fmt.Errorf("%w: integer %s out of range", ErrUnsupportedValue, n)
+			return fmt.Errorf("%w: integer %s out of range", errUnsupportedValue, n)
 		}
 		out.WriteString(strconv.FormatInt(int64(f), 10))
 		return nil
 	}
 	if magnitude := math.Abs(f); magnitude < 1e-6 || magnitude >= 1e21 {
-		return fmt.Errorf("%w: number %s out of range", ErrUnsupportedValue, n)
+		return fmt.Errorf("%w: number %s out of range", errUnsupportedValue, n)
 	}
 	out.WriteString(strconv.FormatFloat(f, 'f', -1, 64))
 	return nil

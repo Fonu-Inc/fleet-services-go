@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 )
@@ -40,9 +41,8 @@ func objectOrEmpty(m map[string]any) any {
 	return m
 }
 
-// BusSignature covers subject, id, type, tenant, data and actor. occurred_at is
-// not signed, so a captured event can be replayed: consumers with side effects
-// dedupe by id. Must match busSignature in the TypeScript eventbus library.
+// BusSignature must match busSignature in the TypeScript eventbus library.
+// occurred_at is unsigned, so consumers with side effects dedupe by id against replays.
 func BusSignature(secret, subject string, e EventEnvelope) (string, error) {
 	data, err := digest(objectOrEmpty(e.Data))
 	if err != nil {
@@ -66,8 +66,7 @@ func subjectTenant(subject string) (string, bool) {
 	return parts[1], true
 }
 
-// VerifyBus checks the event against the subject it was delivered on. A present
-// but wrong signature is always refused; a missing one only with AcceptUnsigned.
+// VerifyBus refuses a wrong signature always, and a missing one unless AcceptUnsigned.
 func VerifyBus(secret string, e EventEnvelope, opts VerifyOptions) error {
 	if secret == "" {
 		return ErrSecretUnset
@@ -86,14 +85,17 @@ func VerifyBus(secret string, e EventEnvelope, opts VerifyOptions) error {
 		return ErrUnsigned
 	}
 	expected, err := BusSignature(secret, e.Subject, e)
-	if err != nil || !hmac.Equal([]byte(expected), []byte(e.BusSignature)) {
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrBadSignature, err)
+	}
+	if !hmac.Equal([]byte(expected), []byte(e.BusSignature)) {
 		return ErrBadSignature
 	}
 	return nil
 }
 
-// Verified drops events that fail verification. It returns nil for them so the
-// bus acknowledges instead of redelivering a forged event forever.
+// Verified returns nil for a rejected event so the bus acks it instead of
+// redelivering a forgery forever.
 func Verified(handler Handler, secret string, opts VerifyOptions, log *slog.Logger) Handler {
 	if secret == "" {
 		log.Error("event_signing_secret_unset", "effect", "every verified event is rejected")

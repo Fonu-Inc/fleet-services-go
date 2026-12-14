@@ -17,12 +17,12 @@ const (
 
 func newEventID() string {
 	raw := make([]byte, 16)
-	_, _ = rand.Read(raw)
+	_, _ = rand.Read(raw) // never fails since Go 1.24
 	return hex.EncodeToString(raw)
 }
 
-// deadLetterSubject is tm.system.dlq.<event part of the original subject>,
-// inside the stream's tm.*.> capture. Dead letters are never dead-lettered.
+// deadLetterSubject keeps the event part of the original subject inside the
+// stream's tm.*.> capture, and refuses to dead-letter a dead letter.
 func deadLetterSubject(original string) (string, bool) {
 	parts := strings.Split(original, ".")
 	if len(parts) < 3 || strings.HasPrefix(original, dlqPrefix) {
@@ -32,10 +32,6 @@ func deadLetterSubject(original string) (string, bool) {
 }
 
 func deadLetterEnvelope(original EventEnvelope, subject string, attempts uint64, lastErr error, at time.Time) EventEnvelope {
-	reason := ""
-	if lastErr != nil {
-		reason = lastErr.Error()
-	}
 	return EventEnvelope{
 		ID:         newEventID(),
 		Type:       dlqType,
@@ -45,7 +41,7 @@ func deadLetterEnvelope(original EventEnvelope, subject string, attempts uint64,
 		Data: map[string]any{
 			"original_subject": subject,
 			"attempts":         attempts,
-			"last_error":       reason,
+			"last_error":       errString(lastErr),
 			"failed_at":        at.UTC().Format(time.RFC3339),
 			"original":         original,
 		},
@@ -57,11 +53,12 @@ func (b *natsEventBus) deadLetter(msgSubject string, original EventEnvelope, att
 	if !ok {
 		return fmt.Errorf("no dead-letter subject for %q", msgSubject)
 	}
-	envelope := b.sign(subject, deadLetterEnvelope(original, msgSubject, attempts, lastErr, time.Now()))
-	payload, err := json.Marshal(envelope)
+	payload, err := json.Marshal(b.sign(subject, deadLetterEnvelope(original, msgSubject, attempts, lastErr, time.Now())))
 	if err != nil {
-		return err
+		return fmt.Errorf("marshal dead letter: %w", err)
 	}
-	_, err = b.js.Publish(subject, payload)
-	return err
+	if _, err := b.js.Publish(subject, payload); err != nil {
+		return fmt.Errorf("publish dead letter to %s: %w", subject, err)
+	}
+	return nil
 }
