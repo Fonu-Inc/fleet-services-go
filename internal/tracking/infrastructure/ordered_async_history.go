@@ -26,7 +26,10 @@ func NewOrderedAsyncHistoryRepository(inner application.LocationHistoryRepositor
 
 func (a *OrderedAsyncHistoryRepository) Append(entry application.LatestLocation) error {
 	key := entry.TenantID + ":" + entry.VehicleID
-	raw, _ := a.queues.LoadOrStore(key, &historyQueue{ch: make(chan application.LatestLocation, a.bufSize)})
+	raw, ok := a.queues.Load(key)
+	if !ok {
+		raw, _ = a.queues.LoadOrStore(key, &historyQueue{ch: make(chan application.LatestLocation, a.bufSize)})
+	}
 	q := raw.(*historyQueue)
 	q.once.Do(func() {
 		go a.drain(key, q.ch)

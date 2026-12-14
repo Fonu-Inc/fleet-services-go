@@ -36,8 +36,8 @@ func (r *InMemoryTelemetryRepository) LatestSample(_ context.Context, tenantID, 
 			continue
 		}
 		if latest == nil || s.ObservedAt.After(latest.ObservedAt) {
-			copy := s
-			latest = &copy
+			found := s
+			latest = &found
 		}
 	}
 	if latest == nil {
@@ -75,7 +75,7 @@ func (r *InMemoryTelemetryRepository) Aggregates(_ context.Context, tenantID, de
 	defer r.mu.RUnlock()
 
 	var count int
-	var min, max time.Time
+	var first, last time.Time
 	for _, s := range r.samples {
 		if s.TenantID != tenantID || s.DeviceID != deviceID {
 			continue
@@ -84,11 +84,11 @@ func (r *InMemoryTelemetryRepository) Aggregates(_ context.Context, tenantID, de
 			continue
 		}
 		count++
-		if min.IsZero() || s.ObservedAt.Before(min) {
-			min = s.ObservedAt
+		if first.IsZero() || s.ObservedAt.Before(first) {
+			first = s.ObservedAt
 		}
-		if s.ObservedAt.After(max) {
-			max = s.ObservedAt
+		if s.ObservedAt.After(last) {
+			last = s.ObservedAt
 		}
 	}
 
@@ -98,7 +98,7 @@ func (r *InMemoryTelemetryRepository) Aggregates(_ context.Context, tenantID, de
 		WindowEnd:   until.UTC().Format(time.RFC3339),
 	}
 	if count > 1 {
-		avg := max.Sub(min).Seconds() / float64(count-1)
+		avg := last.Sub(first).Seconds() / float64(count-1)
 		agg.AvgIntervalSeconds = &avg
 	}
 	return agg, nil
