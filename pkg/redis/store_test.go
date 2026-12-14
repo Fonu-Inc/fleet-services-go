@@ -13,14 +13,14 @@ func TestStoreSendsAuthBeforeCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 	received := make(chan string, 1)
 	go func() {
 		conn, err := ln.Accept()
 		if err != nil {
 			return
 		}
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		buf := make([]byte, 256)
 		var got strings.Builder
 		for !strings.Contains(got.String(), "PING") {
@@ -52,7 +52,7 @@ func TestStoreReusesConnectionAcrossCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 
 	var accepts atomic.Int32
 	done := make(chan struct{})
@@ -62,7 +62,7 @@ func TestStoreReusesConnectionAcrossCommands(t *testing.T) {
 			return
 		}
 		accepts.Add(1)
-		defer conn.Close()
+		defer func() { _ = conn.Close() }()
 		buf := make([]byte, 512)
 		var got strings.Builder
 		pongs := 0
@@ -98,7 +98,7 @@ func TestStoreRetriesOnceAfterStaleConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	defer func() { _ = ln.Close() }()
 
 	go func() {
 		// First connection dies without a reply, like a Redis restart leaving a
@@ -116,7 +116,7 @@ func TestStoreRetriesOnceAfterStaleConnection(t *testing.T) {
 		if err != nil {
 			return
 		}
-		defer second.Close()
+		defer func() { _ = second.Close() }()
 		_, _ = second.Read(buf)
 		_, _ = second.Write([]byte("+PONG\r\n"))
 	}()
