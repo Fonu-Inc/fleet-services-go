@@ -32,20 +32,15 @@ const swaggerUIHTML = `<!doctype html>
 </html>`
 
 func (h *Handler) docsUI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
+	if allowMethods(w, r, http.MethodGet) {
+		httpx.WriteHTML(w, swaggerUIHTML)
 	}
-
-	httpx.WriteHTML(w, swaggerUIHTML)
 }
 
 func (h *Handler) docsOpenAPI(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		httpx.WriteError(w, http.StatusMethodNotAllowed, "method not allowed")
-		return
+	if allowMethods(w, r, http.MethodGet) {
+		httpx.WriteDocument(w, dispatchOpenAPISpec())
 	}
-	httpx.WriteDocument(w, dispatchOpenAPISpec())
 }
 
 func dispatchOpenAPISpec() map[string]any {
@@ -96,23 +91,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"tags":        []string{"dispatch"},
 					"summary":     "Optimize a multi-stop route across jobs",
 					"operationId": "optimizeRoute",
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{"$ref": "#/components/schemas/OptimizeRouteRequest"},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/OptimizeRouteRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Optimized route plan",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/RoutePlan"},
-								},
-							},
-						},
+						"200": jsonResponse("Optimized route plan", "#/components/schemas/RoutePlan"),
 					},
 				},
 			},
@@ -121,23 +102,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"tags":        []string{"dispatch"},
 					"summary":     "Truck route through points in the order given",
 					"operationId": "previewRoute",
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{"$ref": "#/components/schemas/RoutePointsRequest"},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/RoutePointsRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Route shape, distance and duration",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/RoutePreview"},
-								},
-							},
-						},
+						"200": jsonResponse("Route shape, distance and duration", "#/components/schemas/RoutePreview"),
 						"422": map[string]any{"description": "No road route joins the points"},
 					},
 				},
@@ -147,23 +114,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"tags":        []string{"dispatch"},
 					"summary":     "Truck distance and time between every pair of points",
 					"operationId": "routeMatrix",
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{"$ref": "#/components/schemas/RoutePointsRequest"},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/RoutePointsRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Distances and durations between every pair",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/RouteMatrix"},
-								},
-							},
-						},
+						"200": jsonResponse("Distances and durations between every pair", "#/components/schemas/RouteMatrix"),
 						"422": map[string]any{"description": "No road route joins the points"},
 					},
 				},
@@ -173,37 +126,10 @@ func dispatchOpenAPISpec() map[string]any {
 					"tags":        []string{"dispatch"},
 					"summary":     "Publish job status event (legacy compatibility)",
 					"operationId": "publishJobStatusLegacy",
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/LegacyStatusRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/LegacyStatusRequest"),
 					"responses": map[string]any{
-						"202": map[string]any{
-							"description": "Status event published",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/EventPublishedResponse",
-									},
-								},
-							},
-						},
-						"400": map[string]any{
-							"description": "Validation error",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/ErrorResponse",
-									},
-								},
-							},
-						},
+						"202": jsonResponse("Status event published", "#/components/schemas/EventPublishedResponse"),
+						"400": errorResponse("Validation error"),
 					},
 				},
 			},
@@ -213,14 +139,7 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Job counts by status for the Dispatch Center",
 					"operationId": "jobStatusSummary",
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Job status counts",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/JobStatusSummaryResponse"},
-								},
-							},
-						},
+						"200": jsonResponse("Job status counts", "#/components/schemas/JobStatusSummaryResponse"),
 					},
 				},
 			},
@@ -248,24 +167,8 @@ func dispatchOpenAPISpec() map[string]any {
 						{"name": "limit", "in": "query", "description": "Page size", "schema": map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "default": 20}},
 					},
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Jobs list",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobListResponse",
-									},
-								},
-							},
-						},
-						"400": map[string]any{
-							"description": "Validation error",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/ErrorResponse"},
-								},
-							},
-						},
+						"200": jsonResponse("Jobs list", "#/components/schemas/JobListResponse"),
+						"400": errorResponse("Validation error"),
 					},
 				},
 				"post": map[string]any{
@@ -273,47 +176,11 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Create job from the dispatch UI payload",
 					"operationId": "createJob",
 					"description": "Accepts the original Dispatch Center create-dispatch modal payload. The older richer flat payload and nested pickup/dropoff payload are still accepted for backward compatibility. The caller is recorded as created_by; an owner operator limited to their own vehicles also sees every job they created.",
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/CreateJobRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/CreateJobRequest"),
 					"responses": map[string]any{
-						"201": map[string]any{
-							"description": "Job created",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
-						"400": map[string]any{
-							"description": "Validation error",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/ErrorResponse",
-									},
-								},
-							},
-						},
-						"409": map[string]any{
-							"description": "A job with the supplied job_id already exists",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/ErrorResponse",
-									},
-								},
-							},
-						},
+						"201": jsonResponse("Job created", "#/components/schemas/JobResponse"),
+						"400": errorResponse("Validation error"),
+						"409": errorResponse("A job with the supplied job_id already exists"),
 					},
 				},
 			},
@@ -324,16 +191,7 @@ func dispatchOpenAPISpec() map[string]any {
 					"operationId": "getJob",
 					"parameters":  []any{jobIDParameter},
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Job details",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
+						"200": jsonResponse("Job details", "#/components/schemas/JobResponse"),
 						"404": map[string]any{
 							"description": "Job not found",
 						},
@@ -344,23 +202,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Edit job details (pickup/dropoff/stops/cargo/amount/deadline/weight)",
 					"operationId": "updateJobDetails",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{"$ref": "#/components/schemas/UpdateJobDetailsRequest"},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/UpdateJobDetailsRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Job details updated",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/JobResponse"},
-								},
-							},
-						},
+						"200": jsonResponse("Job details updated", "#/components/schemas/JobResponse"),
 						"400": map[string]any{"description": "Validation error"},
 						"404": map[string]any{"description": "Job not found"},
 					},
@@ -370,23 +214,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Edit job details (alias of PATCH, also partial)",
 					"operationId": "replaceJobDetails",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{"$ref": "#/components/schemas/UpdateJobDetailsRequest"},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/UpdateJobDetailsRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Job details updated",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/JobResponse"},
-								},
-							},
-						},
+						"200": jsonResponse("Job details updated", "#/components/schemas/JobResponse"),
 						"400": map[string]any{"description": "Validation error"},
 						"404": map[string]any{"description": "Job not found"},
 					},
@@ -408,27 +238,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Update job priority/time windows",
 					"operationId": "updateJobScheduling",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/UpdateJobSchedulingRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/UpdateJobSchedulingRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Job scheduling updated",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
+						"200": jsonResponse("Job scheduling updated", "#/components/schemas/JobResponse"),
 						"400": map[string]any{
 							"description": "Validation error",
 						},
@@ -444,43 +256,11 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Assign or reassign a job to driver/vehicle",
 					"operationId": "assignJob",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/AssignJobRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/AssignJobRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Job assigned",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
-						"404": map[string]any{
-							"description": "Job, driver or vehicle not found. A driver_id or vehicle_id fleet does not know in the job's tenant is refused before anything is saved or sent.",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/ErrorResponse"},
-								},
-							},
-						},
-						"503": map[string]any{
-							"description": "Fleet could not be reached to confirm the driver or vehicle; nothing is assigned.",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/ErrorResponse"},
-								},
-							},
-						},
+						"200": jsonResponse("Job assigned", "#/components/schemas/JobResponse"),
+						"404": errorResponse("Job, driver or vehicle not found. A driver_id or vehicle_id fleet does not know in the job's tenant is refused before anything is saved or sent."),
+						"503": errorResponse("Fleet could not be reached to confirm the driver or vehicle; nothing is assigned."),
 					},
 				},
 			},
@@ -490,27 +270,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Cancel a job with a reason",
 					"operationId": "cancelJob",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/CancelJobRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/CancelJobRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Job cancelled",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
+						"200": jsonResponse("Job cancelled", "#/components/schemas/JobResponse"),
 					},
 				},
 			},
@@ -520,27 +282,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Driver acknowledges job instruction",
 					"operationId": "acknowledgeJob",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/AcknowledgeJobRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/AcknowledgeJobRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Acknowledged",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
+						"200": jsonResponse("Acknowledged", "#/components/schemas/JobResponse"),
 					},
 				},
 			},
@@ -550,27 +294,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Update driver job status",
 					"operationId": "updateJobStatus",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/UpdateJobStatusRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/UpdateJobStatusRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Status updated",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
+						"200": jsonResponse("Status updated", "#/components/schemas/JobResponse"),
 					},
 				},
 			},
@@ -581,46 +307,14 @@ func dispatchOpenAPISpec() map[string]any {
 					"description": "Allowed only while the job is in assigned status, and only for the driver currently assigned to the job.",
 					"operationId": "sendWhatsAppInstruction",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/SendJobInstructionRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/SendJobInstructionRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Driver instruction sent",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
-						"400": map[string]any{
-							"description": "Validation error",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/ErrorResponse"},
-								},
-							},
-						},
+						"200": jsonResponse("Driver instruction sent", "#/components/schemas/JobResponse"),
+						"400": errorResponse("Validation error"),
 						"404": map[string]any{
 							"description": "Job not found",
 						},
-						"502": map[string]any{
-							"description": "Notification delivery failed",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/ErrorResponse"},
-								},
-							},
-						},
+						"502": errorResponse("Notification delivery failed"),
 					},
 				},
 			},
@@ -631,40 +325,12 @@ func dispatchOpenAPISpec() map[string]any {
 					"description": "Creates a pending driver status request from a recognized WhatsApp keyword reply. This does not update the job status until a dispatcher confirms it.",
 					"operationId": "createDriverStatusRequest",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{"$ref": "#/components/schemas/CreateDriverStatusRequestRequest"},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/CreateDriverStatusRequestRequest"),
 					"responses": map[string]any{
-						"201": map[string]any{
-							"description": "Pending driver status request created",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/DriverStatusRequestActionResponse"},
-								},
-							},
-						},
-						"400": map[string]any{
-							"description": "Validation error",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/ErrorResponse"},
-								},
-							},
-						},
+						"201": jsonResponse("Pending driver status request created", "#/components/schemas/DriverStatusRequestActionResponse"),
+						"400": errorResponse("Validation error"),
 						"404": map[string]any{"description": "Job not found"},
-						"409": map[string]any{
-							"description": "Status request conflicts with the current job state",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/ErrorResponse"},
-								},
-							},
-						},
+						"409": errorResponse("Status request conflicts with the current job state"),
 					},
 				},
 			},
@@ -676,23 +342,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"operationId": "confirmDriverStatusRequest",
 					"parameters":  []any{jobIDParameter, requestIDParameter},
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Driver status request confirmed and job status updated",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/DriverStatusRequestActionResponse"},
-								},
-							},
-						},
+						"200": jsonResponse("Driver status request confirmed and job status updated", "#/components/schemas/DriverStatusRequestActionResponse"),
 						"404": map[string]any{"description": "Job or driver status request not found"},
-						"409": map[string]any{
-							"description": "Confirmation conflicts with the current job state",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/ErrorResponse"},
-								},
-							},
-						},
+						"409": errorResponse("Confirmation conflicts with the current job state"),
 					},
 				},
 			},
@@ -703,23 +355,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"description": "Called by the notification service after it tries to message the driver. Writes a sent, failed or not-sent entry on the job timeline. Refused when the driver is no longer the assigned one.",
 					"operationId": "recordDriverInstructionOutcome",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{"$ref": "#/components/schemas/DriverInstructionOutcomeRequest"},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/DriverInstructionOutcomeRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Outcome recorded",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/JobResponse"},
-								},
-							},
-						},
+						"200": jsonResponse("Outcome recorded", "#/components/schemas/JobResponse"),
 						"400": map[string]any{"description": "Validation error"},
 						"404": map[string]any{"description": "Job not found"},
 						"409": map[string]any{"description": "The driver is no longer assigned to the job"},
@@ -734,14 +372,7 @@ func dispatchOpenAPISpec() map[string]any {
 					"operationId": "resendDriverInstruction",
 					"parameters":  []any{jobIDParameter},
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Instruction queued",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/JobResponse"},
-								},
-							},
-						},
+						"200": jsonResponse("Instruction queued", "#/components/schemas/JobResponse"),
 						"404": map[string]any{"description": "Job not found"},
 						"409": map[string]any{"description": "The job is not assigned to a driver"},
 					},
@@ -754,23 +385,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"description": "At most 10 files per job, 3 MB each.",
 					"operationId": "addJobAttachment",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{"$ref": "#/components/schemas/AddJobAttachmentRequest"},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/AddJobAttachmentRequest"),
 					"responses": map[string]any{
-						"201": map[string]any{
-							"description": "Attachment added",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/JobResponse"},
-								},
-							},
-						},
+						"201": jsonResponse("Attachment added", "#/components/schemas/JobResponse"),
 						"400": map[string]any{"description": "Validation error"},
 						"404": map[string]any{"description": "Job not found"},
 						"413": map[string]any{"description": "File is larger than 3 MB"},
@@ -784,14 +401,7 @@ func dispatchOpenAPISpec() map[string]any {
 					"operationId": "getJobAttachment",
 					"parameters":  []any{jobIDParameter, map[string]any{"name": "attachmentId", "in": "path", "required": true, "schema": map[string]any{"type": "string"}}},
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Attachment with its content",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{"$ref": "#/components/schemas/JobAttachmentContent"},
-								},
-							},
-						},
+						"200": jsonResponse("Attachment with its content", "#/components/schemas/JobAttachmentContent"),
 						"404": map[string]any{"description": "Job or attachment not found"},
 					},
 				},
@@ -803,16 +413,7 @@ func dispatchOpenAPISpec() map[string]any {
 					"operationId": "getJobTimeline",
 					"parameters":  []any{jobIDParameter},
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Timeline response",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobTimelineResponse",
-									},
-								},
-							},
-						},
+						"200": jsonResponse("Timeline response", "#/components/schemas/JobTimelineResponse"),
 					},
 				},
 			},
@@ -822,27 +423,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Add proof-of-delivery attachment",
 					"operationId": "addJobPODAttachment",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/AddPODAttachmentRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/AddPODAttachmentRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "POD attachment added",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
+						"200": jsonResponse("POD attachment added", "#/components/schemas/JobResponse"),
 					},
 				},
 			},
@@ -852,27 +435,9 @@ func dispatchOpenAPISpec() map[string]any {
 					"summary":     "Add dispatcher note to a job",
 					"operationId": "addJobNote",
 					"parameters":  []any{jobIDParameter},
-					"requestBody": map[string]any{
-						"required": true,
-						"content": map[string]any{
-							"application/json": map[string]any{
-								"schema": map[string]any{
-									"$ref": "#/components/schemas/AddJobNoteRequest",
-								},
-							},
-						},
-					},
+					"requestBody": jsonRequestBody("#/components/schemas/AddJobNoteRequest"),
 					"responses": map[string]any{
-						"200": map[string]any{
-							"description": "Note added",
-							"content": map[string]any{
-								"application/json": map[string]any{
-									"schema": map[string]any{
-										"$ref": "#/components/schemas/JobResponse",
-									},
-								},
-							},
-						},
+						"200": jsonResponse("Note added", "#/components/schemas/JobResponse"),
 					},
 				},
 			},
@@ -1524,4 +1089,20 @@ func dispatchOpenAPISpec() map[string]any {
 			},
 		},
 	})
+}
+
+func jsonContent(schemaRef string) map[string]any {
+	return map[string]any{"application/json": map[string]any{"schema": map[string]any{"$ref": schemaRef}}}
+}
+
+func jsonRequestBody(schemaRef string) map[string]any {
+	return map[string]any{"required": true, "content": jsonContent(schemaRef)}
+}
+
+func jsonResponse(description, schemaRef string) map[string]any {
+	return map[string]any{"description": description, "content": jsonContent(schemaRef)}
+}
+
+func errorResponse(description string) map[string]any {
+	return jsonResponse(description, "#/components/schemas/ErrorResponse")
 }
