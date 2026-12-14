@@ -10,18 +10,12 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
-// Metrics owns a private Prometheus registry and the RED instruments for a
-// service's HTTP surface. One is constructed per service and shared between the
-// instrumenting middleware and the /metrics handler.
 type Metrics struct {
 	registry  *prometheus.Registry
 	requests  *prometheus.CounterVec
 	durations *prometheus.HistogramVec
 }
 
-// NewMetrics builds a registry seeded with the Go runtime/process collectors
-// and the HTTP request counter + latency histogram, all tagged with the
-// service name as a constant label.
 func NewMetrics(service string) *Metrics {
 	registry := prometheus.NewRegistry()
 	constLabels := prometheus.Labels{"service": service}
@@ -49,32 +43,24 @@ func NewMetrics(service string) *Metrics {
 	return &Metrics{registry: registry, requests: requests, durations: durations}
 }
 
-// Handler serves the Prometheus exposition endpoint. It is operational and must
-// be mounted outside any authentication gate.
+// Handler must be mounted outside any authentication gate.
 func (m *Metrics) Handler() http.Handler {
 	return promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})
 }
 
-// Middleware records a request counter and latency histogram for every request
-// that reaches the router. It must wrap the *http.ServeMux directly (innermost)
-// so that r.Pattern — populated by the mux when it matches a route — is set on
-// the same *http.Request this middleware observes, keeping the route label
-// bounded to registered patterns instead of raw, high-cardinality paths.
+// Middleware must wrap the ServeMux directly, so it sees the r.Pattern the mux
+// sets and the route label stays bounded to registered patterns.
 func (m *Metrics) Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
-		rec := &statusRecorder{ResponseWriter: w}
+		rec := newStatusRecorder(w)
 		next.ServeHTTP(rec, r)
 
-		status := rec.status
-		if status == 0 {
-			status = http.StatusOK
-		}
 		route := r.Pattern
 		if route == "" {
 			route = "other"
 		}
-		statusText := strconv.Itoa(status)
+		statusText := strconv.Itoa(rec.statusOrOK())
 
 		m.requests.WithLabelValues(r.Method, route, statusText).Inc()
 		m.durations.WithLabelValues(r.Method, route, statusText).Observe(time.Since(start).Seconds())

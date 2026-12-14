@@ -29,13 +29,6 @@ func (b *tokenBucket) allow() bool {
 	return true
 }
 
-func min(a, b float64) float64 {
-	if a < b {
-		return a
-	}
-	return b
-}
-
 type rateLimiter struct {
 	mu      sync.Mutex
 	buckets map[string]*tokenBucket
@@ -67,11 +60,8 @@ func (rl *rateLimiter) bucket(ip string) *tokenBucket {
 	return b
 }
 
-// WithRateLimit wraps a handler with per-IP token bucket rate limiting.
-// rps = sustained requests per second, burst = max burst size.
-// If rps <= 0 the middleware is a no-op.
-// GPS ingest is excluded: device traffic funnels through a few gateway IPs
-// (Traccar/vendors), so an IP bucket of ~100 RPS starves the live map under load.
+// WithRateLimit is a per-IP token bucket, off when rps <= 0. GPS ingest is
+// exempt: device traffic arrives through a few gateway IPs.
 func WithRateLimit(next http.Handler, rps, burst int) http.Handler {
 	if rps <= 0 {
 		return next

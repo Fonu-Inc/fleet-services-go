@@ -7,9 +7,6 @@ import (
 	"time"
 )
 
-// ReadinessCheck is a single named dependency probe evaluated by the readiness
-// handler. Probe should ping the dependency and return a non-nil error when it
-// is unreachable.
 type ReadinessCheck struct {
 	Name  string
 	Probe func(ctx context.Context) error
@@ -17,14 +14,8 @@ type ReadinessCheck struct {
 
 const readinessProbeTimeout = 3 * time.Second
 
-// ReadinessHandler evaluates every dependency probe and reports 200 only when
-// all pass. If any probe fails it responds 503 with a JSON body naming each
-// dependency and, for failures, the error — so an operator (and the k8s
-// readiness gate) can see exactly which dependency is down. With no checks it
-// always reports ready.
-//
-// This is the readiness (/ready) probe. Liveness (/health) stays shallow and
-// dependency-free so a transient dependency outage never restarts the pod.
+// ReadinessHandler answers 503 naming each failed dependency. Liveness stays
+// dependency-free, so a dependency outage never restarts the pod.
 func ReadinessHandler(service string, checks ...ReadinessCheck) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		results := make(map[string]string, len(checks))

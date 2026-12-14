@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// RequestSnapshot is a compact record of one handled request, kept around so
-// an error alert can show what the caller was doing right before it failed.
 type RequestSnapshot struct {
 	Method   string
 	Path     string
@@ -25,8 +23,7 @@ func (s RequestSnapshot) String() string {
 	return fmt.Sprintf("%s  %s %s -> %d (tenant=%s)", s.At.Format(time.RFC3339), s.Method, s.Path, s.Status, tenant)
 }
 
-// RecentRequests is a fixed-size ring buffer of the most recent requests
-// handled by a service process. It is process-wide, not per-tenant.
+// RecentRequests holds the last few requests of the whole process, every tenant's.
 type RecentRequests struct {
 	mu    sync.Mutex
 	items []RequestSnapshot
@@ -40,7 +37,6 @@ func NewRecentRequests(max int) *RecentRequests {
 	return &RecentRequests{max: max}
 }
 
-// Add records a snapshot, evicting the oldest entry once the buffer is full.
 func (r *RecentRequests) Add(s RequestSnapshot) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -51,8 +47,7 @@ func (r *RecentRequests) Add(s RequestSnapshot) {
 	}
 }
 
-// Snapshot returns the requests recorded so far, oldest first. Call it
-// before adding the current request to see what happened right before it.
+// Snapshot returns the recorded requests, oldest first.
 func (r *RecentRequests) Snapshot() []RequestSnapshot {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -62,7 +57,7 @@ func (r *RecentRequests) Snapshot() []RequestSnapshot {
 	return out
 }
 
-func FormatRecentRequests(snapshots []RequestSnapshot) string {
+func formatRecentRequests(snapshots []RequestSnapshot) string {
 	if len(snapshots) == 0 {
 		return "(no prior requests recorded)"
 	}

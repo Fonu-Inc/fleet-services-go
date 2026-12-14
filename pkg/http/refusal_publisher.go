@@ -2,24 +2,22 @@ package httpx
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// AccessRefusedSubject carries every refused request to auth, which keeps
-// the per-IP record the platform's automatic IP blocking counts.
+// AccessRefusedSubject feeds auth's per-IP record for automatic IP blocking.
 const AccessRefusedSubject = "tm.system.access.refused"
 
-// RefusalPublisher reports refusals on the event bus without holding up the
-// response.
 func RefusalPublisher(bus eventbus.EventBus, service string) RefusalReporter {
 	return func(refusal Refusal) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 			defer cancel()
-			_ = bus.Publish(ctx, AccessRefusedSubject, eventbus.EventEnvelope{
+			err := bus.Publish(ctx, AccessRefusedSubject, eventbus.EventEnvelope{
 				Type:       "access.refused",
 				Version:    1,
 				OccurredAt: time.Now().UTC(),
@@ -33,6 +31,9 @@ func RefusalPublisher(bus eventbus.EventBus, service string) RefusalReporter {
 					"reason":  refusal.Reason,
 				},
 			})
+			if err != nil {
+				slog.Default().Warn("access_refusal_publish_failed", "path", refusal.Path, "error", err.Error())
+			}
 		}()
 	}
 }

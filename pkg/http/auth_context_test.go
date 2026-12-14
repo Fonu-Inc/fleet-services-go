@@ -81,75 +81,36 @@ func TestWithAuthContextStoresClaimsOnRequestContext(t *testing.T) {
 	}
 }
 
-func TestRequireAuthRejectsMissingHeader(t *testing.T) {
+func TestWithAuthContextAttachesNoClaimsForBadTokens(t *testing.T) {
 	const secret = "replace-me"
-	called := false
-	wrapped := RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
-		w.WriteHeader(http.StatusNoContent)
-	}), identity.SharedSecretVerifier(secret))
-
-	req := httptest.NewRequest(http.MethodGet, "/dispatch/jobs", nil)
-	res := httptest.NewRecorder()
-
-	wrapped.ServeHTTP(res, req)
-
-	if res.Code != http.StatusUnauthorized {
-		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, res.Code)
-	}
-	if called {
-		t.Fatal("expected next handler not to be called without an Authorization header")
-	}
-}
-
-func TestRequireAuthRejectsInvalidSignature(t *testing.T) {
-	const secret = "replace-me"
-	called := false
-	wrapped := RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
-		w.WriteHeader(http.StatusNoContent)
-	}), identity.SharedSecretVerifier(secret))
-
-	req := httptest.NewRequest(http.MethodGet, "/dispatch/jobs", nil)
-	token := makeTestBearerToken(secret, "tenant-42", "DISPATCHER")
-	req.Header.Set("Authorization", "Bearer "+token+"tampered")
-	res := httptest.NewRecorder()
-
-	wrapped.ServeHTTP(res, req)
-
-	if res.Code != http.StatusUnauthorized {
-		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, res.Code)
-	}
-	if called {
-		t.Fatal("expected next handler not to be called with a tampered signature")
-	}
-}
-
-func TestRequireAuthRejectsExpiredToken(t *testing.T) {
-	const secret = "replace-me"
-	called := false
-	wrapped := RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		called = true
-		w.WriteHeader(http.StatusNoContent)
-	}), identity.SharedSecretVerifier(secret))
-
 	payload := fmt.Sprintf(`{"sub":"user-1","email":"ops@example.com","role":"DISPATCHER","tenantId":"tenant-42","exp":%d}`,
 		time.Now().Add(-time.Hour).Unix(),
 	)
 	encoded := encodeBase64URL([]byte(payload))
-	signature := signTokenValue(encoded, secret)
-	expiredToken := encoded + "." + signature
+	expired := encoded + "." + signTokenValue(encoded, secret)
 
-	req := httptest.NewRequest(http.MethodGet, "/dispatch/jobs", nil)
-	req.Header.Set("Authorization", "Bearer "+expiredToken)
-	res := httptest.NewRecorder()
+	for name, header := range map[string]string{
+		"missing":  "",
+		"tampered": "Bearer " + makeTestBearerToken(secret, "tenant-42", "DISPATCHER") + "tampered",
+		"expired":  "Bearer " + expired,
+	} {
+		t.Run(name, func(t *testing.T) {
+			called := false
+			wrapped := WithAuthContext(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				called = true
+				if _, ok := ClaimsFromRequest(r); ok {
+					t.Fatal("expected no claims")
+				}
+			}), identity.SharedSecretVerifier(secret))
 
-	wrapped.ServeHTTP(res, req)
-
-	if res.Code != http.StatusUnauthorized {
-		t.Fatalf("expected status %d, got %d", http.StatusUnauthorized, res.Code)
-	}
-	if called {
-		t.Fatal("expected next handler not to be called with an expired token")
+			req := httptest.NewRequest(http.MethodGet, "/dispatch/jobs", nil)
+			if header != "" {
+				req.Header.Set("Authorization", header)
+			}
+			wrapped.ServeHTTP(httptest.NewRecorder(), req)
+			if !called {
+				t.Fatal("expected the request to pass through")
+			}
+		})
 	}
 }

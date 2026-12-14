@@ -1,10 +1,7 @@
 package httpx
 
 import (
-	"bufio"
-	"errors"
 	"log/slog"
-	"net"
 	"net/http"
 	"slices"
 	"sort"
@@ -12,7 +9,6 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// Audience is who a route serves.
 type Audience string
 
 const (
@@ -23,7 +19,6 @@ const (
 	Public    Audience = "public"
 )
 
-// Refusal is one request a route turned away, for the platform's IP blocking.
 type Refusal struct {
 	Method   string
 	Path     string
@@ -32,42 +27,31 @@ type Refusal struct {
 	Reason   string
 }
 
-// RefusalReporter passes refusals on; it must not block the request.
+// RefusalReporter must not block the request.
 type RefusalReporter func(Refusal)
 
-// Routes registers every route together with who it serves. There is no way
-// to register a route without saying so, so nothing is reachable by
-// omission.
+// Routes cannot register a route without saying who it serves, so nothing is reachable by omission.
 type Routes struct {
-	mux     *http.ServeMux
-	enforce bool
-	// enforcePermissions refuses users lacking a route's permission; off,
-	// such requests are only logged.
+	mux                *http.ServeMux
+	enforce            bool
 	enforcePermissions bool
 	log                *slog.Logger
 	report             RefusalReporter
-	declared           map[string][]Audience
 	needs              map[string]Requirement
 }
 
-// NewRoutes refuses for real only when enforce is set; otherwise it logs
-// each request it would have refused and lets it through.
+// NewRoutes only logs what it would refuse unless enforce is set.
 func NewRoutes(mux *http.ServeMux, enforce bool, log *slog.Logger, report RefusalReporter) *Routes {
-	// An unknown path answers with the same JSON 404 a refusal does, so the
-	// two stay indistinguishable and the contract holds for both.
 	mux.HandleFunc("/", NotFound)
-	return &Routes{mux: mux, enforce: enforce, log: log, report: report, declared: map[string][]Audience{}, needs: map[string]Requirement{}}
+	return &Routes{mux: mux, enforce: enforce, log: log, report: report, needs: map[string]Requirement{}}
 }
 
-// EnforcePermissions switches permission refusals on.
 func (r *Routes) EnforcePermissions(on bool) *Routes {
 	r.enforcePermissions = on
 	return r
 }
 
-// Handle panics on a route that names no audience, or a route users reach
-// that names no permission: a route nobody may reach is a mistake to catch
-// at start-up, not a refusal to discover in production.
+// Handle panics at start-up on a route with no audience, or a user route with no permission.
 func (r *Routes) Handle(pattern string, audiences []Audience, need Requirement, handler http.Handler) {
 	if len(audiences) == 0 {
 		panic("route " + pattern + " declares no audience")
@@ -75,7 +59,6 @@ func (r *Routes) Handle(pattern string, audiences []Audience, need Requirement, 
 	if servesUsers(audiences) && !need.declared() {
 		panic("route " + pattern + " declares no permission")
 	}
-	r.declared[pattern] = audiences
 	r.needs[pattern] = need
 	r.mux.Handle(pattern, r.guard(audiences, need, handler))
 }
@@ -84,8 +67,7 @@ func (r *Routes) HandleFunc(pattern string, audiences []Audience, need Requireme
 	r.Handle(pattern, audiences, need, handler)
 }
 
-// Permissions lists every permission any route needs, for the tests that
-// check each one is a real catalog permission some role can hold.
+// Permissions lets tests check every route permission is one some role can hold.
 func (r *Routes) Permissions() []string {
 	var all []string
 	for _, need := range r.needs {
@@ -99,16 +81,6 @@ func (r *Routes) Permissions() []string {
 
 func servesUsers(audiences []Audience) bool {
 	return slices.Contains(audiences, Tenant) || slices.Contains(audiences, Admin) || slices.Contains(audiences, Installer)
-}
-
-// Declared lists every registered pattern, for the route inventory test.
-func (r *Routes) Declared() []string {
-	patterns := make([]string, 0, len(r.declared))
-	for pattern := range r.declared {
-		patterns = append(patterns, pattern)
-	}
-	sort.Strings(patterns)
-	return patterns
 }
 
 func (r *Routes) guard(audiences []Audience, need Requirement, next http.Handler) http.Handler {
@@ -130,8 +102,7 @@ func (r *Routes) guard(audiences []Audience, need Requirement, next http.Handler
 			next.ServeHTTP(r.hidingForbidden(w, req, caller), req)
 			return
 		}
-		// A token was presented and did not verify, most often because it
-		// expired. 401 is what tells the portal to refresh it.
+		// A presented token that did not verify has usually expired; 401 makes the portal refresh it.
 		if r.enforce && caller == Public && presentsCredentials(req) {
 			writeUnauthorized(w, "missing or invalid authorization")
 			return
@@ -141,8 +112,6 @@ func (r *Routes) guard(audiences []Audience, need Requirement, next http.Handler
 			next.ServeHTTP(w, req)
 			return
 		}
-		// Exactly what the mux answers for a path it does not know: a
-		// refusal must not tell the caller that something is here.
 		NotFound(w, req)
 	})
 }
@@ -159,15 +128,12 @@ func (r *Routes) refused(req *http.Request, caller Audience, reason string, enfo
 		r.log.Warn("route_refused", "method", refusal.Method, "path", refusal.Path, "ip", refusal.IP,
 			"caller", refusal.Audience, "reason", reason, "enforced", enforced)
 	}
-	// Only real refusals count toward IP blocking: while enforcement is off, a
-	// gap in the route table would otherwise block legitimate users.
+	// Only enforced refusals count toward IP blocking, or a route-table gap would block real users.
 	if enforced && r.report != nil {
 		r.report(refusal)
 	}
 }
 
-// lacksPermission is true for a user missing what the route needs. Public
-// routes and service calls are outside it.
 func (r *Routes) lacksPermission(req *http.Request, caller Audience, audiences []Audience, need Requirement) bool {
 	if caller == Public || caller == Service || slices.Contains(audiences, Public) {
 		return false
@@ -176,8 +142,7 @@ func (r *Routes) lacksPermission(req *http.Request, caller Audience, audiences [
 	return !ok || !permitted(claims, need, req.Method)
 }
 
-// lacksFeature is true for a tenant user whose organisation has a route's
-// feature switched off. Admins, installers and services are outside it.
+// lacksFeature applies to tenant users only.
 func lacksFeature(req *http.Request, caller Audience, need Requirement) bool {
 	if len(need.features) == 0 || caller != Tenant {
 		return false
@@ -199,9 +164,8 @@ func admits(audiences []Audience, caller Audience) bool {
 	return false
 }
 
-// CallerAudience is who is calling: a service, a user of one portal, or
-// nobody the request proves. A portal it does not know is nobody: falling
-// back to tenant would let any other portal's token onto tenant routes.
+// CallerAudience treats an unknown portal as nobody: falling back to tenant
+// would let another portal's token onto tenant routes.
 func CallerAudience(req *http.Request) Audience {
 	claims, ok := ClaimsFromRequest(req)
 	switch {
@@ -220,15 +184,14 @@ func CallerAudience(req *http.Request) Audience {
 	}
 }
 
-// hidingForbidden turns a handler's own 403 into the not-found answer, so a
-// refusal deep inside a handler looks like a missing route too. 401 is left
-// alone: it means the token needs refreshing, and the portals rely on it.
+// hidingForbidden turns a handler's own 403 into the not-found answer. 401 is
+// left alone: the portals rely on it to refresh tokens.
 func (r *Routes) hidingForbidden(w http.ResponseWriter, req *http.Request, caller Audience) http.ResponseWriter {
-	return &forbiddenHider{ResponseWriter: w, routes: r, req: req, caller: caller}
+	return &forbiddenHider{passThroughWriter: passThroughWriter{w}, routes: r, req: req, caller: caller}
 }
 
 type forbiddenHider struct {
-	http.ResponseWriter
+	passThroughWriter
 	routes  *Routes
 	req     *http.Request
 	caller  Audience
@@ -254,23 +217,4 @@ func (f *forbiddenHider) Write(body []byte) (int, error) {
 		return len(body), nil
 	}
 	return f.ResponseWriter.Write(body)
-}
-
-func (f *forbiddenHider) Unwrap() http.ResponseWriter {
-	return f.ResponseWriter
-}
-
-// Hijack keeps websocket upgrades working through the wrapper.
-func (f *forbiddenHider) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	hijacker, ok := f.ResponseWriter.(http.Hijacker)
-	if !ok {
-		return nil, nil, errors.New("response does not support hijacking")
-	}
-	return hijacker.Hijack()
-}
-
-func (f *forbiddenHider) Flush() {
-	if flusher, ok := f.ResponseWriter.(http.Flusher); ok {
-		flusher.Flush()
-	}
 }

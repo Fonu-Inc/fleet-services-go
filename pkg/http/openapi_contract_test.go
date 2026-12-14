@@ -33,7 +33,7 @@ func TestApplyContractWrapsSuccessAndErrors(t *testing.T) {
 }
 
 func TestApplyContractLeavesAnEnvelopeAlone(t *testing.T) {
-	envelope := Envelope(map[string]any{"type": "object"})
+	envelope := envelopeSchema(map[string]any{"type": "object"})
 	spec := map[string]any{
 		"components": map[string]any{"schemas": map[string]any{"JobResponse": envelope}},
 		"paths": map[string]any{

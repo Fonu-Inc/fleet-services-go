@@ -7,8 +7,7 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// Requirement is what a user must hold to use a route. Services are admitted
-// by the route's audience and the receiver's service grants instead.
+// Requirement is what a user must hold; services are admitted by audience instead.
 type Requirement struct {
 	resource string
 	exact    []string
@@ -17,22 +16,17 @@ type Requirement struct {
 	features []string
 }
 
-// On names the resource a route works on: GET and HEAD need its read
-// permission, every other method its manage one.
+// On needs the resource's read permission for GET and HEAD, its manage one otherwise.
 func On(resource string) Requirement { return Requirement{resource: resource} }
 
-// Needs lists the exact permissions a route needs.
 func Needs(permissions ...string) Requirement { return Requirement{exact: permissions} }
 
-// SignedIn is any signed-in user of the route's portal.
 func SignedIn() Requirement { return Requirement{signedIn: true} }
 
-// None is for routes that serve only the public or only services, which no
-// user permission governs.
+// None is for routes serving only the public or services.
 func None() Requirement { return Requirement{open: true} }
 
-// Feature also needs the feature key to be on for the user's tenant. It is
-// refused even while permissions only log.
+// Feature is refused even while permissions only log.
 func (q Requirement) Feature(key string) Requirement {
 	q.features = append(slices.Clone(q.features), key)
 	return q
@@ -51,14 +45,12 @@ func (q Requirement) needed(method string) []string {
 	}
 }
 
-// declared is whether the route names what users need; None does not.
 func (q Requirement) declared() bool {
 	return q.signedIn || q.resource != "" || len(q.exact) > 0
 }
 
-// permitted reports whether a user holds what the route needs. When auth
-// could not be asked, the user's role bundle stands in, less anything behind
-// a feature flag for a tenant user, whose features are then unknown.
+// permitted falls back to the role bundle when auth could not be asked, less
+// anything feature-gated for a tenant user, whose features are then unknown.
 func permitted(claims *AuthClaims, q Requirement, method string) bool {
 	held := claims.Permissions
 	if held == nil {

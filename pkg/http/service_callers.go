@@ -7,15 +7,12 @@ import (
 	"github.com/truckmoov/services-go/pkg/identity"
 )
 
-// ServiceRoles is, for each service allowed to call this one, the role its
-// calls act with inside the tenant they are made for. The receiver decides
-// this; a caller no longer mints a token claiming whatever role it likes.
+// ServiceRoles maps each service allowed to call this one to the role its calls
+// act with; the receiver decides it, not the caller.
 type ServiceRoles map[string]string
 
-// WithServiceCallers attaches claims for a verified service call. It wraps
-// the handler inside WithAuthContext, so a valid service token takes
-// precedence over the older user-shaped token callers still send during the
-// compatibility window.
+// WithServiceCallers runs inside WithAuthContext, so a valid service token wins
+// over the legacy user-shaped token callers also send.
 func WithServiceCallers(next http.Handler, verifier *identity.ServiceTokenVerifier, roles ServiceRoles) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if claims, ok := serviceClaims(r, verifier, roles); ok {
@@ -32,8 +29,11 @@ func serviceClaims(r *http.Request, verifier *identity.ServiceTokenVerifier, rol
 		return nil, false
 	}
 	caller, err := verifier.Verify(token)
+	if err != nil {
+		return nil, false
+	}
 	role, allowed := roles[caller.Service]
-	if err != nil || !allowed {
+	if !allowed {
 		return nil, false
 	}
 	return &AuthClaims{

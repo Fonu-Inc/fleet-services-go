@@ -90,7 +90,7 @@ func postBody(handler http.Handler, size int) int {
 }
 
 func TestLimitBodyRaisesTheDefaultCapForOneRoute(t *testing.T) {
-	handler := WithMaxBodyBytes(readBodyHandler(4096), 1024)
+	handler := withMaxBodyBytes(readBodyHandler(4096), 1024)
 
 	if code := postBody(handler, 3000); code != http.StatusOK {
 		t.Fatalf("a body under the route's own limit must get past the default cap, got %d", code)
@@ -101,7 +101,7 @@ func TestLimitBodyRaisesTheDefaultCapForOneRoute(t *testing.T) {
 }
 
 func TestDefaultBodyCapAppliesWithoutLimitBody(t *testing.T) {
-	handler := WithMaxBodyBytes(readBodyHandler(0), 1024)
+	handler := withMaxBodyBytes(readBodyHandler(0), 1024)
 
 	if code := postBody(handler, 3000); code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("expected the default cap to refuse the body, got %d", code)

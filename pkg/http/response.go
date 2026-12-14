@@ -5,9 +5,8 @@ import (
 	"net/http"
 )
 
-// The response contract every TruckMoov service answers with, TS and Go alike.
-// Handlers write through these functions only; contract_test.go fails the
-// build when one writes JSON any other way.
+// Every TruckMoov service answers with these bodies; contract_test.go fails
+// when a handler writes JSON any other way.
 
 type SuccessBody struct {
 	Status  bool      `json:"status"`
@@ -36,8 +35,7 @@ func WriteSuccess(w http.ResponseWriter, status int, message string, data any) {
 	writeJSON(w, status, SuccessBody{Status: true, Message: message, Data: data})
 }
 
-// WriteError answers with message as the one line a client shows. details,
-// when given, list every problem, e.g. each failed validation.
+// WriteError's message is the one line a client shows; details list every problem.
 func WriteError(w http.ResponseWriter, status int, message string, details ...string) {
 	writeJSON(w, status, ErrorBody{
 		Status:     false,
@@ -48,27 +46,24 @@ func WriteError(w http.ResponseWriter, status int, message string, details ...st
 	})
 }
 
-// NotFound is the answer for an unknown path and for every refusal that must
-// look like one, so the two cannot be told apart.
+// NotFound answers unknown paths and refusals alike, so the two cannot be told apart.
 func NotFound(w http.ResponseWriter, _ *http.Request) {
 	WriteError(w, http.StatusNotFound, "not found")
 }
 
-// WriteDocument serves a document as-is, outside the envelope. Only for
-// machine-read documents such as an OpenAPI spec.
+// WriteDocument and WriteHTML bypass the envelope, for specs and the Swagger UI only.
 func WriteDocument(w http.ResponseWriter, document any) {
 	writeJSON(w, http.StatusOK, document)
 }
 
-// WriteHTML serves a page, such as the Swagger UI, outside the envelope.
 func WriteHTML(w http.ResponseWriter, page string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write([]byte(page))
+	_, _ = w.Write([]byte(page)) // headers are sent; a client gone mid-body cannot be told
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	_ = json.NewEncoder(w).Encode(body) // headers are sent; a client gone mid-body cannot be told
 }
