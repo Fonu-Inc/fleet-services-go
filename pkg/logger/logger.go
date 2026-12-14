@@ -6,9 +6,7 @@ import (
 	"strings"
 )
 
-// New builds the service logger. The default stays Info; LOG_LEVEL=debug turns
-// per-request access logs back on for local debugging (they are Debug-level so
-// a 1k VU flood cannot fill stdout/Loki and block the request path).
+// Per-request access logs are Debug, so the Info default keeps a request flood out of stdout.
 func New(service string) *slog.Logger {
 	level := slog.LevelInfo
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("LOG_LEVEL"))) {

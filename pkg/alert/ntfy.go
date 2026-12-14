@@ -2,26 +2,21 @@ package alert
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// NtfyClient posts plain-text push notifications to an ntfy.sh (or
-// self-hosted ntfy) topic URL. A zero-value topicURL makes every Send a
-// no-op, so services can wire this unconditionally.
+// NtfyClient posts push notifications to an ntfy topic. An empty topic URL
+// makes Send a no-op, so services can wire it unconditionally.
 type NtfyClient struct {
 	topicURL  string
 	authToken string
 	client    *http.Client
 }
 
-// NewNtfyClient builds a client for topicURL. authToken, if set, is sent as
-// an ntfy access-token Bearer header (https://docs.ntfy.sh/publish/#access-tokens)
-// so the topic name alone isn't sufficient for anyone to read the stream.
-// Public ntfy.sh topics are world-readable by default — self-host ntfy or
-// set authToken before pointing this at anything but a throwaway test topic.
 func NewNtfyClient(topicURL, authToken string) *NtfyClient {
 	return &NtfyClient{
 		topicURL:  strings.TrimSpace(topicURL),
@@ -30,8 +25,6 @@ func NewNtfyClient(topicURL, authToken string) *NtfyClient {
 	}
 }
 
-// Send fires a push notification. Errors are returned rather than logged so
-// callers can decide whether a failed alert is itself worth logging.
 func (c *NtfyClient) Send(ctx context.Context, title, message string, priority int, tags ...string) error {
 	if c == nil || c.topicURL == "" {
 		return nil
@@ -39,7 +32,7 @@ func (c *NtfyClient) Send(ctx context.Context, title, message string, priority i
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.topicURL, strings.NewReader(message))
 	if err != nil {
-		return err
+		return fmt.Errorf("build ntfy request: %w", err)
 	}
 	req.Header.Set("Content-Type", "text/plain; charset=utf-8")
 	req.Header.Set("Title", title)
@@ -53,8 +46,11 @@ func (c *NtfyClient) Send(ctx context.Context, title, message string, priority i
 
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("send ntfy alert: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= http.StatusBadRequest {
+		return fmt.Errorf("ntfy answered %s", resp.Status)
+	}
 	return nil
 }

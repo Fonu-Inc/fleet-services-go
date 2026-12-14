@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
+	"maps"
 	"time"
 
 	"github.com/truckmoov/services-go/pkg/eventbus"
@@ -36,6 +36,10 @@ func (p *Publisher) Publish(ctx context.Context, command PublishCommand) error {
 	if occurredAt.IsZero() {
 		occurredAt = time.Now().UTC()
 	}
+	metadata := maps.Clone(command.Metadata)
+	if metadata == nil {
+		metadata = map[string]any{}
+	}
 
 	envelope := eventbus.EventEnvelope{
 		ID:         newEventID(),
@@ -43,46 +47,35 @@ func (p *Publisher) Publish(ctx context.Context, command PublishCommand) error {
 		Version:    1,
 		OccurredAt: occurredAt,
 		TenantID:   command.TenantID,
+		Actor:      actor(command.ActorID, command.ActorRole),
 		Data: map[string]any{
 			"service":     command.Service,
 			"action":      command.Action,
 			"entity_type": command.EntityType,
 			"entity_id":   command.EntityID,
 			"summary":     command.Summary,
-			"metadata":    cloneMetadata(command.Metadata),
+			"metadata":    metadata,
 		},
 	}
-
-	if command.ActorID != "" || command.ActorRole != "" {
-		envelope.Actor = map[string]any{}
-		if command.ActorID != "" {
-			envelope.Actor["id"] = command.ActorID
-		}
-		if command.ActorRole != "" {
-			envelope.Actor["role"] = command.ActorRole
-		}
-	}
-
-	subject := fmt.Sprintf("tm.%s.activity.logged", command.TenantID)
-	return p.bus.Publish(ctx, subject, envelope)
+	return p.bus.Publish(ctx, "tm."+command.TenantID+".activity.logged", envelope)
 }
 
-func cloneMetadata(metadata map[string]any) map[string]any {
-	if len(metadata) == 0 {
-		return map[string]any{}
+func actor(id, role string) map[string]any {
+	if id == "" && role == "" {
+		return nil
 	}
-
-	cloned := make(map[string]any, len(metadata))
-	for key, value := range metadata {
-		cloned[key] = value
+	actor := map[string]any{}
+	if id != "" {
+		actor["id"] = id
 	}
-	return cloned
+	if role != "" {
+		actor["role"] = role
+	}
+	return actor
 }
 
 func newEventID() string {
 	buffer := make([]byte, 8)
-	if _, err := rand.Read(buffer); err != nil {
-		return fmt.Sprintf("activity-%d", time.Now().UTC().UnixNano())
-	}
+	_, _ = rand.Read(buffer) // never fails since Go 1.24
 	return "activity-" + hex.EncodeToString(buffer)
 }
