@@ -13,11 +13,13 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/truckmoov/services-go/internal/tracking/application"
 	"github.com/truckmoov/services-go/internal/tracking/infrastructure"
 	trackinghttp "github.com/truckmoov/services-go/internal/tracking/interfaces/http"
 	"github.com/truckmoov/services-go/pkg/activitylog"
 	"github.com/truckmoov/services-go/pkg/alert"
+	"github.com/truckmoov/services-go/pkg/clock"
 	"github.com/truckmoov/services-go/pkg/config"
 	dbpool "github.com/truckmoov/services-go/pkg/db"
 	"github.com/truckmoov/services-go/pkg/db/migrate"
@@ -25,6 +27,7 @@ import (
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 	"github.com/truckmoov/services-go/pkg/identity"
+	"github.com/truckmoov/services-go/pkg/ids"
 	"github.com/truckmoov/services-go/pkg/logger"
 	"github.com/truckmoov/services-go/pkg/otel"
 	redisstore "github.com/truckmoov/services-go/pkg/redis"
@@ -87,8 +90,8 @@ func main() {
 
 	redisClient := redisstore.NewStore(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
 	eventPublisher := infrastructure.NewEventPublisher(bus)
-	clock := infrastructure.SystemClock{}
-	idGenerator := infrastructure.TimeIDGenerator{}
+	clock := clock.System{}
+	idGenerator := ids.Prefixed{}
 	latestLocationStore := infrastructure.NewRedisLatestLocationRepository(redisClient, cfg.LatestTTLSeconds)
 	historyStore := infrastructure.NewOrderedAsyncHistoryRepository(
 		infrastructure.NewRedisLocationHistoryRepository(redisClient, cfg.HistoryTTLSeconds),

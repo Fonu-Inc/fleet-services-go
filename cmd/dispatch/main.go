@@ -10,12 +10,16 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
 	solverv1 "github.com/truckmoov/services-go/api/proto/gen/proto/solver/v1"
 	"github.com/truckmoov/services-go/internal/dispatch/application"
 	"github.com/truckmoov/services-go/internal/dispatch/infrastructure"
 	dispatchhttp "github.com/truckmoov/services-go/internal/dispatch/interfaces/http"
 	"github.com/truckmoov/services-go/pkg/activitylog"
 	"github.com/truckmoov/services-go/pkg/alert"
+	"github.com/truckmoov/services-go/pkg/clock"
 	"github.com/truckmoov/services-go/pkg/config"
 	dbpool "github.com/truckmoov/services-go/pkg/db"
 	"github.com/truckmoov/services-go/pkg/db/migrate"
@@ -23,10 +27,9 @@ import (
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 	"github.com/truckmoov/services-go/pkg/identity"
+	"github.com/truckmoov/services-go/pkg/ids"
 	"github.com/truckmoov/services-go/pkg/logger"
 	"github.com/truckmoov/services-go/pkg/otel"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 func main() {
@@ -142,8 +145,8 @@ func main() {
 	jobStatusPublisher := infrastructure.NewJobStatusEventPublisher(bus)
 	publishJobStatusUseCase := application.NewPublishJobStatusChangedUseCase(
 		jobStatusPublisher,
-		infrastructure.SystemClock{},
-		infrastructure.TimeIDGenerator{},
+		clock.System{},
+		ids.Fixed("evt"),
 		cfg.DefaultTenant,
 	)
 	driverInstructionNotifier := infrastructure.NewDriverInstructionNotifier(bus)
@@ -151,8 +154,8 @@ func main() {
 		jobRepository,
 		publishJobStatusUseCase,
 		driverInstructionNotifier,
-		infrastructure.SystemClock{},
-		infrastructure.TimeIDGenerator{},
+		clock.System{},
+		ids.Fixed("evt"),
 		cfg.DefaultTenant,
 	)
 
@@ -183,7 +186,7 @@ func main() {
 
 	routingUseCase := application.NewRoutingUseCase(
 		jobRepository,
-		infrastructure.SystemClock{},
+		clock.System{},
 		cfg.DefaultTenant,
 		routeOptimizer,
 	)
@@ -207,7 +210,7 @@ func main() {
 
 	activeJobsMapUseCase := application.NewActiveJobsMapUseCase(
 		jobRepository,
-		infrastructure.SystemClock{},
+		clock.System{},
 		cfg.DefaultTenant,
 		time.Duration(cfg.ActiveJobsMapCacheSeconds)*time.Second,
 		routeShaper,
@@ -216,8 +219,8 @@ func main() {
 	sendJobInstructionUseCase := application.NewSendJobInstructionUseCase(
 		jobRepository,
 		jobInstructionSender,
-		infrastructure.SystemClock{},
-		infrastructure.TimeIDGenerator{},
+		clock.System{},
+		ids.Fixed("evt"),
 		cfg.DefaultTenant,
 	)
 
@@ -226,7 +229,7 @@ func main() {
 		jobRepository,
 		jobRepository,
 		alertPublisher,
-		infrastructure.SystemClock{},
+		clock.System{},
 	)
 	go func() {
 		ticker := time.NewTicker(time.Minute)
@@ -250,18 +253,18 @@ func main() {
 
 	createJobOfferUseCase := application.NewCreateJobOfferUseCase(
 		jobOfferRepository, jobRepository, aggregatorRelationshipRepository, jobOfferPublisher,
-		infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{},
+		clock.System{}, ids.Fixed("evt"),
 	)
 	acceptJobOfferUseCase := application.NewAcceptJobOfferUseCase(
-		jobOfferRepository, entitlementsReader, activeJobCounter, jobOfferPublisher, infrastructure.SystemClock{},
+		jobOfferRepository, entitlementsReader, activeJobCounter, jobOfferPublisher, clock.System{},
 	)
 	declineJobOfferUseCase := application.NewDeclineJobOfferUseCase(
-		jobOfferRepository, jobOfferPublisher, infrastructure.SystemClock{},
+		jobOfferRepository, jobOfferPublisher, clock.System{},
 	)
 	listJobOffersUseCase := application.NewListJobOffersUseCase(jobOfferRepository)
 	activeJobCapacityUseCase := application.NewActiveJobCapacityUseCase(entitlementsReader, activeJobCounter)
 
-	expireJobOffersUseCase := application.NewExpireJobOffersUseCase(jobOfferRepository, infrastructure.SystemClock{})
+	expireJobOffersUseCase := application.NewExpireJobOffersUseCase(jobOfferRepository, clock.System{})
 	go func() {
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
@@ -284,22 +287,22 @@ func main() {
 
 	summaryFiguresUseCase := application.NewSummaryFiguresUseCase(aggregatorRelationshipRepository, jobRepository, fleetCountsReader, operatorRatingRepository)
 	listLinkedOperatorsUseCase := application.NewListLinkedOperatorsUseCase(aggregatorRelationshipRepository, jobRepository, fleetCountsReader, operatorRatingRepository)
-	addOperatorUseCase := application.NewAddOperatorUseCase(aggregatorRelationshipRepository, aggregatorActivityRepository, infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{})
-	removeOperatorUseCase := application.NewRemoveOperatorUseCase(aggregatorRelationshipRepository, jobOfferRepository, jobRepository, infrastructure.SystemClock{})
-	acceptAggregatorInviteUseCase := application.NewAcceptAggregatorInviteUseCase(aggregatorRelationshipRepository, aggregatorActivityRepository, infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{})
+	addOperatorUseCase := application.NewAddOperatorUseCase(aggregatorRelationshipRepository, aggregatorActivityRepository, clock.System{}, ids.Fixed("evt"))
+	removeOperatorUseCase := application.NewRemoveOperatorUseCase(aggregatorRelationshipRepository, jobOfferRepository, jobRepository, clock.System{})
+	acceptAggregatorInviteUseCase := application.NewAcceptAggregatorInviteUseCase(aggregatorRelationshipRepository, aggregatorActivityRepository, clock.System{}, ids.Fixed("evt"))
 	subDispatchQueueUseCase := application.NewSubDispatchQueueUseCase(jobOfferRepository, jobRepository)
-	assignSubDispatchJobUseCase := application.NewAssignSubDispatchJobUseCase(aggregatorRelationshipRepository, createJobOfferUseCase, aggregatorActivityRepository, infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{})
-	operatorPerformanceUseCase := application.NewOperatorPerformanceUseCase(aggregatorRelationshipRepository, jobOfferRepository, jobRepository, operatorRatingRepository, infrastructure.SystemClock{})
+	assignSubDispatchJobUseCase := application.NewAssignSubDispatchJobUseCase(aggregatorRelationshipRepository, createJobOfferUseCase, aggregatorActivityRepository, clock.System{}, ids.Fixed("evt"))
+	operatorPerformanceUseCase := application.NewOperatorPerformanceUseCase(aggregatorRelationshipRepository, jobOfferRepository, jobRepository, operatorRatingRepository, clock.System{})
 	topPerformingOperatorsUseCase := application.NewTopPerformingOperatorsUseCase(aggregatorRelationshipRepository, jobOfferRepository, jobRepository, operatorRatingRepository)
-	rateOperatorUseCase := application.NewRateOperatorUseCase(aggregatorRelationshipRepository, jobOfferRepository, jobRepository, operatorRatingRepository, infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{})
+	rateOperatorUseCase := application.NewRateOperatorUseCase(aggregatorRelationshipRepository, jobOfferRepository, jobRepository, operatorRatingRepository, clock.System{}, ids.Fixed("evt"))
 	listSettlementsUseCase := application.NewListSettlementsUseCase(settlementRepository)
-	paySettlementUseCase := application.NewPaySettlementUseCase(settlementRepository, aggregatorActivityRepository, infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{})
+	paySettlementUseCase := application.NewPaySettlementUseCase(settlementRepository, aggregatorActivityRepository, clock.System{}, ids.Fixed("evt"))
 	listAggregatorActivityUseCase := application.NewListAggregatorActivityUseCase(aggregatorActivityRepository)
 	complianceSnapshotUseCase := application.NewComplianceSnapshotUseCase(aggregatorRelationshipRepository, complianceStatusReader)
 
 	weeklySettlementCloseUseCase := application.NewWeeklySettlementCloseUseCase(
 		aggregatorRelationshipRepository, jobOfferRepository, jobRepository, settlementRepository,
-		infrastructure.SystemClock{}, infrastructure.TimeIDGenerator{},
+		clock.System{}, ids.Fixed("evt"),
 	)
 	go func() {
 		closeSettlements := func() {
@@ -339,8 +342,8 @@ func main() {
 	handler = handler.WithJobAttachments(application.NewJobAttachmentUseCase(
 		jobRepository,
 		infrastructure.NewPostgresJobAttachmentStore(postgresDB),
-		infrastructure.SystemClock{},
-		infrastructure.TimeIDGenerator{},
+		clock.System{},
+		ids.Fixed("evt"),
 	))
 	handler = handler.WithJobOffers(
 		createJobOfferUseCase,

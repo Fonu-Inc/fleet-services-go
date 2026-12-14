@@ -8,6 +8,7 @@ import (
 
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	"github.com/truckmoov/services-go/pkg/identity"
+	"github.com/truckmoov/services-go/pkg/ids"
 )
 
 const quarantineAlertSubject = "tm." + identity.SystemTenantID + ".alert.raised"
@@ -15,7 +16,6 @@ const quarantineAlertSubject = "tm." + identity.SystemTenantID + ".alert.raised"
 // QuarantineAlerter raises a platform security alert for a noisy unknown IMEI.
 type QuarantineAlerter struct {
 	bus eventbus.EventBus
-	ids TimeIDGenerator
 	log *slog.Logger
 }
 
@@ -25,7 +25,7 @@ func NewQuarantineAlerter(bus eventbus.EventBus, log *slog.Logger) *QuarantineAl
 
 func (a *QuarantineAlerter) NoisyIMEI(ctx context.Context, imei string, count int) {
 	err := a.bus.Publish(ctx, quarantineAlertSubject, eventbus.EventEnvelope{
-		ID:         a.ids.New("evt"),
+		ID:         ids.New("evt"),
 		Type:       "alert.raised",
 		Version:    1,
 		OccurredAt: time.Now().UTC(),

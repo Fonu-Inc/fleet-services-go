@@ -11,11 +11,13 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/truckmoov/services-go/internal/notification/application"
 	"github.com/truckmoov/services-go/internal/notification/infrastructure"
 	notificationhttp "github.com/truckmoov/services-go/internal/notification/interfaces/http"
 	"github.com/truckmoov/services-go/pkg/activitylog"
 	"github.com/truckmoov/services-go/pkg/alert"
+	"github.com/truckmoov/services-go/pkg/clock"
 	"github.com/truckmoov/services-go/pkg/config"
 	dbpool "github.com/truckmoov/services-go/pkg/db"
 	"github.com/truckmoov/services-go/pkg/db/migrate"
@@ -23,6 +25,7 @@ import (
 	"github.com/truckmoov/services-go/pkg/eventbus"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 	"github.com/truckmoov/services-go/pkg/identity"
+	"github.com/truckmoov/services-go/pkg/ids"
 	"github.com/truckmoov/services-go/pkg/logger"
 	"github.com/truckmoov/services-go/pkg/otel"
 	redisstore "github.com/truckmoov/services-go/pkg/redis"
@@ -252,8 +255,8 @@ func main() {
 		log.Warn("sms_receipts_unconfigured", "message", "set DOTGO_WEBHOOK_SECRET to validate Dotgo delivery receipts; auth must also set DOTGO_CALLBACK_URL to this service's /notify/sms/webhook")
 	}
 	deliveryPublisher := infrastructure.NewDeliveryEventPublisher(bus)
-	clock := infrastructure.SystemClock{}
-	idGenerator := infrastructure.TimeIDGenerator{}
+	clock := clock.System{}
+	idGenerator := ids.Prefixed{}
 
 	usageCharger := infrastructure.NewAuthUsageCharger(cfg.AuthServiceURL, serviceCaller, nil)
 	alertSettingsReader := infrastructure.NewAuthAlertSettingsReader(cfg.AuthServiceURL, serviceCaller, nil)

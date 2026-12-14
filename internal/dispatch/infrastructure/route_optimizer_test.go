@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	"google.golang.org/grpc/metadata"
+
 	solverv1 "github.com/truckmoov/services-go/api/proto/gen/proto/solver/v1"
 	"github.com/truckmoov/services-go/internal/dispatch/application"
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
-	"google.golang.org/grpc/metadata"
 )
 
 func TestSolverRouteOptimizer_WithAuth_AttachesBearerToken(t *testing.T) {

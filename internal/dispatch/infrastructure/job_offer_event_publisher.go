@@ -5,7 +5,9 @@ import (
 	"fmt"
 
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
+	"github.com/truckmoov/services-go/pkg/clock"
 	"github.com/truckmoov/services-go/pkg/eventbus"
+	"github.com/truckmoov/services-go/pkg/ids"
 )
 
 // JobOfferEventPublisher puts an offer on each tenant's own subject.
@@ -17,9 +19,7 @@ import (
 // anywhere in this codebase — so a carrier who is not looking at the app right
 // now is not reached by this alone. Building that is a separate piece of work.
 type JobOfferEventPublisher struct {
-	bus         eventbus.EventBus
-	clock       SystemClock
-	idGenerator TimeIDGenerator
+	bus eventbus.EventBus
 }
 
 func NewJobOfferEventPublisher(bus eventbus.EventBus) *JobOfferEventPublisher {
@@ -39,10 +39,10 @@ func (p *JobOfferEventPublisher) PublishOfferResponded(ctx context.Context, offe
 func (p *JobOfferEventPublisher) publish(ctx context.Context, tenantID, eventType string, offer domain.JobOffer) error {
 	subject := fmt.Sprintf("tm.%s.%s", tenantID, eventType)
 	return p.bus.Publish(ctx, subject, eventbus.EventEnvelope{
-		ID:         p.idGenerator.New(),
+		ID:         ids.New("evt"),
 		Type:       eventType,
 		Version:    1,
-		OccurredAt: p.clock.Now(),
+		OccurredAt: clock.System{}.Now(),
 		TenantID:   tenantID,
 		Data: map[string]any{
 			"offer_id":           offer.ID,
