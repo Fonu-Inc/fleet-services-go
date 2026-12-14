@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
@@ -96,12 +97,9 @@ func (u *CreateJobOfferUseCase) Execute(ctx context.Context, command CreateJobOf
 	}
 
 	if u.publisher != nil {
+		// The offer stands without the event; the carrier still sees it in the app.
 		if err := u.publisher.PublishOfferCreated(ctx, saved); err != nil {
-			// The offer exists and is correct either way; a missed notification
-			// means the carrier finds it by opening the app instead of being
-			// told first. Losing the offer over a publish failure would be the
-			// worse outcome.
-			_ = err
+			slog.WarnContext(ctx, "job_offer_created_publish_failed", "offer_id", saved.ID, "error", err)
 		}
 	}
 
@@ -145,9 +143,7 @@ func (u *DeclineJobOfferUseCase) Execute(ctx context.Context, command RespondToJ
 		return domain.JobOffer{}, fmt.Errorf("save declined offer: %w", err)
 	}
 
-	if u.publisher != nil {
-		_ = u.publisher.PublishOfferResponded(ctx, declined)
-	}
+	publishOfferResponded(ctx, u.publisher, declined)
 	return declined, nil
 }
 
@@ -212,11 +208,8 @@ func (u *AcceptJobOfferUseCase) Execute(ctx context.Context, command RespondToJo
 		return AcceptJobOfferResult{}, fmt.Errorf("accept job offer: %w", err)
 	}
 
-	if u.publisher != nil {
-		_ = u.publisher.PublishOfferResponded(ctx, accepted.Offer)
-	}
-
-	return AcceptJobOfferResult{Offer: accepted.Offer, Job: accepted.Job}, nil
+	publishOfferResponded(ctx, u.publisher, accepted.Offer)
+	return AcceptJobOfferResult(accepted), nil
 }
 
 func (u *AcceptJobOfferUseCase) assertUnderCap(ctx context.Context, tenantID string) error {
@@ -358,4 +351,13 @@ func (u *ExpireJobOffersUseCase) Execute(ctx context.Context) (int, error) {
 		expired++
 	}
 	return expired, nil
+}
+
+func publishOfferResponded(ctx context.Context, publisher JobOfferEventPublisher, offer domain.JobOffer) {
+	if publisher == nil {
+		return
+	}
+	if err := publisher.PublishOfferResponded(ctx, offer); err != nil {
+		slog.WarnContext(ctx, "job_offer_responded_publish_failed", "offer_id", offer.ID, "error", err)
+	}
 }

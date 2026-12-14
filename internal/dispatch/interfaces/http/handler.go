@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -440,7 +440,7 @@ func (h *Handler) enrichJobs(ctx context.Context, tenantID string, jobs []domain
 			lookup("driver:"+id, func() {
 				driver, err := h.fleetClient.GetDriver(ctx, tenantID, id)
 				if err != nil {
-					log.Printf("dispatch: enrichJobs: fleet GetDriver failed for driver_id=%s tenant_id=%s: %v", id, tenantID, err)
+					slog.WarnContext(ctx, "fleet_driver_lookup_failed", "driver_id", id, "tenant_id", tenantID, "error", err)
 					return
 				}
 				mu.Lock()
@@ -452,7 +452,7 @@ func (h *Handler) enrichJobs(ctx context.Context, tenantID string, jobs []domain
 			lookup("vehicle:"+id, func() {
 				vehicle, err := h.fleetClient.GetVehicle(ctx, tenantID, id)
 				if err != nil {
-					log.Printf("dispatch: enrichJobs: fleet GetVehicle failed for vehicle_id=%s tenant_id=%s: %v", id, tenantID, err)
+					slog.WarnContext(ctx, "fleet_vehicle_lookup_failed", "vehicle_id", id, "tenant_id", tenantID, "error", err)
 					return
 				}
 				mu.Lock()
@@ -1576,7 +1576,7 @@ func (h *Handler) publishActivity(r *http.Request, command activitylog.PublishCo
 	}
 
 	if err := h.activityPublisher.Publish(r.Context(), command); err != nil {
-		// Activity logging is best-effort and should not fail the primary request path.
+		slog.WarnContext(r.Context(), "activity_publish_failed", "action", command.Action, "entity_id", command.EntityID, "error", err)
 	}
 }
 
@@ -1641,7 +1641,7 @@ func respondFleetLookupError(w http.ResponseWriter, err error) bool {
 	case errors.Is(err, application.ErrVehicleMaintenanceBlocked):
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, application.ErrFleetUnavailable):
-		log.Printf("dispatch: fleet lookup failed: %v", err)
+		slog.Error("fleet_lookup_failed", "error", err)
 		httpx.WriteError(w, http.StatusServiceUnavailable, application.ErrFleetUnavailable.Error())
 	default:
 		return false

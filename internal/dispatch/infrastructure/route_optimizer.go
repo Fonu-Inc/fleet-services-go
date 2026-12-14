@@ -15,7 +15,6 @@ import (
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
 )
 
-const defaultAverageSpeedKPH = 35.0
 const defaultLegAlternates = 2
 const unshiftedRouteHorizon = 7 * 24 * time.Hour
 
@@ -480,28 +479,6 @@ func normalizeRouteLocation(location application.RouteLocation) application.Rout
 
 func hasCoordinates(latitude, longitude float64) bool {
 	return latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180 && !(latitude == 0 && longitude == 0)
-}
-
-func estimateTravelSeconds(distanceKm, speedKPH float64) int64 {
-	if speedKPH <= 0 {
-		speedKPH = defaultAverageSpeedKPH
-	}
-	hours := distanceKm / speedKPH
-	return int64(math.Round(hours * 3600))
-}
-
-func haversineKm(lat1, lon1, lat2, lon2 float64) float64 {
-	const earthRadiusKm = 6371
-	lat1Rad := lat1 * math.Pi / 180
-	lat2Rad := lat2 * math.Pi / 180
-	deltaLat := (lat2 - lat1) * math.Pi / 180
-	deltaLon := (lon2 - lon1) * math.Pi / 180
-
-	a := math.Sin(deltaLat/2)*math.Sin(deltaLat/2) +
-		math.Cos(lat1Rad)*math.Cos(lat2Rad)*
-			math.Sin(deltaLon/2)*math.Sin(deltaLon/2)
-	c := 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
-	return earthRadiusKm * c
 }
 
 func roundDistance(distanceKm float64) float64 {

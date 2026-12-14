@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -164,7 +165,7 @@ WHERE tenant_id = $1 AND id = $2 AND delivered_at IS NULL`,
 }
 
 func collectDeliveredBackfill(rows *sql.Rows) ([]deliveredBackfill, error) {
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	pending := make([]deliveredBackfill, 0)
 	for rows.Next() {
 		var tenantID, id string
@@ -174,6 +175,7 @@ func collectDeliveredBackfill(rows *sql.Rows) ([]deliveredBackfill, error) {
 		}
 		job, err := decodeStoredJob(payload)
 		if err != nil {
+			slog.Warn("delivered_backfill_decode_failed", "tenant_id", tenantID, "job_id", id, "error", err)
 			continue
 		}
 		if deliveredAt := job.TimelineDeliveredAt(); deliveredAt != nil {
@@ -189,7 +191,7 @@ func (r *PostgresJobRepository) LateAlertedJobIDs(ctx context.Context, tenantID 
 	if err != nil {
 		return nil, fmt.Errorf("list late alerted jobs: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 	ids := make(map[string]bool)
 	for rows.Next() {
 		var id string
@@ -362,7 +364,7 @@ func (r *PostgresJobRepository) FindInProgressByTenant(ctx context.Context, tena
 }
 
 func scanJobRows(rows *sql.Rows) ([]domain.Job, error) {
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	jobs := make([]domain.Job, 0)
 	for rows.Next() {
@@ -388,7 +390,7 @@ func (r *PostgresJobRepository) ListTenantsWithActiveJobs(ctx context.Context) (
 	if err != nil {
 		return nil, fmt.Errorf("list tenants with active jobs: %w", err)
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	tenants := make([]string, 0)
 	for rows.Next() {

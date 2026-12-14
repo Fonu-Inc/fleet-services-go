@@ -372,20 +372,14 @@ func (u *AssignSubDispatchJobUseCase) Execute(ctx context.Context, command Assig
 		return domain.JobOffer{}, err
 	}
 
-	if u.activity != nil {
-		entry, entryErr := domain.NewAggregatorActivityEntry(domain.AggregatorActivityEntry{
-			ID:                 "act-" + u.idGen.New(),
-			AggregatorTenantID: command.AggregatorTenantID,
-			Type:               domain.ActivitySubDispatched,
-			Description:        "Job " + command.JobID + " sub-dispatched to " + command.OperatorTenantID,
-			RelatedEntityType:  "job_offer",
-			RelatedEntityID:    offer.ID,
-			OccurredAt:         now,
-		})
-		if entryErr == nil {
-			_ = u.activity.Append(ctx, entry)
-		}
-	}
+	recordActivity(ctx, u.activity, u.idGen, domain.AggregatorActivityEntry{
+		AggregatorTenantID: command.AggregatorTenantID,
+		Type:               domain.ActivitySubDispatched,
+		Description:        "Job " + command.JobID + " sub-dispatched to " + command.OperatorTenantID,
+		RelatedEntityType:  "job_offer",
+		RelatedEntityID:    offer.ID,
+		OccurredAt:         now,
+	})
 
 	return offer, nil
 }

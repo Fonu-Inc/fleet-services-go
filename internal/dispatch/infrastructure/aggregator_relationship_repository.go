@@ -133,7 +133,7 @@ func (r *PostgresAggregatorRelationshipRepository) ListByAggregator(ctx context.
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	relationships := []domain.AggregatorRelationship{}
 	for rows.Next() {
@@ -151,7 +151,7 @@ func (r *PostgresAggregatorRelationshipRepository) ListDistinctAggregatorTenants
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	tenants := []string{}
 	for rows.Next() {

@@ -4,17 +4,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/truckmoov/services-go/internal/dispatch/application"
 	httpx "github.com/truckmoov/services-go/pkg/http"
 )
 
-const (
-	ownerOperatorRole = "OWNER_OPERATOR"
-)
-
-func writeJobNotFound(w http.ResponseWriter) {
-	httpx.WriteError(w, http.StatusNotFound, application.ErrJobNotFound.Error())
-}
+const ownerOperatorRole = "OWNER_OPERATOR"
 
 // notForOwnerOperators hides dispatch from owner operators: they have no jobs
 // and no drivers, so to them no dispatch route exists.

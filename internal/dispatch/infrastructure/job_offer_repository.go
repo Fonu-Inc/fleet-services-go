@@ -124,7 +124,7 @@ func (r *PostgresJobOfferRepository) List(ctx context.Context, query application
 
 	limit, offset := jobOfferPageBounds(query.Page, query.Limit)
 	args = append(args, limit, offset)
-	rows, err := r.db.QueryContext(ctx,
+	offers, err := queryJobOffers(ctx, r.db,
 		`SELECT `+jobOfferColumns+` FROM job_offers WHERE `+clause+
 			fmt.Sprintf(` ORDER BY created_at DESC LIMIT $%d OFFSET $%d`, len(args)-1, len(args)),
 		args...,
@@ -132,17 +132,7 @@ func (r *PostgresJobOfferRepository) List(ctx context.Context, query application
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-
-	offers := []domain.JobOffer{}
-	for rows.Next() {
-		offer, err := scanJobOffer(rows)
-		if err != nil {
-			return nil, 0, err
-		}
-		offers = append(offers, offer)
-	}
-	return offers, total, rows.Err()
+	return offers, total, nil
 }
 
 func jobOfferPageBounds(page, limit int) (int, int) {
@@ -175,49 +165,21 @@ func (r *PostgresJobOfferRepository) HasPending(ctx context.Context, offeringTen
 }
 
 func (r *PostgresJobOfferRepository) ListAccepted(ctx context.Context, offeringTenantID, targetTenantID string) ([]domain.JobOffer, error) {
-	rows, err := r.db.QueryContext(ctx,
+	return queryJobOffers(ctx, r.db,
 		`SELECT `+jobOfferColumns+` FROM job_offers
          WHERE offering_tenant_id = $1 AND target_tenant_id = $2 AND status = $3
          ORDER BY responded_at DESC`,
 		offeringTenantID, targetTenantID, domain.OfferStatusAccepted,
 	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	offers := []domain.JobOffer{}
-	for rows.Next() {
-		offer, err := scanJobOffer(rows)
-		if err != nil {
-			return nil, err
-		}
-		offers = append(offers, offer)
-	}
-	return offers, rows.Err()
 }
 
 func (r *PostgresJobOfferRepository) FindExpiring(ctx context.Context, before time.Time, limit int) ([]domain.JobOffer, error) {
-	rows, err := r.db.QueryContext(ctx,
+	return queryJobOffers(ctx, r.db,
 		`SELECT `+jobOfferColumns+` FROM job_offers
          WHERE status = $1 AND expires_at <= $2
          ORDER BY expires_at ASC LIMIT $3`,
 		domain.OfferStatusPending, before, limit,
 	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-
-	offers := []domain.JobOffer{}
-	for rows.Next() {
-		offer, err := scanJobOffer(rows)
-		if err != nil {
-			return nil, err
-		}
-		offers = append(offers, offer)
-	}
-	return offers, rows.Err()
 }
 
 func (r *PostgresJobOfferRepository) SaveExpired(ctx context.Context, offer domain.JobOffer) error {
@@ -294,25 +256,12 @@ func (r *PostgresJobOfferRepository) Accept(
 		return application.AcceptedOffer{}, fmt.Errorf("save accepted offer: %w", err)
 	}
 
-	siblingRows, err := tx.QueryContext(ctx,
+	siblings, err := queryJobOffers(ctx, tx,
 		`SELECT `+jobOfferColumns+` FROM job_offers WHERE offering_tenant_id = $1 AND job_id = $2 AND id <> $3 AND status = $4 FOR UPDATE`,
 		offer.OfferingTenantID, offer.JobID, offer.ID, domain.OfferStatusPending,
 	)
 	if err != nil {
 		return application.AcceptedOffer{}, fmt.Errorf("load sibling offers: %w", err)
-	}
-	siblings := []domain.JobOffer{}
-	for siblingRows.Next() {
-		sibling, err := scanJobOffer(siblingRows)
-		if err != nil {
-			siblingRows.Close()
-			return application.AcceptedOffer{}, err
-		}
-		siblings = append(siblings, sibling)
-	}
-	siblingRows.Close()
-	if err := siblingRows.Err(); err != nil {
-		return application.AcceptedOffer{}, err
 	}
 	for _, sibling := range siblings {
 		withdrawn := sibling.Withdraw(now)
@@ -420,4 +369,23 @@ func carrierJobIDFor(offer domain.JobOffer, carrierHasJob bool) string {
 		return offer.JobID
 	}
 	return offer.JobID + "-" + offer.ID
+}
+
+func queryJobOffers(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, query string, args ...any) ([]domain.JobOffer, error) {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	offers := []domain.JobOffer{}
+	for rows.Next() {
+		offer, err := scanJobOffer(rows)
+		if err != nil {
+			return nil, err
+		}
+		offers = append(offers, offer)
+	}
+	return offers, rows.Err()
 }

@@ -118,7 +118,7 @@ func (v *ValhallaClient) GetMatrix(ctx context.Context, payload []SolverNodeRef)
 	if err != nil {
 		return nil, fmt.Errorf("call valhalla matrix service: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("valhalla matrix returned status %s", resp.Status)
@@ -247,7 +247,7 @@ func (v *ValhallaClient) GetTurnByTurnDirections(ctx context.Context, payload []
 	if err != nil {
 		return nil, fmt.Errorf("call valhalla route service: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("valhalla route returned status %s", resp.Status)
@@ -400,7 +400,7 @@ func (v *ValhallaClient) get(ctx context.Context, service string, input, out any
 	if err != nil {
 		return fmt.Errorf("call valhalla %s: %w", service, err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
 		var failure struct {
 			ErrorCode int    `json:"error_code"`
@@ -447,7 +447,7 @@ func (v *ValhallaClient) GetLegAlternates(ctx context.Context, from, to SolverNo
 	if err != nil {
 		return nil, fmt.Errorf("call valhalla alternate route service: %w", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("valhalla alternate route returned status %s", resp.Status)

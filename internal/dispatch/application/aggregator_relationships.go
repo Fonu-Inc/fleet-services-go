@@ -32,18 +32,12 @@ type AddOperatorCommand struct {
 // AddOperatorUseCase links an owner-operator into an aggregator's network.
 type AddOperatorUseCase struct {
 	relationships AggregatorRelationshipRepository
-	activity      AggregatorActivityRepository
 	clock         Clock
 	idGen         IDGenerator
 }
 
-func NewAddOperatorUseCase(
-	relationships AggregatorRelationshipRepository,
-	activity AggregatorActivityRepository,
-	clock Clock,
-	idGen IDGenerator,
-) *AddOperatorUseCase {
-	return &AddOperatorUseCase{relationships: relationships, activity: activity, clock: clock, idGen: idGen}
+func NewAddOperatorUseCase(relationships AggregatorRelationshipRepository, clock Clock, idGen IDGenerator) *AddOperatorUseCase {
+	return &AddOperatorUseCase{relationships: relationships, clock: clock, idGen: idGen}
 }
 
 func (u *AddOperatorUseCase) Execute(ctx context.Context, command AddOperatorCommand) (domain.AggregatorRelationship, error) {
@@ -134,20 +128,14 @@ func (u *AcceptAggregatorInviteUseCase) Execute(ctx context.Context, command Acc
 		return domain.AggregatorRelationship{}, fmt.Errorf("save accepted relationship: %w", err)
 	}
 
-	if u.activity != nil {
-		entry, err := domain.NewAggregatorActivityEntry(domain.AggregatorActivityEntry{
-			ID:                 "act-" + u.idGen.New(),
-			AggregatorTenantID: accepted.AggregatorTenantID,
-			Type:               domain.ActivityOperatorOnboarded,
-			Description:        "Operator " + accepted.OperatorTenantID + " accepted the network invitation",
-			RelatedEntityType:  "aggregator_relationship",
-			RelatedEntityID:    accepted.ID,
-			OccurredAt:         now,
-		})
-		if err == nil {
-			_ = u.activity.Append(ctx, entry)
-		}
-	}
+	recordActivity(ctx, u.activity, u.idGen, domain.AggregatorActivityEntry{
+		AggregatorTenantID: accepted.AggregatorTenantID,
+		Type:               domain.ActivityOperatorOnboarded,
+		Description:        "Operator " + accepted.OperatorTenantID + " accepted the network invitation",
+		RelatedEntityType:  "aggregator_relationship",
+		RelatedEntityID:    accepted.ID,
+		OccurredAt:         now,
+	})
 
 	return accepted, nil
 }

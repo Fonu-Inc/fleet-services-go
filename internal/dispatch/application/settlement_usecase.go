@@ -218,20 +218,14 @@ func (u *PaySettlementUseCase) Execute(ctx context.Context, command PaySettlemen
 		return domain.Settlement{}, fmt.Errorf("save paid settlement: %w", err)
 	}
 
-	if u.activity != nil {
-		entry, entryErr := domain.NewAggregatorActivityEntry(domain.AggregatorActivityEntry{
-			ID:                 "act-" + u.idGen.New(),
-			AggregatorTenantID: command.AggregatorTenantID,
-			Type:               domain.ActivitySettlementPaid,
-			Description:        fmt.Sprintf("Settlement of ₦%.2f paid to %s", paid.NetPayoutNgn, paid.OperatorTenantID),
-			RelatedEntityType:  "settlement",
-			RelatedEntityID:    paid.ID,
-			OccurredAt:         now,
-		})
-		if entryErr == nil {
-			_ = u.activity.Append(ctx, entry)
-		}
-	}
+	recordActivity(ctx, u.activity, u.idGen, domain.AggregatorActivityEntry{
+		AggregatorTenantID: command.AggregatorTenantID,
+		Type:               domain.ActivitySettlementPaid,
+		Description:        fmt.Sprintf("Settlement of ₦%.2f paid to %s", paid.NetPayoutNgn, paid.OperatorTenantID),
+		RelatedEntityType:  "settlement",
+		RelatedEntityID:    paid.ID,
+		OccurredAt:         now,
+	})
 
 	return paid, nil
 }

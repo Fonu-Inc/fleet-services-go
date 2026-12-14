@@ -10,9 +10,7 @@ import (
 
 func TestAddOperatorUseCase_DirectLinkWaitsForOperatorAcceptance(t *testing.T) {
 	relationships := newFakeRelationshipRepository()
-	activity := newFakeActivityRepository()
-	clock := fixedOfferClock{now: time.Now()}
-	useCase := NewAddOperatorUseCase(relationships, activity, clock, &sequentialAggregatorIDs{})
+	useCase := NewAddOperatorUseCase(relationships, fixedOfferClock{now: time.Now()}, &sequentialAggregatorIDs{})
 
 	rel, err := useCase.Execute(context.Background(), AddOperatorCommand{
 		AggregatorTenantID: "aggregator-1", OperatorTenantID: "operator-1",
@@ -24,15 +22,11 @@ func TestAddOperatorUseCase_DirectLinkWaitsForOperatorAcceptance(t *testing.T) {
 	if rel.Status != domain.RelationshipStatusPending {
 		t.Fatalf("expected pending status until the operator accepts, got %q", rel.Status)
 	}
-	if len(activity.entries) != 0 {
-		t.Fatalf("expected no activity entry before acceptance, got %d", len(activity.entries))
-	}
 }
 
 func TestAddOperatorUseCase_InviteDoesNotRecordActivityYet(t *testing.T) {
 	relationships := newFakeRelationshipRepository()
-	activity := newFakeActivityRepository()
-	useCase := NewAddOperatorUseCase(relationships, activity, fixedOfferClock{now: time.Now()}, &sequentialAggregatorIDs{})
+	useCase := NewAddOperatorUseCase(relationships, fixedOfferClock{now: time.Now()}, &sequentialAggregatorIDs{})
 
 	rel, err := useCase.Execute(context.Background(), AddOperatorCommand{
 		AggregatorTenantID: "aggregator-1", InvitedEmail: "new@example.com",
@@ -44,14 +38,11 @@ func TestAddOperatorUseCase_InviteDoesNotRecordActivityYet(t *testing.T) {
 	if rel.Status != domain.RelationshipStatusPending {
 		t.Fatalf("expected pending, got %q", rel.Status)
 	}
-	if len(activity.entries) != 0 {
-		t.Fatalf("expected no activity entry for a pending invite, got %d", len(activity.entries))
-	}
 }
 
 func TestAddOperatorUseCase_RefusesDuplicateActiveRelationship(t *testing.T) {
 	relationships := newFakeRelationshipRepository()
-	useCase := NewAddOperatorUseCase(relationships, newFakeActivityRepository(), fixedOfferClock{now: time.Now()}, &sequentialAggregatorIDs{})
+	useCase := NewAddOperatorUseCase(relationships, fixedOfferClock{now: time.Now()}, &sequentialAggregatorIDs{})
 
 	cmd := AddOperatorCommand{
 		AggregatorTenantID: "aggregator-1", OperatorTenantID: "operator-1",
@@ -66,7 +57,7 @@ func TestAddOperatorUseCase_RefusesDuplicateActiveRelationship(t *testing.T) {
 }
 
 func TestAddOperatorUseCase_RequiresOperatorOrInvite(t *testing.T) {
-	useCase := NewAddOperatorUseCase(newFakeRelationshipRepository(), newFakeActivityRepository(), fixedOfferClock{now: time.Now()}, &sequentialAggregatorIDs{})
+	useCase := NewAddOperatorUseCase(newFakeRelationshipRepository(), fixedOfferClock{now: time.Now()}, &sequentialAggregatorIDs{})
 	_, err := useCase.Execute(context.Background(), AddOperatorCommand{
 		AggregatorTenantID: "aggregator-1", Types: []domain.RelationshipType{domain.RelationshipOwnerOperator},
 	})

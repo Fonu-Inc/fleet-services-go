@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -436,7 +437,8 @@ func (u *JobLifecycleUseCase) instructDriver(ctx context.Context, job domain.Job
 		return job
 	}
 	if err := u.notifier.NotifyJobInstruction(ctx, job, buildDriverInstructionMessage(job)); err != nil {
-		return u.saveInstructionOutcome(job, job.MarkDriverInstructionNotSent("whatsapp", "the message could not be queued", u.clock.Now(), u.idGenerator.New()))
+		slog.WarnContext(ctx, "driver_instruction_queue_failed", "job_id", job.ID, "error", err)
+		return u.saveInstructionOutcome(ctx, job, job.MarkDriverInstructionNotSent("whatsapp", "the message could not be queued", u.clock.Now(), u.idGenerator.New()))
 	}
 	return job
 }
@@ -455,8 +457,9 @@ func (u *JobLifecycleUseCase) ResendDriverInstruction(ctx context.Context, tenan
 	return u.instructDriver(ctx, job), nil
 }
 
-func (u *JobLifecycleUseCase) saveInstructionOutcome(fallback, updated domain.Job) domain.Job {
+func (u *JobLifecycleUseCase) saveInstructionOutcome(ctx context.Context, fallback, updated domain.Job) domain.Job {
 	if err := u.repository.Save(updated); err != nil {
+		slog.ErrorContext(ctx, "driver_instruction_outcome_save_failed", "job_id", updated.ID, "error", err)
 		return fallback
 	}
 	return updated
@@ -878,7 +881,9 @@ func (u *JobLifecycleUseCase) emitStatusChanged(ctx context.Context, command Pub
 	if u.statusEmitter == nil {
 		return
 	}
-	_, _ = u.statusEmitter.Execute(ctx, command)
+	if _, err := u.statusEmitter.Execute(ctx, command); err != nil {
+		slog.ErrorContext(ctx, "job_status_changed_publish_failed", "job_id", command.JobID, "status", command.NewStatus, "error", err)
+	}
 }
 
 func buildDriverInstructionMessage(job domain.Job) string {

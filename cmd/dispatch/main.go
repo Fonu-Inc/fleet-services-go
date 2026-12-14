@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -38,6 +39,7 @@ func main() {
 
 	cfg := config.Load("DISPATCH", "3005")
 	log := logger.New("dispatch")
+	slog.SetDefault(log)
 	log.Info("jwt_key_id", "key_id", cfg.JWTKeyID)
 
 	if err := cfg.Validate(); err != nil {
@@ -161,11 +163,7 @@ func main() {
 
 	var routeOptimizer application.RouteOptimizer
 	if cfg.RouteSolverAddr != "" {
-		conn, dialErr := grpc.DialContext(
-			ctx,
-			cfg.RouteSolverAddr,
-			grpc.WithTransportCredentials(insecure.NewCredentials()),
-		)
+		conn, dialErr := grpc.NewClient(cfg.RouteSolverAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 		if dialErr != nil {
 			log.Error("route_solver_dial_failed", "error", dialErr.Error(), "address", cfg.RouteSolverAddr)
 			os.Exit(1)
@@ -287,7 +285,7 @@ func main() {
 
 	summaryFiguresUseCase := application.NewSummaryFiguresUseCase(aggregatorRelationshipRepository, jobRepository, fleetCountsReader, operatorRatingRepository)
 	listLinkedOperatorsUseCase := application.NewListLinkedOperatorsUseCase(aggregatorRelationshipRepository, jobRepository, fleetCountsReader, operatorRatingRepository)
-	addOperatorUseCase := application.NewAddOperatorUseCase(aggregatorRelationshipRepository, aggregatorActivityRepository, clock.System{}, ids.Fixed("evt"))
+	addOperatorUseCase := application.NewAddOperatorUseCase(aggregatorRelationshipRepository, clock.System{}, ids.Fixed("evt"))
 	removeOperatorUseCase := application.NewRemoveOperatorUseCase(aggregatorRelationshipRepository, jobOfferRepository, jobRepository, clock.System{})
 	acceptAggregatorInviteUseCase := application.NewAcceptAggregatorInviteUseCase(aggregatorRelationshipRepository, aggregatorActivityRepository, clock.System{}, ids.Fixed("evt"))
 	subDispatchQueueUseCase := application.NewSubDispatchQueueUseCase(jobOfferRepository, jobRepository)
@@ -394,7 +392,7 @@ func main() {
 
 	// Kong answers CORS in every deployed environment. SERVICE_CORS_ENABLED=true
 	// turns it on here instead, which a local run without Kong needs.
-	var handlerWithCORS http.Handler = metrics.Middleware(mux)
+	handlerWithCORS := metrics.Middleware(mux)
 	if cfg.CORSEnabled {
 		handlerWithCORS = httpx.WithCORS(handlerWithCORS, cfg.CORSOrigins)
 	}

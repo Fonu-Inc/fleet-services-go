@@ -2,7 +2,7 @@ package application
 
 import (
 	"context"
-	"log"
+	"log/slog"
 	"sync"
 
 	"github.com/truckmoov/services-go/internal/dispatch/domain"
@@ -64,6 +64,7 @@ func NewEtaMonitorUseCase(
 func (u *EtaMonitorUseCase) Check(ctx context.Context) {
 	tenantIDs, err := u.tenants.ListTenantsWithActiveJobs(ctx)
 	if err != nil {
+		slog.ErrorContext(ctx, "eta_monitor_list_tenants_failed", "error", err)
 		return
 	}
 	u.forgetIdleTenants(tenantIDs)
@@ -91,13 +92,14 @@ func (u *EtaMonitorUseCase) jobsToCheck(ctx context.Context, tenantID string) []
 	if !ok {
 		jobs, err := u.repository.FindByTenant(tenantID)
 		if err != nil {
-			log.Printf("eta monitor: list jobs tenant=%s: %v", tenantID, err)
+			slog.ErrorContext(ctx, "eta_monitor_list_jobs_failed", "tenant_id", tenantID, "error", err)
 			return nil
 		}
 		return jobs
 	}
 	jobs, err := source.FindInProgressByTenant(ctx, tenantID)
 	if err != nil {
+		slog.ErrorContext(ctx, "eta_monitor_list_jobs_failed", "tenant_id", tenantID, "error", err)
 		return nil
 	}
 	return jobs
@@ -109,7 +111,7 @@ func (u *EtaMonitorUseCase) alertedJobs(ctx context.Context, tenantID string, jo
 	if u.store != nil {
 		ids, err := u.store.LateAlertedJobIDs(ctx, tenantID)
 		if err != nil {
-			log.Printf("eta monitor: read late alerts tenant=%s: %v", tenantID, err)
+			slog.ErrorContext(ctx, "eta_monitor_read_alerts_failed", "tenant_id", tenantID, "error", err)
 			return nil, false
 		}
 		return ids, true
@@ -130,7 +132,7 @@ func (u *EtaMonitorUseCase) markAlerted(ctx context.Context, tenantID, jobID str
 	seen[jobID] = true
 	if u.store != nil {
 		if err := u.store.MarkLateAlerted(ctx, tenantID, jobID); err != nil {
-			log.Printf("eta monitor: mark late alerted tenant=%s job=%s: %v", tenantID, jobID, err)
+			slog.ErrorContext(ctx, "eta_monitor_mark_alerted_failed", "tenant_id", tenantID, "job_id", jobID, "error", err)
 		}
 		return
 	}
@@ -162,6 +164,7 @@ func (u *EtaMonitorUseCase) checkTenant(ctx context.Context, tenantID string) {
 			"dropoff_addr": job.Dropoff.Address,
 		})
 		if err != nil {
+			slog.ErrorContext(ctx, "eta_breach_alert_publish_failed", "job_id", job.ID, "error", err)
 			continue
 		}
 		u.markAlerted(ctx, tenantID, job.ID, seen)

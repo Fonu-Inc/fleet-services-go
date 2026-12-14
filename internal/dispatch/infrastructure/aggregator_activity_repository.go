@@ -60,7 +60,7 @@ func (r *PostgresAggregatorActivityRepository) ListByAggregator(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { _ = rows.Close() }()
 
 	entries := []domain.AggregatorActivityEntry{}
 	for rows.Next() {
