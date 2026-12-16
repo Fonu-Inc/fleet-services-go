@@ -112,8 +112,9 @@ const (
 var ErrInvalidTraceRange = errors.New("from must be before to, at most 31 days apart")
 
 type VehicleTraceUseCase struct {
-	store VehicleTraceStore
-	state VehicleStateStore
+	store    VehicleTraceStore
+	state    VehicleStateStore
+	playback VehiclePlaybackStore
 }
 
 func NewVehicleTraceUseCase(store VehicleTraceStore, state VehicleStateStore) *VehicleTraceUseCase {

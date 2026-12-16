@@ -69,6 +69,10 @@ func (h *Handler) vehiclesResource(w http.ResponseWriter, r *http.Request) {
 		h.vehicleTraceHandler(w, r, parts[0])
 		return
 	}
+	if parts := strings.Split(trimmed, "/"); trimmed != "" && len(parts) == 2 && parts[1] == "playback" {
+		h.vehiclePlaybackHandler(w, r, parts[0])
+		return
+	}
 	if parts := strings.Split(trimmed, "/"); trimmed != "" && len(parts) == 2 && parts[1] == "history" {
 		h.vehicleHistory(w, r, parts[0])
 		return

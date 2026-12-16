@@ -87,6 +87,36 @@ func (h *Handler) vehicleTraceHandler(w http.ResponseWriter, r *http.Request, ve
 	httpx.WriteOK(w, http.StatusOK, trace)
 }
 
+// vehiclePlaybackHandler is GET /tracking/vehicles/{id}/playback?from=&to=&cursor= (RFC 3339, at most 7 days):
+// every stored sample, a page at a time, with the range's events on the first page.
+func (h *Handler) vehiclePlaybackHandler(w http.ResponseWriter, r *http.Request, vehicleID string) {
+	tenantID, ok := h.traceQuery(w, r)
+	if !ok {
+		return
+	}
+	if scope := h.vehicleScope(r, tenantID); scope != nil && !scope[vehicleID] {
+		httpx.NotFound(w, r)
+		return
+	}
+	q := r.URL.Query()
+	from, errFrom := time.Parse(time.RFC3339, q.Get("from"))
+	to, errTo := time.Parse(time.RFC3339, q.Get("to"))
+	if errFrom != nil || errTo != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "from and to must be RFC 3339 times")
+		return
+	}
+	playback, err := h.vehicleTrace.Playback(r.Context(), tenantID, vehicleID, from, to, q.Get("cursor"))
+	if errors.Is(err, application.ErrInvalidPlaybackRange) || errors.Is(err, application.ErrInvalidPlaybackCursor) {
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "could not read the playback")
+		return
+	}
+	httpx.WriteOK(w, http.StatusOK, playback)
+}
+
 // vehicleStateHandler is GET /tracking/vehicles/state?vehicle_ids=a,b: each vehicle's newest report in the last 30 days, with the last known partial readings of the last 24 hours.
 func (h *Handler) vehicleStateHandler(w http.ResponseWriter, r *http.Request) {
 	tenantID, ok := h.traceQuery(w, r)

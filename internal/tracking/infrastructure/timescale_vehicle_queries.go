@@ -154,6 +154,46 @@ func (r *TimescaleTelemetryRepository) VehicleTrace(ctx context.Context, tenantI
 	return points, rows.Err()
 }
 
+// PlaybackSamples reads every sample of a vehicle in [from, to), fix or not, after
+// `after` when set, on the (tenant_id, vehicle_id, observed_at) index.
+func (r *TimescaleTelemetryRepository) PlaybackSamples(ctx context.Context, tenantID, vehicleID string, from, to time.Time, after *time.Time, limit int) ([]application.PlaybackSample, error) {
+	var afterArg, limitArg any
+	if after != nil {
+		afterArg = *after
+	}
+	if limit > 0 {
+		limitArg = limit
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT observed_at, latitude, longitude, speed_kph, heading, engine_on, power_voltage, battery_level, no_fix, alarm
+		   FROM telemetry_samples
+		  WHERE tenant_id = $1 AND vehicle_id = $2 AND observed_at >= $3 AND observed_at < $4
+		    AND ($5::timestamptz IS NULL OR observed_at > $5)
+		  ORDER BY observed_at ASC LIMIT $6::bigint`,
+		tenantID, vehicleID, from, to, afterArg, limitArg,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	samples := []application.PlaybackSample{}
+	for rows.Next() {
+		var s application.PlaybackSample
+		var speed, heading, power, battery sql.NullFloat64
+		var engine sql.NullBool
+		if err := rows.Scan(&s.At, &s.Lat, &s.Lng, &speed, &heading, &engine, &power, &battery, &s.NoFix, &s.Alarm); err != nil {
+			return nil, err
+		}
+		s.SpeedKPH, s.Heading, s.PowerV, s.BatteryPct = floatPtr(speed), floatPtr(heading), floatPtr(power), floatPtr(battery)
+		if engine.Valid {
+			s.EngineOn = &engine.Bool
+		}
+		samples = append(samples, s)
+	}
+	return samples, rows.Err()
+}
+
 // LatestStates reads each vehicle's newest sample since `since`, one index probe per
 // vehicle, and the newest non-null value of each partial reading since `readingsSince`.
 func (r *TimescaleTelemetryRepository) LatestStates(ctx context.Context, tenantID string, vehicleIDs []string, since, readingsSince time.Time) (map[string]application.VehicleLatestState, error) {
