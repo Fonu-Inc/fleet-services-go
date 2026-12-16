@@ -259,3 +259,30 @@ func eventSuffix(envelope eventbus.EventEnvelope) string {
 	}
 	return name[strings.LastIndex(name, ".")+1:]
 }
+
+// HandleDeviceInsights pushes the end-of-day tracker summary to the people who see the whole account.
+func (f *PushFanout) HandleDeviceInsights(ctx context.Context, envelope eventbus.EventEnvelope) error {
+	digestID := dataString(envelope, "digest_id")
+	if digestID == "" {
+		return nil
+	}
+	title := dataString(envelope, "title")
+	if title == "" {
+		title = "Today's device insights"
+	}
+	return f.deliver(ctx, pushEvent{
+		tenantID:    envelope.TenantID,
+		eventID:     envelope.ID,
+		audience:    audienceAccount,
+		permission:  "tenant.alerts.read",
+		preference:  "deviceInsights",
+		coalesceKey: "device-insights:" + dataString(envelope, "day"),
+		message: domain.PushMessage{
+			Title:    title,
+			Body:     truncate(dataString(envelope, "body"), 140),
+			Kind:     domain.PushKindDeviceDigest,
+			ID:       digestID,
+			Category: "device_insights",
+		},
+	})
+}

@@ -60,6 +60,7 @@ const (
 	audienceOps pushAudience = iota
 	audienceMessaging
 	audienceUser
+	audienceAccount
 )
 
 type pushEvent struct {
@@ -149,6 +150,9 @@ func (f *PushFanout) inAudience(ctx context.Context, event pushEvent, recipient 
 	}
 	if event.audience == audienceMessaging || opsRoles[recipient.Role] {
 		return true
+	}
+	if event.audience == audienceAccount {
+		return recipient.Role == ownerOperatorRole
 	}
 	if recipient.Role != ownerOperatorRole || event.vehicleID == "" {
 		return false

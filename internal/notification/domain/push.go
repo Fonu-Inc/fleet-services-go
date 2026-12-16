@@ -16,6 +16,7 @@ const (
 	PushKindConversation = "conversation"
 	PushKindVehicle      = "vehicle"
 	PushKindDevice       = "device"
+	PushKindDeviceDigest = "device_insights"
 )
 
 type PushDevice struct {

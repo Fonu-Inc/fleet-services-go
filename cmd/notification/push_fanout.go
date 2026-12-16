@@ -18,6 +18,7 @@ func wirePushFanout(ctx context.Context, bus eventbus.EventBus, verified func(ev
 		{"tm.*.job.offer.created", "push-job-offer-created", fanout.HandleJobOffer},
 		{"tm.*.job.offer.responded", "push-job-offer-responded", fanout.HandleJobOffer},
 		{"tm.*.activity.logged", "push-activity-logged", fanout.HandleActivity},
+		{"tm.*.device.insights.ready", "push-device-insights-ready", fanout.HandleDeviceInsights},
 		{"tm.*.support_ticket.replied", "push-support-ticket-replied", fanout.HandleSupportTicket},
 		{"tm.*.support_ticket.status_changed", "push-support-ticket-status-changed", fanout.HandleSupportTicket},
 	}
