@@ -3,6 +3,7 @@ package trackinghttp
 import (
 	"errors"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -192,4 +193,39 @@ func knownValue[T any](k *application.Known[T]) (*T, string) {
 	}
 	v := k.Value
 	return &v, rfc3339(k.At)
+}
+
+// vehicleTripsHandler is GET /tracking/vehicles/trips?vehicle_ids=a,b&from=&to=: the journeys found in each vehicle's fixes, newest first.
+func (h *Handler) vehicleTripsHandler(w http.ResponseWriter, r *http.Request) {
+	tenantID, ok := h.traceQuery(w, r)
+	if !ok {
+		return
+	}
+	vehicleIDs := []string{}
+	for _, id := range strings.Split(r.URL.Query().Get("vehicle_ids"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			vehicleIDs = append(vehicleIDs, id)
+		}
+	}
+	if scope := h.vehicleScope(r, tenantID); scope != nil && len(vehicleIDs) > 0 && !inVehicleScope(scope, vehicleIDs...) {
+		httpx.NotFound(w, r)
+		return
+	}
+	from, errFrom := time.Parse(time.RFC3339, r.URL.Query().Get("from"))
+	to, errTo := time.Parse(time.RFC3339, r.URL.Query().Get("to"))
+	if errFrom != nil || errTo != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "from and to must be RFC 3339 times")
+		return
+	}
+	trips, err := h.vehicleTrace.Trips(r.Context(), tenantID, vehicleIDs, from, to, time.Now())
+	if errors.Is(err, application.ErrInvalidTripsRequest) {
+		httpx.WriteError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "could not read trips")
+		return
+	}
+	sort.SliceStable(trips.Trips, func(i, j int) bool { return trips.Trips[i].StartedAt > trips.Trips[j].StartedAt })
+	httpx.WriteOK(w, http.StatusOK, trips)
 }
