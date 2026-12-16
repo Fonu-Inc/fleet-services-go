@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/truckmoov/services-go/internal/tracking/application"
@@ -115,4 +116,58 @@ SELECT u.vehicle_id, to_char(u.day, 'YYYY-MM-DD'), round(u.km::numeric, 1)::floa
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+func (r *TimescaleTelemetryRepository) VehicleTrace(ctx context.Context, tenantID, vehicleID string, from, to time.Time, limit int) ([]application.TracePoint, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT observed_at, latitude, longitude, speed_kph, heading, engine_on FROM telemetry_samples
+		 WHERE tenant_id = $1 AND vehicle_id = $2 AND observed_at >= $3 AND observed_at < $4 AND NOT no_fix
+		 ORDER BY observed_at ASC LIMIT $5`,
+		tenantID, vehicleID, from, to, limit,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	points := []application.TracePoint{}
+	for rows.Next() {
+		var p application.TracePoint
+		var speed, heading sql.NullFloat64
+		var engine sql.NullBool
+		if err := rows.Scan(&p.At, &p.Lat, &p.Lng, &speed, &heading, &engine); err != nil {
+			return nil, err
+		}
+		p.SpeedKPH, p.Heading = floatPtr(speed), floatPtr(heading)
+		if engine.Valid {
+			p.EngineOn = &engine.Bool
+		}
+		points = append(points, p)
+	}
+	return points, rows.Err()
+}
+
+func (r *TimescaleTelemetryRepository) LatestSamples(ctx context.Context, tenantID string, vehicleIDs []string, since time.Time) (map[string]application.TelemetrySample, error) {
+	latest := make(map[string]application.TelemetrySample, len(vehicleIDs))
+	if len(vehicleIDs) == 0 {
+		return latest, nil
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT DISTINCT ON (vehicle_id) `+telemetryColumns+` FROM telemetry_samples
+		 WHERE tenant_id = $1 AND vehicle_id = ANY($2) AND observed_at >= $3
+		 ORDER BY vehicle_id, observed_at DESC`,
+		tenantID, vehicleIDs, since,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		s, err := scanSample(rows)
+		if err != nil {
+			return nil, err
+		}
+		latest[s.VehicleID] = s
+	}
+	return latest, rows.Err()
 }

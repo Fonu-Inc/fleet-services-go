@@ -42,6 +42,7 @@ type IngestLocationCommand struct {
 	BatteryVoltage   *float64
 	PowerVoltage     *float64
 	OdometerM        *float64
+	Satellites       *float64
 	ICCID            string
 	Alarm            string
 	NoFix            bool

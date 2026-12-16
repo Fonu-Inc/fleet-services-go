@@ -38,13 +38,13 @@ INSERT INTO telemetry_samples (
     tenant_id, device_id, vehicle_id, imei, observed_at, fix_time,
     latitude, longitude, speed_kph, heading, accuracy_m,
     battery_level, signal_strength, fuel_level, engine_on, firmware_version, event_id, protocol,
-    battery_voltage, power_voltage, odometer_m, iccid, alarm, no_fix
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+    battery_voltage, power_voltage, odometer_m, iccid, alarm, no_fix, satellites
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
 		s.TenantID, s.DeviceID, s.VehicleID, s.IMEI, s.ObservedAt, nullTime(s.FixTime),
 		s.Latitude, s.Longitude, nullFloat(s.SpeedKPH), nullFloat(s.Heading), nullFloat(s.AccuracyM),
 		nullFloat(s.BatteryLevel), nullFloat(s.SignalStrength), nullFloat(s.FuelLevel), nullBool(s.EngineOn),
 		s.FirmwareVersion, s.EventID, s.Protocol,
-		nullFloat(s.BatteryVoltage), nullFloat(s.PowerVoltage), nullFloat(s.OdometerM), s.ICCID, s.Alarm, s.NoFix,
+		nullFloat(s.BatteryVoltage), nullFloat(s.PowerVoltage), nullFloat(s.OdometerM), s.ICCID, s.Alarm, s.NoFix, nullFloat(s.Satellites),
 	)
 	if err != nil {
 		r.logSaveFailure(s.DeviceID, err)
@@ -56,7 +56,7 @@ INSERT INTO telemetry_samples (
 const telemetryColumns = `tenant_id, device_id, vehicle_id, imei, observed_at, fix_time,
     latitude, longitude, speed_kph, heading, accuracy_m,
     battery_level, signal_strength, fuel_level, engine_on, firmware_version, event_id, protocol,
-    battery_voltage, power_voltage, odometer_m, iccid, alarm, no_fix`
+    battery_voltage, power_voltage, odometer_m, iccid, alarm, no_fix, satellites`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -65,14 +65,14 @@ type rowScanner interface {
 func scanSample(row rowScanner) (application.TelemetrySample, error) {
 	var s application.TelemetrySample
 	var fixTime sql.NullTime
-	var speed, heading, accuracy, battery, signal, fuel, batteryV, powerV, odometer sql.NullFloat64
+	var speed, heading, accuracy, battery, signal, fuel, batteryV, powerV, odometer, satellites sql.NullFloat64
 	var engineOn sql.NullBool
 
 	if err := row.Scan(
 		&s.TenantID, &s.DeviceID, &s.VehicleID, &s.IMEI, &s.ObservedAt, &fixTime,
 		&s.Latitude, &s.Longitude, &speed, &heading, &accuracy,
 		&battery, &signal, &fuel, &engineOn, &s.FirmwareVersion, &s.EventID, &s.Protocol,
-		&batteryV, &powerV, &odometer, &s.ICCID, &s.Alarm, &s.NoFix,
+		&batteryV, &powerV, &odometer, &s.ICCID, &s.Alarm, &s.NoFix, &satellites,
 	); err != nil {
 		return application.TelemetrySample{}, err
 	}
@@ -89,6 +89,7 @@ func scanSample(row rowScanner) (application.TelemetrySample, error) {
 	s.BatteryVoltage = floatPtr(batteryV)
 	s.PowerVoltage = floatPtr(powerV)
 	s.OdometerM = floatPtr(odometer)
+	s.Satellites = floatPtr(satellites)
 	if engineOn.Valid {
 		s.EngineOn = &engineOn.Bool
 	}

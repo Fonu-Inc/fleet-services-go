@@ -16,6 +16,7 @@ import (
 type telemetryStores struct {
 	telemetry  application.TelemetryStore
 	tripStats  *application.TripStatsUseCase
+	trace      *application.VehicleTraceUseCase
 	tracks     application.VehicleTracksReader
 	quarantine application.QuarantineStore
 	close      func()
@@ -81,6 +82,7 @@ func openTimescale(ctx context.Context, cfg config.Config, clock application.Clo
 	if repoReady {
 		stores.telemetry = infrastructure.NewAsyncTelemetryStore(repo, cfg.TelemetryAsyncInflight, log)
 		stores.tripStats = application.NewTripStatsUseCase(repo, clock)
+		stores.trace = application.NewVehicleTraceUseCase(repo, repo)
 		stores.tracks = repo
 		log.Info("telemetry_store_ready")
 	}

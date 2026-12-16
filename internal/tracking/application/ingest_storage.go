@@ -109,6 +109,7 @@ func (u *IngestLocationUseCase) saveSample(ctx context.Context, command IngestLo
 		BatteryVoltage:  command.BatteryVoltage,
 		PowerVoltage:    command.PowerVoltage,
 		OdometerM:       command.OdometerM,
+		Satellites:      command.Satellites,
 		ICCID:           command.ICCID,
 		Alarm:           command.Alarm,
 		NoFix:           command.NoFix,

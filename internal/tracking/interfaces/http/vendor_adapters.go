@@ -182,6 +182,7 @@ func (traccarAdapter) decode(r *http.Request) (application.IngestLocationCommand
 		BatteryVoltage:   attrFloat(attrs, "battery"),
 		PowerVoltage:     attrFloat(attrs, "power"),
 		OdometerM:        attrFloat(attrs, "odometer", "totalDistance"),
+		Satellites:       attrFloat(attrs, "sat"),
 		ICCID:            attrString(attrs, "iccid"),
 		Alarm:            attrString(attrs, "alarm"),
 		NoFix:            p.Position.Outdated || (p.Position.Valid != nil && !*p.Position.Valid),

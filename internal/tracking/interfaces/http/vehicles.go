@@ -61,6 +61,14 @@ func (h *Handler) vehiclesResource(w http.ResponseWriter, r *http.Request) {
 		h.vehicleHistoryBatch(w, r)
 		return
 	}
+	if trimmed == "state" {
+		h.vehicleStateHandler(w, r)
+		return
+	}
+	if parts := strings.Split(trimmed, "/"); trimmed != "" && len(parts) == 2 && parts[1] == "trace" {
+		h.vehicleTraceHandler(w, r, parts[0])
+		return
+	}
 	if parts := strings.Split(trimmed, "/"); trimmed != "" && len(parts) == 2 && parts[1] == "history" {
 		h.vehicleHistory(w, r, parts[0])
 		return

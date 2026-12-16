@@ -26,6 +26,7 @@ type Handler struct {
 	trackingQueryUseCase        *application.TrackingQueryUseCase
 	deviceTelemetryQueryUseCase *application.DeviceTelemetryQueryUseCase
 	tripStats                   *application.TripStatsUseCase
+	vehicleTrace                *application.VehicleTraceUseCase
 	gpsAPIKey                   string
 	activityPublisher           activityPublisher
 	wsBridge                    *trackingws.Bridge
@@ -65,6 +66,11 @@ func (h *Handler) WithQuarantine(quarantine *application.Quarantine) *Handler {
 // WithOpenIngest lets ingest run with no GPS_API_KEY. Dev only.
 func (h *Handler) WithOpenIngest(allow bool) *Handler {
 	h.allowOpenIngest = allow
+	return h
+}
+
+func (h *Handler) WithVehicleTrace(trace *application.VehicleTraceUseCase) *Handler {
+	h.vehicleTrace = trace
 	return h
 }
 
