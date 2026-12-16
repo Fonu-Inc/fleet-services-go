@@ -9,10 +9,15 @@ COPY . .
 # Build for target runtime arch while keeping fast native build platform tooling.
 RUN GOOS="${TARGETOS:-$(go env GOOS)}" \
     GOARCH="${TARGETARCH:-$(go env GOARCH)}" \
-    CGO_ENABLED=0 go build -o /bin/tracking ./cmd/tracking
+    CGO_ENABLED=0 go build -o /bin/tracking ./cmd/tracking && \
+    GOOS="${TARGETOS:-$(go env GOOS)}" \
+    GOARCH="${TARGETARCH:-$(go env GOARCH)}" \
+    CGO_ENABLED=0 go build -o /bin/cornering ./cmd/cornering
 
 FROM gcr.io/distroless/base-debian13:nonroot@sha256:b829eafe301110cc1d4e506c54a34d3bec972934911e26c10cbd2900f85ab252
 USER nonroot:nonroot
 COPY --from=builder /bin/tracking /tracking
+# The cornering worker ships in this image and runs with its own entrypoint, so it deploys with tracking.
+COPY --from=builder /bin/cornering /cornering
 EXPOSE 3004
 ENTRYPOINT ["/tracking"]

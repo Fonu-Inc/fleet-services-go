@@ -4,10 +4,15 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 )
+
+// ErrNoMatch is Valhalla refusing the trace (4xx), such as no road near the points.
+var ErrNoMatch = errors.New("valhalla found no match")
 
 type Client struct {
 	baseURL    string
@@ -68,33 +73,41 @@ var traceFilters = map[string]any{
 }
 
 func (c *Client) TraceAttributes(ctx context.Context, trace []TracePoint) (TraceResult, error) {
-	body, err := json.Marshal(map[string]any{
+	var result TraceResult
+	err := c.traceAttributes(ctx, map[string]any{
 		"shape":       trace,
 		"costing":     "truck",
 		"shape_match": "map_snap",
 		"filters":     traceFilters,
-	})
+	}, &result)
+	return result, err
+}
+
+func (c *Client) traceAttributes(ctx context.Context, request map[string]any, out any) error {
+	body, err := json.Marshal(request)
 	if err != nil {
-		return TraceResult{}, fmt.Errorf("marshal trace_attributes request: %w", err)
+		return fmt.Errorf("marshal trace_attributes request: %w", err)
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/trace_attributes", bytes.NewReader(body))
 	if err != nil {
-		return TraceResult{}, fmt.Errorf("create trace_attributes request: %w", err)
+		return fmt.Errorf("create trace_attributes request: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return TraceResult{}, fmt.Errorf("call valhalla trace_attributes: %w", err)
+		return fmt.Errorf("call valhalla trace_attributes: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return fmt.Errorf("%w: status %s", ErrNoMatch, resp.Status)
+	}
 	if resp.StatusCode != http.StatusOK {
-		return TraceResult{}, fmt.Errorf("valhalla trace_attributes returned status %s", resp.Status)
+		return fmt.Errorf("valhalla trace_attributes returned status %s", resp.Status)
 	}
-
-	var result TraceResult
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return TraceResult{}, fmt.Errorf("decode trace_attributes response: %w", err)
+	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+		return fmt.Errorf("decode trace_attributes response: %w", err)
 	}
-	return result, nil
+	return nil
 }

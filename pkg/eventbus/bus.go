@@ -111,6 +111,13 @@ func closeOnError(nc *nats.Conn, err error) error {
 	return err
 }
 
+// JetStreamer hands a worker the stream for pull consumers, which Subscribe does not offer.
+type JetStreamer interface {
+	JetStream() nats.JetStreamContext
+}
+
+func (b *natsEventBus) JetStream() nats.JetStreamContext { return b.js }
+
 func (b *natsEventBus) Ping(ctx context.Context) error {
 	if b.nc == nil || !b.nc.IsConnected() {
 		return errors.New("nats not connected")

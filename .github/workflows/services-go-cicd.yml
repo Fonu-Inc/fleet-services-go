@@ -83,6 +83,7 @@ jobs:
           go build ./cmd/dispatch
           go build ./cmd/notification
           go build ./cmd/tracking
+          go build ./cmd/cornering
 
   security:
     runs-on: ubuntu-latest
