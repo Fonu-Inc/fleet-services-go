@@ -105,6 +105,7 @@ func (u *IngestLocationUseCase) saveSample(ctx context.Context, command IngestLo
 		SignalStrength:  command.SignalStrength,
 		FuelLevel:       command.FuelLevel,
 		EngineOn:        command.EngineOn,
+		ExternalPower:   command.ExternalPower,
 		FirmwareVersion: command.FirmwareVersion,
 		BatteryVoltage:  command.BatteryVoltage,
 		PowerVoltage:    command.PowerVoltage,

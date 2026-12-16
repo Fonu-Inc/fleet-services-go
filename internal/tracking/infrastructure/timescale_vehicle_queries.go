@@ -165,7 +165,7 @@ func (r *TimescaleTelemetryRepository) PlaybackSamples(ctx context.Context, tena
 		limitArg = limit
 	}
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT observed_at, latitude, longitude, speed_kph, heading, engine_on, power_voltage, battery_level, no_fix, alarm
+		`SELECT observed_at, latitude, longitude, speed_kph, heading, engine_on, power_voltage, external_power, battery_level, no_fix, alarm
 		   FROM telemetry_samples
 		  WHERE tenant_id = $1 AND vehicle_id = $2 AND observed_at >= $3 AND observed_at < $4
 		    AND ($5::timestamptz IS NULL OR observed_at > $5)
@@ -181,13 +181,16 @@ func (r *TimescaleTelemetryRepository) PlaybackSamples(ctx context.Context, tena
 	for rows.Next() {
 		var s application.PlaybackSample
 		var speed, heading, power, battery sql.NullFloat64
-		var engine sql.NullBool
-		if err := rows.Scan(&s.At, &s.Lat, &s.Lng, &speed, &heading, &engine, &power, &battery, &s.NoFix, &s.Alarm); err != nil {
+		var engine, supplied sql.NullBool
+		if err := rows.Scan(&s.At, &s.Lat, &s.Lng, &speed, &heading, &engine, &power, &supplied, &battery, &s.NoFix, &s.Alarm); err != nil {
 			return nil, err
 		}
 		s.SpeedKPH, s.Heading, s.PowerV, s.BatteryPct = floatPtr(speed), floatPtr(heading), floatPtr(power), floatPtr(battery)
 		if engine.Valid {
 			s.EngineOn = &engine.Bool
+		}
+		if supplied.Valid {
+			s.ExtPower = &supplied.Bool
 		}
 		samples = append(samples, s)
 	}
@@ -215,7 +218,8 @@ func (r *TimescaleTelemetryRepository) LatestStates(ctx context.Context, tenantI
 		        signal_strength_known.value, signal_strength_known.at,
 		        power_voltage_known.value, power_voltage_known.at,
 		        battery_voltage_known.value, battery_voltage_known.at,
-		        satellites_known.value, satellites_known.at
+		        satellites_known.value, satellites_known.at,
+		        external_power_known.value, external_power_known.at
 		   FROM unnest($2::text[]) AS v(id)
 		  CROSS JOIN LATERAL (
 		    SELECT `+telemetryColumns+` FROM telemetry_samples
@@ -227,7 +231,8 @@ func (r *TimescaleTelemetryRepository) LatestStates(ctx context.Context, tenantI
 		  `+known("signal_strength")+`
 		  `+known("power_voltage")+`
 		  `+known("battery_voltage")+`
-		  `+known("satellites"),
+		  `+known("satellites")+`
+		  `+known("external_power"),
 		tenantID, vehicleIDs, since, readingsSince,
 	)
 	if err != nil {
@@ -235,10 +240,10 @@ func (r *TimescaleTelemetryRepository) LatestStates(ctx context.Context, tenantI
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		var engine sql.NullBool
-		var engineAt, batteryAt, signalAt, powerAt, batteryVAt, satAt sql.NullTime
+		var engine, supplied sql.NullBool
+		var engineAt, batteryAt, signalAt, powerAt, batteryVAt, satAt, suppliedAt sql.NullTime
 		var battery, signal, power, batteryV, sat sql.NullFloat64
-		tail := []any{&engine, &engineAt, &battery, &batteryAt, &signal, &signalAt, &power, &powerAt, &batteryV, &batteryVAt, &sat, &satAt}
+		tail := []any{&engine, &engineAt, &battery, &batteryAt, &signal, &signalAt, &power, &powerAt, &batteryV, &batteryVAt, &sat, &satAt, &supplied, &suppliedAt}
 		s, err := scanSample(prefixScanner{rows: rows, tail: tail})
 		if err != nil {
 			return nil, err
@@ -246,6 +251,9 @@ func (r *TimescaleTelemetryRepository) LatestStates(ctx context.Context, tenantI
 		state := application.VehicleLatestState{Sample: s}
 		if engine.Valid && engineAt.Valid {
 			state.EngineOn = &application.Known[bool]{Value: engine.Bool, At: engineAt.Time}
+		}
+		if supplied.Valid && suppliedAt.Valid {
+			state.ExternalPower = &application.Known[bool]{Value: supplied.Bool, At: suppliedAt.Time}
 		}
 		state.BatteryLevel = knownFloat(battery, batteryAt)
 		state.SignalStrength = knownFloat(signal, signalAt)

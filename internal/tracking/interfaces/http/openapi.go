@@ -311,6 +311,7 @@ func trackingOpenAPISpec() map[string]any {
 						"signal_strength":  map[string]any{"type": "number", "nullable": true},
 						"fuel_level":       map[string]any{"type": "number", "nullable": true},
 						"engine_on":        map[string]any{"type": "boolean", "nullable": true},
+						"external_power":   map[string]any{"type": "boolean", "nullable": true},
 						"firmware_version": map[string]any{"type": "string"},
 						"protocol":         map[string]any{"type": "string"},
 						"fix_time":         map[string]any{"type": "string", "format": "date-time", "nullable": true},

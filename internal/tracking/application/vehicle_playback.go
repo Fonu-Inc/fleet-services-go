@@ -20,6 +20,7 @@ type PlaybackSample struct {
 	Heading    *float64
 	EngineOn   *bool
 	PowerV     *float64
+	ExtPower   *bool
 	BatteryPct *float64
 	NoFix      bool
 	Alarm      string
@@ -38,6 +39,7 @@ type PlaybackPoint struct {
 	Heading    *float64 `json:"heading,omitempty"`
 	EngineOn   *bool    `json:"engine_on,omitempty"`
 	ExtPowerV  *float64 `json:"ext_power_v,omitempty"`
+	ExtPower   *bool    `json:"external_power,omitempty"`
 	BatteryPct *float64 `json:"battery_pct,omitempty"`
 	GPSValid   bool     `json:"gps_valid"`
 }
@@ -182,6 +184,7 @@ func PlaybackEvents(samples []PlaybackSample) []PlaybackEvent {
 	var lat, lng *float64
 	var engine *bool
 	var power *float64
+	var supplied *bool
 	var lastAlarm string
 	add := func(at time.Time, kind, detail string) {
 		stamp := at.UTC().Format(time.RFC3339)
@@ -227,6 +230,17 @@ func PlaybackEvents(samples []PlaybackSample) []PlaybackEvent {
 			v := *s.PowerV
 			power = &v
 		}
+		if s.ExtPower != nil {
+			if supplied != nil && *supplied != *s.ExtPower {
+				if *s.ExtPower {
+					add(s.At, "power_restored", "")
+				} else {
+					add(s.At, "power_cut", "")
+				}
+			}
+			on := *s.ExtPower
+			supplied = &on
+		}
 		alarm := strings.TrimSpace(s.Alarm)
 		if alarm != "" && alarm != lastAlarm {
 			switch alarm {
@@ -247,7 +261,7 @@ func playbackPoint(s PlaybackSample) PlaybackPoint {
 	return PlaybackPoint{
 		At: s.At.UTC().Format(time.RFC3339Nano), Lat: s.Lat, Lng: s.Lng,
 		SpeedKPH: s.SpeedKPH, Heading: s.Heading, EngineOn: s.EngineOn,
-		ExtPowerV: s.PowerV, BatteryPct: s.BatteryPct, GPSValid: !s.NoFix,
+		ExtPowerV: s.PowerV, ExtPower: s.ExtPower, BatteryPct: s.BatteryPct, GPSValid: !s.NoFix,
 	}
 }
 

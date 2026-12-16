@@ -178,6 +178,7 @@ func (traccarAdapter) decode(r *http.Request) (application.IngestLocationCommand
 		SignalStrength:   application.SignalPercent(p.Position.Protocol, attrFloat(attrs, "rssi", "signal")),
 		FuelLevel:        attrFloat(attrs, "fuel", "fuelLevel"),
 		EngineOn:         attrBool(attrs, "ignition"),
+		ExternalPower:    attrBool(attrs, "charge"),
 		FirmwareVersion:  attrString(attrs, "firmware", "version"),
 		BatteryVoltage:   attrFloat(attrs, "battery"),
 		PowerVoltage:     attrFloat(attrs, "power"),

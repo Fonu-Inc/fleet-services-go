@@ -35,6 +35,8 @@ type vehicleState struct {
 	BatteryVoltageAt string   `json:"battery_voltage_at,omitempty"`
 	PowerVoltage     *float64 `json:"power_voltage,omitempty"`
 	PowerVoltageAt   string   `json:"power_voltage_at,omitempty"`
+	ExternalPower    *bool    `json:"external_power,omitempty"`
+	ExternalPowerAt  string   `json:"external_power_at,omitempty"`
 	FuelLevel        *float64 `json:"fuel_level,omitempty"`
 	// OdometerKM is a vehicle odometer the device itself reports; most trackers send none.
 	OdometerKM *float64 `json:"odometer_km,omitempty"`
@@ -165,6 +167,7 @@ func (h *Handler) vehicleStateHandler(w http.ResponseWriter, r *http.Request) {
 		state.BatteryLevel, state.BatteryAt = knownValue(st.BatteryLevel)
 		state.BatteryVoltage, state.BatteryVoltageAt = knownValue(st.BatteryVoltage)
 		state.PowerVoltage, state.PowerVoltageAt = knownValue(st.PowerVoltage)
+		state.ExternalPower, state.ExternalPowerAt = knownValue(st.ExternalPower)
 		if s.FixTime != nil {
 			state.FixTime = rfc3339(*s.FixTime)
 		}

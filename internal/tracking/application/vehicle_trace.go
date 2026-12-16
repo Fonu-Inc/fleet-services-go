@@ -34,6 +34,7 @@ type Known[T any] struct {
 type VehicleLatestState struct {
 	Sample         TelemetrySample
 	EngineOn       *Known[bool]
+	ExternalPower  *Known[bool]
 	BatteryLevel   *Known[float64]
 	SignalStrength *Known[float64]
 	PowerVoltage   *Known[float64]

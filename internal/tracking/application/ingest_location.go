@@ -38,6 +38,7 @@ type IngestLocationCommand struct {
 	SignalStrength  *float64
 	FuelLevel       *float64
 	EngineOn        *bool
+	ExternalPower   *bool
 	FirmwareVersion string
 	BatteryVoltage  *float64
 	PowerVoltage    *float64

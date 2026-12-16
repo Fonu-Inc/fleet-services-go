@@ -63,3 +63,23 @@ func TestPlaybackCursorRoundTrip(t *testing.T) {
 		t.Fatal("bad cursor accepted")
 	}
 }
+
+func TestPlaybackEventsFromExternalPower(t *testing.T) {
+	t0 := time.Date(2026, 12, 16, 22, 0, 0, 0, time.UTC)
+	on, off := true, false
+	samples := []PlaybackSample{
+		{At: t0, Lat: 6.6, Lng: 3.35},
+		{At: t0.Add(time.Minute), Lat: 6.6, Lng: 3.35, ExtPower: &on},
+		{At: t0.Add(2 * time.Minute), Lat: 6.6, Lng: 3.35, ExtPower: &off, Alarm: "powerCut"},
+		{At: t0.Add(3 * time.Minute), Lat: 6.6, Lng: 3.35},
+		{At: t0.Add(4 * time.Minute), Lat: 6.6, Lng: 3.35, ExtPower: &on},
+	}
+	got := []string{}
+	for _, e := range PlaybackEvents(samples) {
+		got = append(got, e.Type+"@"+e.At)
+	}
+	want := []string{"power_cut@2026-12-16T22:02:00Z", "power_restored@2026-12-16T22:04:00Z"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("events = %v, want %v", got, want)
+	}
+}

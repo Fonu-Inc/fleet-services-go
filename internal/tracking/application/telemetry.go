@@ -19,6 +19,7 @@ type TelemetrySample struct {
 	SignalStrength  *float64   `json:"signal_strength,omitempty"`
 	FuelLevel       *float64   `json:"fuel_level,omitempty"`
 	EngineOn        *bool      `json:"engine_on,omitempty"`
+	ExternalPower   *bool      `json:"external_power,omitempty"`
 	FirmwareVersion string     `json:"firmware_version,omitempty"`
 	BatteryVoltage  *float64   `json:"battery_voltage,omitempty"`
 	PowerVoltage    *float64   `json:"power_voltage,omitempty"`
