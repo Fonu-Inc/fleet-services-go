@@ -21,6 +21,9 @@ type internalSendRequest struct {
 	NotificationType string `json:"notification_type"`
 	OTP              string `json:"otp"`
 	DedupeKey        string `json:"dedupe_key"`
+	UsageTenantID    string `json:"usage_tenant_id"`
+	SubjectType      string `json:"subject_type"`
+	SubjectID        string `json:"subject_id"`
 }
 
 type internalSendResponse struct {
@@ -59,6 +62,9 @@ func (h *Handler) internalSend(w http.ResponseWriter, r *http.Request) {
 		NotificationType: req.NotificationType,
 		OTP:              req.OTP,
 		DedupeKey:        req.DedupeKey,
+		UsageTenantID:    req.UsageTenantID,
+		SubjectType:      req.SubjectType,
+		SubjectID:        req.SubjectID,
 	})
 	switch {
 	case errors.Is(err, application.ErrInvalidInternalSend):

@@ -61,7 +61,10 @@ func (u *HandleWhatsAppWebhookUseCase) trySMSFallbackForFailedJobInstruction(ctx
 	if sendErr != nil {
 		sendErr = fmt.Errorf("usage charge failed: %w", sendErr)
 	} else {
-		sent, sendErr = sendViaProvider(ctx, u.messageProvider, outboxMessage.TenantID, "sms", outboxMessage.Recipient, smsBody)
+		usageCtx := domain.WithSMSUsage(ctx, domain.SMSUsage{
+			Purpose: "whatsapp_sms_fallback", TenantID: usageTenant(outboxMessage.TenantID, ""), MessageID: smsOutbox.ID,
+		})
+		sent, sendErr = sendViaProvider(usageCtx, u.messageProvider, outboxMessage.TenantID, "sms", outboxMessage.Recipient, smsBody)
 	}
 	if sendErr != nil {
 		smsOutbox = smsOutbox.MarkFailed(receivedAt)

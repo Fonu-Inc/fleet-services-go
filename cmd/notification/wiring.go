@@ -28,6 +28,7 @@ type wiring struct {
 	outbox     *infrastructure.RedisOutboxRepository
 	activity   *activitylog.Publisher
 	deliveries *infrastructure.DeliveryEventPublisher
+	smsUsage   *infrastructure.SMSUsageEventPublisher
 	claims     *infrastructure.RedisEventClaims
 	charger    *infrastructure.AuthUsageCharger
 	verified   func(eventbus.Handler) eventbus.Handler

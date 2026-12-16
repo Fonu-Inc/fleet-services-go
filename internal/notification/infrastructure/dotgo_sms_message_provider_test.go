@@ -109,3 +109,71 @@ func TestNormalizeDotgoRecipient(t *testing.T) {
 		t.Fatalf("unexpected request id %q %v", id, err)
 	}
 }
+
+type recordedSMSUsage struct {
+	usage    []domain.SMSUsageRecorded
+	outcomes []domain.SMSUsageOutcome
+}
+
+func (r *recordedSMSUsage) PublishSMSUsage(_ context.Context, usage domain.SMSUsageRecorded) error {
+	r.usage = append(r.usage, usage)
+	return nil
+}
+
+func (r *recordedSMSUsage) PublishSMSOutcome(_ context.Context, outcome domain.SMSUsageOutcome) error {
+	r.outcomes = append(r.outcomes, outcome)
+	return nil
+}
+
+func TestDotgoRecordsUsageWithPartsNetworkAndResponseID(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = w.Write([]byte(`{"data":{"message_id":"dg-77"}}`))
+	}))
+	t.Cleanup(server.Close)
+	recorded := &recordedSMSUsage{}
+	provider := testDotgoProvider(server.URL).WithUsagePublisher(recorded)
+
+	ctx := domain.WithSMSUsage(context.Background(), domain.SMSUsage{Purpose: "onboarding_verification_code", SubjectType: "application", SubjectID: "app-1", MessageID: "msg-1"})
+	result, err := provider.SendTracked(ctx, "system", "sms", "08031234567", strings.Repeat("a", 161))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.ProviderMessageID != "123456789012" || result.ProviderResponseID != "dg-77" || result.Parts != 2 {
+		t.Fatalf("unexpected result %+v", result)
+	}
+	if len(recorded.usage) != 1 {
+		t.Fatalf("expected one usage record, got %d", len(recorded.usage))
+	}
+	got := recorded.usage[0]
+	if got.Reference != "123456789012" || got.Parts != 2 || got.RecipientNetwork != "mtn" || got.Outcome != domain.SMSOutcomeAccepted ||
+		got.Purpose != "onboarding_verification_code" || got.SubjectID != "app-1" || got.TenantID != "system" || got.MessageID != "msg-1" {
+		t.Fatalf("unexpected usage %+v", got)
+	}
+}
+
+func TestDotgoRecordsRejectedUsage(t *testing.T) {
+	var captured dotgoRequest
+	server := dotgoServer(t, http.StatusBadRequest, &captured)
+	recorded := &recordedSMSUsage{}
+	_, err := testDotgoProvider(server.URL).WithUsagePublisher(recorded).SendTracked(context.Background(), "tenant-a", "sms", "08051234567", "Hi")
+	if err == nil || len(recorded.usage) != 1 || recorded.usage[0].Outcome != domain.SMSOutcomeRejected || recorded.usage[0].Purpose != domain.NotificationTypeGeneric {
+		t.Fatalf("expected a rejected usage record, got %+v %v", recorded.usage, err)
+	}
+}
+
+func TestDotgoResponseID(t *testing.T) {
+	cases := map[string]string{
+		`{"message_id":"a1"}`:      "a1",
+		`{"id":123456789012345}`:   "123456789012345",
+		`{"data":[{"sid":"s-1"}]}`: "s-1",
+		`[{"messageId":"m-1"}]`:    "m-1",
+		`{"status":"queued"}`:      "",
+		`not json`:                 "",
+	}
+	for body, want := range cases {
+		if got := dotgoResponseID([]byte(body)); got != want {
+			t.Errorf("dotgoResponseID(%s) = %q, want %q", body, got, want)
+		}
+	}
+}

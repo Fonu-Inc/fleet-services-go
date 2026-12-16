@@ -39,6 +39,11 @@ CREATE INDEX IF NOT EXISTS idx_notification_delivery_log_type
 -- keyed on the provider's own id.
 CREATE INDEX IF NOT EXISTS idx_notification_delivery_log_provider_message
     ON notification_delivery_log (provider_message_id);
+
+ALTER TABLE notification_delivery_log ADD COLUMN IF NOT EXISTS purpose TEXT NOT NULL DEFAULT '';
+ALTER TABLE notification_delivery_log ADD COLUMN IF NOT EXISTS parts INT NOT NULL DEFAULT 0;
+ALTER TABLE notification_delivery_log ADD COLUMN IF NOT EXISTS recipient_network TEXT NOT NULL DEFAULT '';
+ALTER TABLE notification_delivery_log ADD COLUMN IF NOT EXISTS provider_response_id TEXT NOT NULL DEFAULT '';
 `
 
 type PostgresDeliveryLogRepository struct {
@@ -67,11 +72,14 @@ func (r *PostgresDeliveryLogRepository) Append(ctx context.Context, entry domain
 		ctx,
 		`INSERT INTO notification_delivery_log
            (id, tenant_id, notification_type, channel, recipient, subject, content,
-            status, provider_message_id, failure_reason, created_at, updated_at, delivered_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+            status, provider_message_id, failure_reason, created_at, updated_at, delivered_at,
+            purpose, parts, recipient_network, provider_response_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
          ON CONFLICT (id) DO UPDATE SET
             status = EXCLUDED.status,
             provider_message_id = COALESCE(EXCLUDED.provider_message_id, notification_delivery_log.provider_message_id),
+            parts = EXCLUDED.parts,
+            provider_response_id = EXCLUDED.provider_response_id,
             failure_reason = EXCLUDED.failure_reason,
             updated_at = EXCLUDED.updated_at,
             delivered_at = COALESCE(EXCLUDED.delivered_at, notification_delivery_log.delivered_at)
@@ -80,6 +88,7 @@ func (r *PostgresDeliveryLogRepository) Append(ctx context.Context, entry domain
 		entry.ID, entry.TenantID, entry.NotificationType, entry.Channel, entry.Recipient,
 		entry.Subject, entry.Content, entry.Status, nullableProviderMessageID(entry.ProviderMessageID),
 		entry.FailureReason, entry.CreatedAt, entry.UpdatedAt, entry.DeliveredAt,
+		entry.Purpose, entry.Parts, entry.RecipientNetwork, entry.ProviderResponseID,
 	)
 	if err != nil {
 		return fmt.Errorf("append delivery log entry: %w", err)
@@ -163,7 +172,8 @@ func (r *PostgresDeliveryLogRepository) List(
 		ctx,
 		`SELECT id, tenant_id, notification_type, channel, recipient, subject, content,
                 status, COALESCE(provider_message_id, ''), failure_reason,
-                created_at, updated_at, delivered_at
+                created_at, updated_at, delivered_at,
+                purpose, parts, recipient_network, provider_response_id
            FROM notification_delivery_log `+where+
 			fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", len(args)-1, len(args)),
 		args...,
@@ -180,6 +190,7 @@ func (r *PostgresDeliveryLogRepository) List(
 			&entry.ID, &entry.TenantID, &entry.NotificationType, &entry.Channel, &entry.Recipient,
 			&entry.Subject, &entry.Content, &entry.Status, &entry.ProviderMessageID,
 			&entry.FailureReason, &entry.CreatedAt, &entry.UpdatedAt, &entry.DeliveredAt,
+			&entry.Purpose, &entry.Parts, &entry.RecipientNetwork, &entry.ProviderResponseID,
 		); err != nil {
 			return nil, 0, fmt.Errorf("scan delivery log entry: %w", err)
 		}

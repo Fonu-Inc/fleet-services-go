@@ -261,7 +261,7 @@ func (u *SendJobInstructionUseCase) beforeSend(ctx context.Context, command Send
 }
 
 func (u *SendJobInstructionUseCase) logDelivery(ctx context.Context, message domain.OutboxMessage, command SendJobInstructionCommand, templateName string, sendErr error) {
-	appendDeliveryLog(ctx, u.deliveryLog, message, domain.NotificationTypeJobAssignment, jobInstructionLogContent(command, templateName), sendErr)
+	appendDeliveryLog(ctx, u.deliveryLog, message, domain.NotificationTypeJobAssignment, jobInstructionLogContent(command, templateName), domain.MessageSendResult{}, sendErr)
 }
 
 func jobInstructionLogContent(command SendJobInstructionCommand, templateName string) string {

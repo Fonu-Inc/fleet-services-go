@@ -206,7 +206,10 @@ func (u *SendCampaignUseCase) send(
 	}
 
 	body := campaign.Bodies[recipient.Channel]
-	if _, err := u.provider.Send(ctx, campaign.TenantID, recipient.Channel, recipient.Destination, body); err != nil {
+	usageCtx := domain.WithSMSUsage(ctx, domain.SMSUsage{
+		Purpose: domain.NotificationTypeCampaign, TenantID: usageTenant(campaign.TenantID, ""), SubjectType: "campaign", SubjectID: campaign.ID,
+	})
+	if _, err := u.provider.Send(usageCtx, campaign.TenantID, recipient.Channel, recipient.Destination, body); err != nil {
 		return "", err
 	}
 	return "", nil

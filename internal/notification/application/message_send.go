@@ -19,6 +19,9 @@ type SendMessageCommand struct {
 	SystemManaged    bool
 	ContentType      string
 	OTP              string
+	UsageTenantID    string
+	SubjectType      string
+	SubjectID        string
 	WithholdBody     bool
 	Attachments      []domain.Attachment
 	// shortcut: an outbox retry resends the caption as plain text, store the link if retries must keep the photo.
@@ -132,11 +135,18 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 		if saveErr := u.repository.Save(message); saveErr != nil {
 			return domain.OutboxMessage{}, fmt.Errorf("save refused outbox message: %w", saveErr)
 		}
-		u.recordDelivery(ctx, message, command.NotificationType, err)
+		u.recordDelivery(ctx, message, command.NotificationType, domain.MessageSendResult{}, err)
 		return message, err
 	}
 
 	providerCtx := domain.WithImageLink(domain.WithAttachments(domain.WithContentType(ctx, message.ContentType), command.Attachments), command.ImageLink)
+	providerCtx = domain.WithSMSUsage(providerCtx, domain.SMSUsage{
+		Purpose:     smsPurpose(command.NotificationType),
+		TenantID:    usageTenant(message.TenantID, command.UsageTenantID),
+		SubjectType: strings.TrimSpace(command.SubjectType),
+		SubjectID:   strings.TrimSpace(command.SubjectID),
+		MessageID:   message.ID,
+	})
 	sent, sendErr := sendViaProvider(providerCtx, u.provider, message.TenantID, message.Channel, message.Recipient, strings.TrimSpace(command.Content))
 	providerSent = sendErr == nil
 	if sendErr != nil {
@@ -149,7 +159,7 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 		return domain.OutboxMessage{}, fmt.Errorf("save delivered outbox message: %w", err)
 	}
 
-	u.recordDelivery(ctx, message, command.NotificationType, sendErr)
+	u.recordDelivery(ctx, message, command.NotificationType, sent, sendErr)
 
 	warnOnError("delivery_event_publish_failed", u.publishDeliveryEvent(ctx, message, sendErr))
 
@@ -185,9 +195,27 @@ func (u *SendMessageUseCase) recordDelivery(
 	ctx context.Context,
 	message domain.OutboxMessage,
 	notificationType string,
+	sent domain.MessageSendResult,
 	sendErr error,
 ) {
-	appendDeliveryLog(ctx, u.deliveryLog, message, notificationType, message.Content, sendErr)
+	appendDeliveryLog(ctx, u.deliveryLog, message, notificationType, message.Content, sent, sendErr)
+}
+
+func smsPurpose(notificationType string) string {
+	if purpose := strings.TrimSpace(notificationType); purpose != "" {
+		return purpose
+	}
+	return domain.NotificationTypeGeneric
+}
+
+func usageTenant(tenantID, override string) string {
+	if override = strings.TrimSpace(override); override != "" {
+		return override
+	}
+	if tenantID == identity.SystemTenantID {
+		return ""
+	}
+	return tenantID
 }
 
 func appendDeliveryLog(
@@ -195,10 +223,15 @@ func appendDeliveryLog(
 	deliveryLog DeliveryLogRepository,
 	message domain.OutboxMessage,
 	notificationType, content string,
+	sent domain.MessageSendResult,
 	sendErr error,
 ) {
 	if deliveryLog == nil {
 		return
+	}
+	network := ""
+	if strings.EqualFold(message.Channel, "sms") {
+		network = domain.RecipientNetwork(message.Recipient)
 	}
 
 	subject, body := splitSubjectAndBody(content)
@@ -208,18 +241,22 @@ func appendDeliveryLog(
 	}
 
 	entry, err := domain.NewDeliveryLogEntry(domain.DeliveryLogEntry{
-		ID:                message.ID,
-		TenantID:          message.TenantID,
-		NotificationType:  notificationType,
-		Channel:           message.Channel,
-		Recipient:         message.Recipient,
-		Subject:           subject,
-		Content:           body,
-		Status:            message.Status,
-		ProviderMessageID: message.ProviderMessageID,
-		FailureReason:     failureReason,
-		CreatedAt:         message.CreatedAt,
-		UpdatedAt:         message.UpdatedAt,
+		ID:                 message.ID,
+		TenantID:           message.TenantID,
+		NotificationType:   notificationType,
+		Channel:            message.Channel,
+		Recipient:          message.Recipient,
+		Subject:            subject,
+		Content:            body,
+		Status:             message.Status,
+		ProviderMessageID:  message.ProviderMessageID,
+		FailureReason:      failureReason,
+		Purpose:            smsPurpose(notificationType),
+		Parts:              sent.Parts,
+		RecipientNetwork:   network,
+		ProviderResponseID: sent.ProviderResponseID,
+		CreatedAt:          message.CreatedAt,
+		UpdatedAt:          message.UpdatedAt,
 	})
 	if err != nil {
 		warnOnError("delivery_log_entry_invalid", err, "message_id", message.ID)

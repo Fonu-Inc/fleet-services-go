@@ -28,19 +28,23 @@ const (
 const NotificationTypeInstallerEnRoute = "installer_en_route"
 
 type DeliveryLogEntry struct {
-	ID                string
-	TenantID          string
-	NotificationType  string
-	Channel           string
-	Recipient         string
-	Subject           string
-	Content           string
-	Status            string
-	ProviderMessageID string
-	FailureReason     string
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	DeliveredAt       *time.Time
+	ID                 string
+	TenantID           string
+	NotificationType   string
+	Channel            string
+	Recipient          string
+	Subject            string
+	Content            string
+	Status             string
+	ProviderMessageID  string
+	FailureReason      string
+	Purpose            string
+	Parts              int
+	RecipientNetwork   string
+	ProviderResponseID string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	DeliveredAt        *time.Time
 }
 
 func NewDeliveryLogEntry(params DeliveryLogEntry) (DeliveryLogEntry, error) {

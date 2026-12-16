@@ -16,6 +16,7 @@ type providers struct {
 	whatsApp      *infrastructure.MetaWhatsAppMessageProvider
 	push          *infrastructure.FCMPushProvider
 	message       *infrastructure.MultiChannelMessageProvider
+	sms           *infrastructure.DotgoSMSMessageProvider
 	template      *infrastructure.MetaWhatsAppTemplateProvider
 }
 
@@ -78,6 +79,7 @@ func newProviders(cfg config.Config, log *slog.Logger, repos *repositories, redi
 		whatsApp:      whatsApp,
 		push:          push,
 		message:       infrastructure.NewMultiChannelMessageProvider(whatsApp, sms, email).WithPush(push),
+		sms:           sms,
 		template:      template,
 	}, nil
 }

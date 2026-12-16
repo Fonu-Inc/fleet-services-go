@@ -176,3 +176,29 @@ func TestProviderWithoutAnIDStillSends(t *testing.T) {
 		t.Fatalf("expected a plain send with no id, got %+v err=%v", message, err)
 	}
 }
+
+type usageOutcomes struct{ outcomes []domain.SMSUsageOutcome }
+
+func (u *usageOutcomes) PublishSMSUsage(context.Context, domain.SMSUsageRecorded) error { return nil }
+
+func (u *usageOutcomes) PublishSMSOutcome(_ context.Context, outcome domain.SMSUsageOutcome) error {
+	u.outcomes = append(u.outcomes, outcome)
+	return nil
+}
+
+func TestReceiptPublishesTheUsageOutcome(t *testing.T) {
+	f := newSMSReceiptFixture("222")
+	usage := &usageOutcomes{}
+	f.receipts.WithUsagePublisher(usage)
+	f.sendSMS(t)
+
+	if _, err := f.receipts.Execute(context.Background(), SMSDeliveryReceipt{ID: "222", Status: "delivered"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if _, err := f.receipts.Execute(context.Background(), SMSDeliveryReceipt{ID: "unknown", Status: "delivered"}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(usage.outcomes) != 1 || usage.outcomes[0].Reference != "222" || usage.outcomes[0].Outcome != domain.StatusDelivered || usage.outcomes[0].TenantID != "tenant-a" {
+		t.Fatalf("unexpected outcomes %+v", usage.outcomes)
+	}
+}

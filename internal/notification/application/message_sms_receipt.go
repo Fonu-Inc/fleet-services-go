@@ -19,6 +19,7 @@ type HandleSMSDeliveryReceiptUseCase struct {
 	eventPublisher DeliveryEventPublisher
 	clock          Clock
 	idGenerator    IDGenerator
+	usage          SMSUsagePublisher
 }
 
 func NewHandleSMSDeliveryReceiptUseCase(
@@ -35,6 +36,11 @@ func NewHandleSMSDeliveryReceiptUseCase(
 		clock:          clock,
 		idGenerator:    idGenerator,
 	}
+}
+
+func (u *HandleSMSDeliveryReceiptUseCase) WithUsagePublisher(usage SMSUsagePublisher) *HandleSMSDeliveryReceiptUseCase {
+	u.usage = usage
+	return u
 }
 
 func (u *HandleSMSDeliveryReceiptUseCase) Execute(ctx context.Context, receipt SMSDeliveryReceipt) (bool, error) {
@@ -55,6 +61,17 @@ func (u *HandleSMSDeliveryReceiptUseCase) Execute(ctx context.Context, receipt S
 
 	matched := false
 	message, found := u.outbox.FindByProviderMessageID(providerMessageID)
+	defer func() {
+		if matched && u.usage != nil {
+			tenant := ""
+			if found {
+				tenant = usageTenant(message.TenantID, "")
+			}
+			warnOnError("sms_usage_outcome_publish_failed", u.usage.PublishSMSOutcome(ctx, domain.SMSUsageOutcome{
+				Reference: providerMessageID, TenantID: tenant, Outcome: status, OccurredAt: now,
+			}))
+		}
+	}()
 	if found {
 		matched = true
 		// Receipts arrive out of order; a late "sent" must not move a delivered message backwards.

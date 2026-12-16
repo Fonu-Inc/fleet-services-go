@@ -29,6 +29,9 @@ type InternalSendCommand struct {
 	NotificationType string
 	OTP              string
 	DedupeKey        string
+	UsageTenantID    string
+	SubjectType      string
+	SubjectID        string
 }
 
 type InternalSendResult struct {
@@ -89,6 +92,9 @@ func (u *InternalSendUseCase) Execute(ctx context.Context, command InternalSendC
 		SystemManaged:    true,
 		ContentType:      command.ContentType,
 		OTP:              otp,
+		UsageTenantID:    command.UsageTenantID,
+		SubjectType:      command.SubjectType,
+		SubjectID:        command.SubjectID,
 	})
 	if err != nil {
 		if dedupeKey != "" {
