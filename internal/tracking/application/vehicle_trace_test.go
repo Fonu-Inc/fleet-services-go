@@ -70,3 +70,45 @@ func TestSimplifyPathDropsStraightLineFixes(t *testing.T) {
 		t.Fatalf("a straight line needs only its ends, got %d points", len(path))
 	}
 }
+
+func TestBuildTraceDrawsNoGPSJumpSpikes(t *testing.T) {
+	t0 := time.Date(2026, 12, 16, 8, 0, 0, 0, time.UTC)
+	points := []TracePoint{
+		fix(t0, 6.600, 3.350, 30, true),
+		fix(t0.Add(time.Minute), 6.605, 3.350, 30, true),
+		fix(t0.Add(2*time.Minute), 9.000, 7.400, 30, true),
+		fix(t0.Add(3*time.Minute), 6.615, 3.350, 30, true),
+	}
+	trace := VehicleTrace{}
+	BuildTrace(&trace, points)
+	for _, p := range trace.Path {
+		if p.Lat == 9.000 {
+			t.Fatalf("the jump fix must not be drawn: %+v", trace.Path)
+		}
+	}
+}
+
+func TestSimplifyPathBoundsLongInput(t *testing.T) {
+	t0 := time.Date(2026, 12, 16, 0, 0, 0, 0, time.UTC)
+	points := make([]TracePoint, 0, 50000)
+	for i := 0; i < 50000; i++ {
+		lat := 6.6 + float64(i)*0.0002
+		lng := 3.35 + 0.001*float64(i%2)
+		points = append(points, fix(t0.Add(time.Duration(i)*time.Second), lat, lng, 40, true))
+	}
+	path := simplifyPath(points)
+	if len(path) > maxTracePathPoints || path[0].At != points[0].At.Format(time.RFC3339) || path[len(path)-1].At != points[len(points)-1].At.Format(time.RFC3339) {
+		t.Fatalf("want at most %d points keeping both ends, got %d", maxTracePathPoints, len(path))
+	}
+}
+
+func TestTraceSpeedlessFixTakesTheHopSpeed(t *testing.T) {
+	t0 := time.Date(2026, 12, 16, 8, 0, 0, 0, time.UTC)
+	p0 := TracePoint{At: t0, Lat: 6.60, Lng: 3.35}
+	p1 := TracePoint{At: t0.Add(time.Minute), Lat: 6.605, Lng: 3.35}
+	trace := VehicleTrace{}
+	BuildTrace(&trace, []TracePoint{p0, p1})
+	if trace.Summary.DistanceKM == 0 || trace.Summary.MovingMinutes != 1 {
+		t.Fatalf("a hop of about 33 km/h without reported speed is moving, got %+v", trace.Summary)
+	}
+}

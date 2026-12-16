@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
+	_ "time/tzdata"
 
 	"github.com/truckmoov/services-go/internal/tracking/application"
 	httpx "github.com/truckmoov/services-go/pkg/http"
@@ -47,7 +49,7 @@ func (h *Handler) dailyDrivingHandler(w http.ResponseWriter, r *http.Request) {
 		httpx.NotFound(w, r)
 		return
 	}
-	rows, err := h.tripStats.Daily(r.Context(), tenantID, vehicleIDs, days)
+	rows, err := h.tripStats.Daily(r.Context(), tenantID, vehicleIDs, days, requestLocation(r.URL.Query().Get("tz")))
 	if errors.Is(err, application.ErrInvalidDailyRequest) {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -93,4 +95,17 @@ func (h *Handler) tripStatsHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteOK(w, http.StatusOK, map[string]any{"trips": stats})
+}
+
+// requestLocation is the caller's IANA time zone (?tz=Africa/Lagos), or UTC when it is missing or unknown.
+func requestLocation(name string) *time.Location {
+	name = strings.TrimSpace(name)
+	if name == "" || name == "Local" {
+		return time.UTC
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
 }

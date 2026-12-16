@@ -24,6 +24,7 @@ type TelemetrySample struct {
 	PowerVoltage    *float64   `json:"power_voltage,omitempty"`
 	OdometerM       *float64   `json:"odometer_m,omitempty"`
 	Satellites      *float64   `json:"satellites,omitempty"`
+	DistanceM       *float64   `json:"distance_m,omitempty"`
 	ICCID           string     `json:"iccid,omitempty"`
 	Alarm           string     `json:"alarm,omitempty"`
 	NoFix           bool       `json:"no_fix,omitempty"`

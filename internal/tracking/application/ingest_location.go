@@ -25,23 +25,25 @@ var (
 )
 
 type IngestLocationCommand struct {
-	TenantID         string
-	VehicleID        string
-	DeviceID         string
-	IMEI             string
-	Latitude         float64
-	Longitude        float64
-	SpeedKPH         *float64
-	Heading          *float64
-	AccuracyM        *float64
-	BatteryLevel     *float64
-	SignalStrength   *float64
-	FuelLevel        *float64
-	EngineOn         *bool
-	FirmwareVersion  string
-	BatteryVoltage   *float64
-	PowerVoltage     *float64
-	OdometerM        *float64
+	TenantID        string
+	VehicleID       string
+	DeviceID        string
+	IMEI            string
+	Latitude        float64
+	Longitude       float64
+	SpeedKPH        *float64
+	Heading         *float64
+	AccuracyM       *float64
+	BatteryLevel    *float64
+	SignalStrength  *float64
+	FuelLevel       *float64
+	EngineOn        *bool
+	FirmwareVersion string
+	BatteryVoltage  *float64
+	PowerVoltage    *float64
+	OdometerM       *float64
+	// DistanceM is the server-computed distance the device has covered (Traccar totalDistance), not the vehicle odometer.
+	DistanceM        *float64
 	Satellites       *float64
 	ICCID            string
 	Alarm            string

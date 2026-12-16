@@ -17,7 +17,8 @@ type DailyDriving struct {
 }
 
 type DailyDrivingStore interface {
-	DailyDriving(ctx context.Context, tenantID string, vehicleIDs []string, from, to time.Time) ([]DailyDriving, error)
+	// DailyDriving groups by calendar day in timeZone, an IANA name.
+	DailyDriving(ctx context.Context, tenantID string, vehicleIDs []string, from, to time.Time, timeZone string) ([]DailyDriving, error)
 }
 
 const (
@@ -27,7 +28,8 @@ const (
 
 var ErrInvalidDailyRequest = errors.New("ask for 1 to 500 vehicles over 1 to 92 days")
 
-func (u *TripStatsUseCase) Daily(ctx context.Context, tenantID string, vehicleIDs []string, days int) ([]DailyDriving, error) {
+// Daily covers today and the days-1 days before it, as calendar days in loc.
+func (u *TripStatsUseCase) Daily(ctx context.Context, tenantID string, vehicleIDs []string, days int, loc *time.Location) ([]DailyDriving, error) {
 	if len(vehicleIDs) == 0 || len(vehicleIDs) > MaxDailyVehicles || days < 1 || days > MaxDailyDays {
 		return nil, ErrInvalidDailyRequest
 	}
@@ -35,6 +37,10 @@ func (u *TripStatsUseCase) Daily(ctx context.Context, tenantID string, vehicleID
 	if !ok {
 		return []DailyDriving{}, nil
 	}
-	now := u.clock.Now()
-	return store.DailyDriving(ctx, tenantID, vehicleIDs, now.Add(-time.Duration(days)*24*time.Hour), now)
+	if loc == nil {
+		loc = time.UTC
+	}
+	now := u.clock.Now().In(loc)
+	start := time.Date(now.Year(), now.Month(), now.Day()-(days-1), 0, 0, 0, 0, loc)
+	return store.DailyDriving(ctx, tenantID, vehicleIDs, start, now, loc.String())
 }

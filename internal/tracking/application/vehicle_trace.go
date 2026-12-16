@@ -22,9 +22,27 @@ type VehicleTraceStore interface {
 	VehicleTrace(ctx context.Context, tenantID, vehicleID string, from, to time.Time, limit int) ([]TracePoint, error)
 }
 
-// VehicleStateStore reads each vehicle's newest sample, fix or not.
+// Known is the newest reported value of one reading and when it was reported.
+type Known[T any] struct {
+	Value T
+	At    time.Time
+}
+
+// VehicleLatestState is a vehicle's newest sample, fix or not, plus the newest value of
+// each reading that only some packet types carry (GT06 status packets carry ignition,
+// battery and signal; its GPS packets carry satellites).
+type VehicleLatestState struct {
+	Sample         TelemetrySample
+	EngineOn       *Known[bool]
+	BatteryLevel   *Known[float64]
+	SignalStrength *Known[float64]
+	PowerVoltage   *Known[float64]
+	BatteryVoltage *Known[float64]
+	Satellites     *Known[float64]
+}
+
 type VehicleStateStore interface {
-	LatestSamples(ctx context.Context, tenantID string, vehicleIDs []string, since time.Time) (map[string]TelemetrySample, error)
+	LatestStates(ctx context.Context, tenantID string, vehicleIDs []string, since, readingsSince time.Time) (map[string]VehicleLatestState, error)
 }
 
 type TracePathPoint struct {
@@ -72,12 +90,23 @@ const (
 	MaxTraceRange       = 31 * 24 * time.Hour
 	maxTraceFixes       = 50000
 	maxTracePathPoints  = 3000
-	traceMovingKPH      = 5
-	traceMaxHop         = 10 * time.Minute
+	traceMovingKPH      = DrivingMovingKPH
+	traceMaxHop         = DrivingMaxHop
 	traceStopMinimum    = 5 * time.Minute
 	traceStopRadiusM    = 80
-	traceJumpKPH        = 250
 	traceSimplifyStartM = 5
+	// simplifyInputCap bounds the Douglas–Peucker input, whose worst case is quadratic.
+	simplifyInputCap = 12000
+)
+
+// Hop rules shared with the daily driving figures (DailyDriving in the Timescale
+// repository): a hop counts only when its fixes are at most DrivingMaxHop apart and
+// it is not faster than DrivingJumpKPH (a GPS jump); a fix without a reported speed
+// takes the hop's own speed; DrivingMovingKPH or faster is moving.
+const (
+	DrivingMaxHop    = 10 * time.Minute
+	DrivingJumpKPH   = 200
+	DrivingMovingKPH = 5
 )
 
 var ErrInvalidTraceRange = errors.New("from must be before to, at most 31 days apart")
@@ -111,16 +140,15 @@ func (u *VehicleTraceUseCase) Trace(ctx context.Context, tenantID, vehicleID str
 	return trace, nil
 }
 
-func (u *VehicleTraceUseCase) LatestState(ctx context.Context, tenantID string, vehicleIDs []string, since time.Time) (map[string]TelemetrySample, error) {
+func (u *VehicleTraceUseCase) LatestState(ctx context.Context, tenantID string, vehicleIDs []string, since, readingsSince time.Time) (map[string]VehicleLatestState, error) {
 	if u.state == nil || len(vehicleIDs) == 0 {
-		return map[string]TelemetrySample{}, nil
+		return map[string]VehicleLatestState{}, nil
 	}
-	return u.state.LatestSamples(ctx, tenantID, vehicleIDs, since)
+	return u.state.LatestStates(ctx, tenantID, vehicleIDs, since, readingsSince)
 }
 
-// BuildTrace turns raw fixes into a drawable path, the stops along it and the totals.
-// A hop counts toward distance and time only when the fixes are at most 10 minutes
-// apart and not a GPS jump, the same rule the daily driving figures use.
+// BuildTrace turns raw fixes into a drawable path, the stops along it and the totals,
+// using the hop rules above.
 func BuildTrace(trace *VehicleTrace, points []TracePoint) {
 	trace.Summary.Fixes = len(points)
 	if len(points) == 0 {
@@ -146,7 +174,7 @@ func BuildTrace(trace *VehicleTrace, points []TracePoint) {
 			continue
 		}
 		km := haversineKM(prev.Lat, prev.Lng, p.Lat, p.Lng)
-		if km/gap.Hours() > traceJumpKPH {
+		if km/gap.Hours() > DrivingJumpKPH {
 			continue
 		}
 		minutes := gap.Minutes()
@@ -173,7 +201,26 @@ func BuildTrace(trace *VehicleTrace, points []TracePoint) {
 	for _, stop := range trace.Stops {
 		trace.Summary.StoppedMinutes += stop.Minutes
 	}
-	trace.Path = simplifyPath(points)
+	trace.Path = simplifyPath(withoutJumps(points))
+}
+
+// withoutJumps drops fixes that sit a GPS jump away from the last kept fix, so the
+// drawn path has no spikes. A long silence before a far fix is a real move and stays.
+func withoutJumps(points []TracePoint) []TracePoint {
+	if len(points) < 2 {
+		return points
+	}
+	kept := make([]TracePoint, 0, len(points))
+	kept = append(kept, points[0])
+	for _, p := range points[1:] {
+		prev := kept[len(kept)-1]
+		gap := p.At.Sub(prev.At)
+		if gap > 0 && gap <= DrivingMaxHop && haversineKM(prev.Lat, prev.Lng, p.Lat, p.Lng)/gap.Hours() > DrivingJumpKPH {
+			continue
+		}
+		kept = append(kept, p)
+	}
+	return kept
 }
 
 func speedOf(p TracePoint, km float64, gap time.Duration) float64 {
@@ -245,8 +292,13 @@ func engineThrough(points []TracePoint) *bool {
 }
 
 // simplifyPath drops fixes that add nothing to the drawn line (Douglas–Peucker),
-// widening the tolerance until the path fits the point budget.
+// widening the tolerance until the path fits the point budget. Long inputs are first
+// thinned by distance, then evenly, so the simplification stays bounded.
 func simplifyPath(points []TracePoint) []TracePathPoint {
+	if len(points) == 0 {
+		return []TracePathPoint{}
+	}
+	points = thin(points)
 	keep := make([]bool, len(points))
 	for tolerance := float64(traceSimplifyStartM); ; tolerance *= 2 {
 		for i := range keep {
@@ -270,6 +322,30 @@ func simplifyPath(points []TracePoint) []TracePathPoint {
 		}
 	}
 	return path
+}
+
+func thin(points []TracePoint) []TracePoint {
+	if len(points) <= simplifyInputCap {
+		return points
+	}
+	near := make([]TracePoint, 0, len(points))
+	near = append(near, points[0])
+	for i := 1; i < len(points)-1; i++ {
+		last := near[len(near)-1]
+		if haversineKM(last.Lat, last.Lng, points[i].Lat, points[i].Lng)*1000 >= traceSimplifyStartM {
+			near = append(near, points[i])
+		}
+	}
+	near = append(near, points[len(points)-1])
+	if len(near) <= simplifyInputCap {
+		return near
+	}
+	step := float64(len(near)-1) / float64(simplifyInputCap-1)
+	even := make([]TracePoint, 0, simplifyInputCap)
+	for i := 0; i < simplifyInputCap; i++ {
+		even = append(even, near[int(math.Round(float64(i)*step))])
+	}
+	return even
 }
 
 func douglasPeucker(points []TracePoint, first, last int, toleranceM float64, keep []bool) {

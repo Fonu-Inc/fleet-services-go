@@ -138,3 +138,31 @@ func TestGenericAdapter_IgnoresBodyIdentityAndRequiresIMEI(t *testing.T) {
 		t.Fatal("expected error without imei")
 	}
 }
+
+func TestTraccarAdapter_TotalDistanceIsNotAnOdometer(t *testing.T) {
+	body := `{"position":{"protocol":"gt06","valid":true,"latitude":6.6,"longitude":3.35,"speed":0,"fixTime":"2026-12-16T08:49:01.000+00:00","attributes":{"totalDistance":824571.5,"batteryLevel":100,"rssi":4}},"device":{"uniqueId":"358657106993442"}}`
+	cmd, err := traccarAdapter{}.decode(httptest.NewRequest(http.MethodPost, "/tracking/ingest/vendor/traccar", strings.NewReader(body)))
+	if err != nil {
+		t.Fatalf("decode error: %v", err)
+	}
+	if cmd.OdometerM != nil {
+		t.Fatalf("Traccar's computed distance must not become the odometer, got %v", *cmd.OdometerM)
+	}
+	if cmd.DistanceM == nil || *cmd.DistanceM != 824571.5 {
+		t.Fatalf("expected distance 824571.5 m, got %v", cmd.DistanceM)
+	}
+	if cmd.SignalStrength == nil || *cmd.SignalStrength != 100 || cmd.BatteryLevel == nil || *cmd.BatteryLevel != 100 {
+		t.Fatalf("expected GT06 rssi 4 of 4 and battery level 100 as 100%%, got %v/%v", cmd.SignalStrength, cmd.BatteryLevel)
+	}
+}
+
+func TestRequestLocationFallsBackToUTC(t *testing.T) {
+	if got := requestLocation("Africa/Lagos").String(); got != "Africa/Lagos" {
+		t.Fatalf("want Africa/Lagos, got %s", got)
+	}
+	for _, name := range []string{"", "Local", "Mars/Olympus"} {
+		if got := requestLocation(name); got != time.UTC {
+			t.Fatalf("%q: want UTC, got %s", name, got)
+		}
+	}
+}

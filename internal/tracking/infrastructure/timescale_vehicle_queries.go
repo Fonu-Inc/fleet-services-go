@@ -62,39 +62,45 @@ func (r *TimescaleTelemetryRepository) VehicleTracks(ctx context.Context, tenant
 	return tracks, rows.Err()
 }
 
-// DailyDriving sums each vehicle's fixes per Lagos day. A hop counts only when
-// the fixes are at most 10 minutes apart and not a GPS jump: moving (5 km/h or
-// more) adds distance and driving time, stopped with the engine on adds idle
-// time. A trip starts at a moving fix with no moving fix in the 10 minutes before
-// it; a night trip starts between 22:00 and 05:00.
-func (r *TimescaleTelemetryRepository) DailyDriving(ctx context.Context, tenantID string, vehicleIDs []string, from, to time.Time) ([]application.DailyDriving, error) {
+// DailyDriving sums each vehicle's fixes per calendar day in timeZone with the same hop rules as
+// the trace (application.DrivingMaxHop, DrivingJumpKPH, DrivingMovingKPH): moving
+// adds distance and driving time, stopped with the engine on adds idle time, and a
+// fix without a reported speed takes its hop's speed. A trip starts at a moving fix
+// with no moving fix in the 10 minutes before it; a night trip starts between 22:00
+// and 05:00 local time.
+func (r *TimescaleTelemetryRepository) DailyDriving(ctx context.Context, tenantID string, vehicleIDs []string, from, to time.Time, timeZone string) ([]application.DailyDriving, error) {
 	rows, err := r.db.QueryContext(ctx, `
 WITH base AS (
-  SELECT vehicle_id, observed_at, latitude, longitude, COALESCE(speed_kph, 0) AS spd, COALESCE(engine_on, false) AS engine,
+  SELECT vehicle_id, observed_at, latitude, longitude, speed_kph, COALESCE(engine_on, false) AS engine,
          lag(observed_at) OVER w AS pat, lag(latitude) OVER w AS plat, lag(longitude) OVER w AS plng
     FROM telemetry_samples
    WHERE tenant_id = $1 AND vehicle_id = ANY($2) AND observed_at >= $3 AND observed_at < $4 AND NOT no_fix
   WINDOW w AS (PARTITION BY vehicle_id ORDER BY observed_at)
-), hops AS (
-  SELECT vehicle_id, observed_at, spd, engine,
+), legs AS (
+  SELECT vehicle_id, observed_at, speed_kph, engine,
          EXTRACT(EPOCH FROM observed_at - pat) / 60 AS dmin,
          CASE WHEN plat IS NULL THEN 0 ELSE 2 * 6371 * asin(sqrt(
            power(sin(radians(latitude - plat) / 2), 2) +
            cos(radians(plat)) * cos(radians(latitude)) * power(sin(radians(longitude - plng) / 2), 2))) END AS km
     FROM base
+), hops AS (
+  SELECT vehicle_id, observed_at, engine, dmin, km,
+         COALESCE(speed_kph, CASE WHEN dmin > 0 THEN km / (dmin / 60) ELSE 0 END) AS spd,
+         (dmin > 0 AND dmin <= $5 AND km / (dmin / 60) <= $6) AS counted
+    FROM legs
 ), usage AS (
-  SELECT vehicle_id, (observed_at AT TIME ZONE 'Africa/Lagos')::date AS day,
-         SUM(CASE WHEN dmin > 0 AND dmin <= 10 AND spd >= 5 AND km / (dmin / 60) <= 200 THEN km ELSE 0 END) AS km,
-         SUM(CASE WHEN dmin > 0 AND dmin <= 10 AND spd >= 5 THEN dmin ELSE 0 END) AS driving,
-         SUM(CASE WHEN dmin > 0 AND dmin <= 10 AND spd < 5 AND engine THEN dmin ELSE 0 END) AS idle
+  SELECT vehicle_id, (observed_at AT TIME ZONE $8)::date AS day,
+         SUM(CASE WHEN counted AND spd >= $7 THEN km ELSE 0 END) AS km,
+         SUM(CASE WHEN counted AND spd >= $7 THEN dmin ELSE 0 END) AS driving,
+         SUM(CASE WHEN counted AND spd < $7 AND engine THEN dmin ELSE 0 END) AS idle
     FROM hops GROUP BY 1, 2
 ), moving AS (
   SELECT vehicle_id, observed_at, lag(observed_at) OVER (PARTITION BY vehicle_id ORDER BY observed_at) AS pmove
-    FROM base WHERE spd >= 5
+    FROM hops WHERE spd >= $7
 ), trips AS (
-  SELECT vehicle_id, (observed_at AT TIME ZONE 'Africa/Lagos')::date AS day, COUNT(*) AS trips,
-         COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM observed_at AT TIME ZONE 'Africa/Lagos') >= 22
-                             OR EXTRACT(HOUR FROM observed_at AT TIME ZONE 'Africa/Lagos') < 5) AS night
+  SELECT vehicle_id, (observed_at AT TIME ZONE $8)::date AS day, COUNT(*) AS trips,
+         COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM observed_at AT TIME ZONE $8) >= 22
+                             OR EXTRACT(HOUR FROM observed_at AT TIME ZONE $8) < 5) AS night
     FROM moving WHERE pmove IS NULL OR observed_at - pmove > interval '10 minutes'
    GROUP BY 1, 2
 )
@@ -102,7 +108,8 @@ SELECT u.vehicle_id, to_char(u.day, 'YYYY-MM-DD'), round(u.km::numeric, 1)::floa
        round(u.idle::numeric, 1)::float8, COALESCE(t.trips, 0), COALESCE(t.night, 0)
   FROM usage u LEFT JOIN trips t ON t.vehicle_id = u.vehicle_id AND t.day = u.day
  ORDER BY u.vehicle_id, u.day`,
-		tenantID, vehicleIDs, from, to)
+		tenantID, vehicleIDs, from, to,
+		application.DrivingMaxHop.Minutes(), float64(application.DrivingJumpKPH), float64(application.DrivingMovingKPH), timeZone)
 	if err != nil {
 		return nil, err
 	}
@@ -147,27 +154,82 @@ func (r *TimescaleTelemetryRepository) VehicleTrace(ctx context.Context, tenantI
 	return points, rows.Err()
 }
 
-func (r *TimescaleTelemetryRepository) LatestSamples(ctx context.Context, tenantID string, vehicleIDs []string, since time.Time) (map[string]application.TelemetrySample, error) {
-	latest := make(map[string]application.TelemetrySample, len(vehicleIDs))
+// LatestStates reads each vehicle's newest sample since `since`, one index probe per
+// vehicle, and the newest non-null value of each partial reading since `readingsSince`.
+func (r *TimescaleTelemetryRepository) LatestStates(ctx context.Context, tenantID string, vehicleIDs []string, since, readingsSince time.Time) (map[string]application.VehicleLatestState, error) {
+	states := make(map[string]application.VehicleLatestState, len(vehicleIDs))
 	if len(vehicleIDs) == 0 {
-		return latest, nil
+		return states, nil
+	}
+	known := func(column string) string {
+		return `LEFT JOIN LATERAL (
+		   SELECT ` + column + ` AS value, observed_at AS at FROM telemetry_samples
+		    WHERE tenant_id = $1 AND vehicle_id = v.id AND observed_at >= $4 AND ` + column + ` IS NOT NULL
+		    ORDER BY observed_at DESC LIMIT 1
+		 ) ` + column + `_known ON true`
 	}
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT DISTINCT ON (vehicle_id) `+telemetryColumns+` FROM telemetry_samples
-		 WHERE tenant_id = $1 AND vehicle_id = ANY($2) AND observed_at >= $3
-		 ORDER BY vehicle_id, observed_at DESC`,
-		tenantID, vehicleIDs, since,
+		`SELECT s.*,
+		        engine_on_known.value, engine_on_known.at,
+		        battery_level_known.value, battery_level_known.at,
+		        signal_strength_known.value, signal_strength_known.at,
+		        power_voltage_known.value, power_voltage_known.at,
+		        battery_voltage_known.value, battery_voltage_known.at,
+		        satellites_known.value, satellites_known.at
+		   FROM unnest($2::text[]) AS v(id)
+		  CROSS JOIN LATERAL (
+		    SELECT `+telemetryColumns+` FROM telemetry_samples
+		     WHERE tenant_id = $1 AND vehicle_id = v.id AND observed_at >= $3
+		     ORDER BY observed_at DESC LIMIT 1
+		  ) s
+		  `+known("engine_on")+`
+		  `+known("battery_level")+`
+		  `+known("signal_strength")+`
+		  `+known("power_voltage")+`
+		  `+known("battery_voltage")+`
+		  `+known("satellites"),
+		tenantID, vehicleIDs, since, readingsSince,
 	)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
-		s, err := scanSample(rows)
+		var engine sql.NullBool
+		var engineAt, batteryAt, signalAt, powerAt, batteryVAt, satAt sql.NullTime
+		var battery, signal, power, batteryV, sat sql.NullFloat64
+		tail := []any{&engine, &engineAt, &battery, &batteryAt, &signal, &signalAt, &power, &powerAt, &batteryV, &batteryVAt, &sat, &satAt}
+		s, err := scanSample(prefixScanner{rows: rows, tail: tail})
 		if err != nil {
 			return nil, err
 		}
-		latest[s.VehicleID] = s
+		state := application.VehicleLatestState{Sample: s}
+		if engine.Valid && engineAt.Valid {
+			state.EngineOn = &application.Known[bool]{Value: engine.Bool, At: engineAt.Time}
+		}
+		state.BatteryLevel = knownFloat(battery, batteryAt)
+		state.SignalStrength = knownFloat(signal, signalAt)
+		state.PowerVoltage = knownFloat(power, powerAt)
+		state.BatteryVoltage = knownFloat(batteryV, batteryVAt)
+		state.Satellites = knownFloat(sat, satAt)
+		states[s.VehicleID] = state
 	}
-	return latest, rows.Err()
+	return states, rows.Err()
+}
+
+func knownFloat(v sql.NullFloat64, at sql.NullTime) *application.Known[float64] {
+	if !v.Valid || !at.Valid {
+		return nil
+	}
+	return &application.Known[float64]{Value: v.Float64, At: at.Time}
+}
+
+// prefixScanner lets scanSample read the leading sample columns of a wider row.
+type prefixScanner struct {
+	rows *sql.Rows
+	tail []any
+}
+
+func (p prefixScanner) Scan(dest ...any) error {
+	return p.rows.Scan(append(dest, p.tail...)...)
 }
