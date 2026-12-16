@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"time"
 
 	"github.com/truckmoov/services-go/internal/tracking/domain"
 	"github.com/truckmoov/services-go/pkg/eventbus"
@@ -44,6 +45,12 @@ func (p *EventPublisher) locationEnvelope(event domain.LocationUpdate) eventbus.
 	}
 	if event.OdometerM != nil {
 		envelope.Data["odometer_m"] = *event.OdometerM
+	}
+	if event.VendorPositionID != "" {
+		envelope.Data["vendor_position_id"] = event.VendorPositionID
+	}
+	if !event.ReceivedAt.IsZero() {
+		envelope.Data["received_at"] = event.ReceivedAt.UTC().Format(time.RFC3339Nano)
 	}
 	return envelope
 }
@@ -117,6 +124,39 @@ func (p *EventPublisher) PublishRoadMatched(ctx context.Context, event domain.Ro
 			"way_id":              event.WayID,
 		},
 	})
+}
+
+func alarmEnvelope(event domain.AlarmRaised) eventbus.EventEnvelope {
+	data := map[string]any{
+		"vehicle_id": event.VehicleID,
+		"device_id":  event.DeviceID,
+		"imei":       event.IMEI,
+		"alarm":      event.Alarm,
+		"alarm_at":   event.AlarmAt.UTC().Format(time.RFC3339Nano),
+	}
+	if event.VendorPositionID != "" {
+		data["vendor_position_id"] = event.VendorPositionID
+	}
+	if event.FixTimeRFC != "" {
+		data["fix_time"] = event.FixTimeRFC
+	}
+	if event.Latitude != nil && event.Longitude != nil {
+		data["lat"], data["lng"] = *event.Latitude, *event.Longitude
+		if event.SpeedKPH != nil {
+			data["speed_kph"] = *event.SpeedKPH
+		}
+		if event.Heading != nil {
+			data["heading"] = *event.Heading
+		}
+	}
+	return eventbus.EventEnvelope{
+		ID: event.EventID, Type: "vehicle.alarm.raised", Version: 1,
+		OccurredAt: event.OccurredAt, TenantID: event.TenantID, Data: data,
+	}
+}
+
+func (p *EventPublisher) PublishAlarmRaised(ctx context.Context, event domain.AlarmRaised) error {
+	return p.bus.Publish(ctx, event.Subject(), alarmEnvelope(event))
 }
 
 func (p *EventPublisher) PublishDeviceHeartbeat(ctx context.Context, heartbeat domain.DeviceHeartbeat) error {

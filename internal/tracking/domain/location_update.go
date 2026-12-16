@@ -28,6 +28,9 @@ type LocationUpdate struct {
 	BatteryLevel   *float64
 	FuelLevel      *float64
 	OdometerM      *float64
+	// VendorPositionID and ReceivedAt (zero when unknown) let consumers dedupe against vehicle.alarm.raised.
+	VendorPositionID string
+	ReceivedAt       time.Time
 }
 
 func NewLocationUpdate(params LocationUpdate) (LocationUpdate, error) {
@@ -51,24 +54,26 @@ func NewLocationUpdate(params LocationUpdate) (LocationUpdate, error) {
 	}
 
 	return LocationUpdate{
-		EventID:        strings.TrimSpace(params.EventID),
-		OccurredAt:     params.OccurredAt.UTC(),
-		TenantID:       strings.TrimSpace(params.TenantID),
-		VehicleID:      strings.TrimSpace(params.VehicleID),
-		DeviceID:       strings.TrimSpace(params.DeviceID),
-		IMEI:           strings.TrimSpace(params.IMEI),
-		Latitude:       params.Latitude,
-		Longitude:      params.Longitude,
-		SpeedKPH:       params.SpeedKPH,
-		Heading:        params.Heading,
-		AccuracyM:      params.AccuracyM,
-		FixTimeRFC:     strings.TrimSpace(params.FixTimeRFC),
-		Protocol:       strings.TrimSpace(params.Protocol),
-		Alarm:          strings.TrimSpace(params.Alarm),
-		SignalStrength: params.SignalStrength,
-		BatteryLevel:   params.BatteryLevel,
-		FuelLevel:      params.FuelLevel,
-		OdometerM:      params.OdometerM,
+		EventID:          strings.TrimSpace(params.EventID),
+		OccurredAt:       params.OccurredAt.UTC(),
+		TenantID:         strings.TrimSpace(params.TenantID),
+		VehicleID:        strings.TrimSpace(params.VehicleID),
+		DeviceID:         strings.TrimSpace(params.DeviceID),
+		IMEI:             strings.TrimSpace(params.IMEI),
+		Latitude:         params.Latitude,
+		Longitude:        params.Longitude,
+		SpeedKPH:         params.SpeedKPH,
+		Heading:          params.Heading,
+		AccuracyM:        params.AccuracyM,
+		FixTimeRFC:       strings.TrimSpace(params.FixTimeRFC),
+		Protocol:         strings.TrimSpace(params.Protocol),
+		Alarm:            strings.TrimSpace(params.Alarm),
+		SignalStrength:   params.SignalStrength,
+		BatteryLevel:     params.BatteryLevel,
+		FuelLevel:        params.FuelLevel,
+		OdometerM:        params.OdometerM,
+		VendorPositionID: strings.TrimSpace(params.VendorPositionID),
+		ReceivedAt:       params.ReceivedAt.UTC(),
 	}, nil
 }
 

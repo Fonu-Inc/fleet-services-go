@@ -172,6 +172,9 @@ func (u *IngestLocationUseCase) Execute(ctx context.Context, command IngestLocat
 		if err := u.publishHeartbeat(ctx, command, resolved); err != nil {
 			return IngestLocationResult{}, err
 		}
+		if err := u.raiseSkippedAlarm(ctx, command, resolved); err != nil {
+			return IngestLocationResult{}, err
+		}
 		u.saveSample(ctx, command, resolved, parsedFix, u.clock.Now(), "")
 		return skipped("no_gps_fix")
 	}
@@ -186,6 +189,9 @@ func (u *IngestLocationUseCase) Execute(ctx context.Context, command IngestLocat
 	lastKey := resolved.tenantID + "|" + resolved.vehicleID
 	prev, outOfOrder := u.previousFix(command, resolved, lastKey, parsedFix)
 	if outOfOrder {
+		if err := u.raiseSkippedAlarm(ctx, command, resolved); err != nil {
+			return IngestLocationResult{}, err
+		}
 		if owner {
 			u.keepRejected(ctx, command, resolved, true)
 		}
@@ -196,6 +202,9 @@ func (u *IngestLocationUseCase) Execute(ctx context.Context, command IngestLocat
 	}
 	if r := applyTelemetryFilter(u.telemetry, prev, command, parsedFix); r.skip {
 		slog.Debug("ingest_filtered", "reason", r.reason, "tenant", resolved.tenantID, "device", resolved.deviceID)
+		if err := u.raiseSkippedAlarm(ctx, command, resolved); err != nil {
+			return IngestLocationResult{}, err
+		}
 		if owner {
 			// A late fix is a real one (a buffered trip); the rest are kept as no_fix.
 			u.keepRejected(ctx, command, resolved, r.reason == "out_of_order")
@@ -203,25 +212,28 @@ func (u *IngestLocationUseCase) Execute(ctx context.Context, command IngestLocat
 		return skipped(r.reason)
 	}
 
+	receivedAt, _ := vendorReceivedAt(command)
 	update, err := domain.NewLocationUpdate(domain.LocationUpdate{
-		EventID:        u.idGenerator.New("evt"),
-		OccurredAt:     u.clock.Now(),
-		TenantID:       resolved.tenantID,
-		VehicleID:      resolved.vehicleID,
-		DeviceID:       resolved.deviceID,
-		IMEI:           command.IMEI,
-		Latitude:       command.Latitude,
-		Longitude:      command.Longitude,
-		SpeedKPH:       command.SpeedKPH,
-		Heading:        command.Heading,
-		AccuracyM:      command.AccuracyM,
-		FixTimeRFC:     fixTime,
-		Protocol:       command.Protocol,
-		Alarm:          command.Alarm,
-		SignalStrength: command.SignalStrength,
-		BatteryLevel:   command.BatteryLevel,
-		FuelLevel:      FuelPercent(command.FuelLevel),
-		OdometerM:      command.OdometerM,
+		EventID:          u.idGenerator.New("evt"),
+		OccurredAt:       u.clock.Now(),
+		TenantID:         resolved.tenantID,
+		VehicleID:        resolved.vehicleID,
+		DeviceID:         resolved.deviceID,
+		IMEI:             command.IMEI,
+		Latitude:         command.Latitude,
+		Longitude:        command.Longitude,
+		SpeedKPH:         command.SpeedKPH,
+		Heading:          command.Heading,
+		AccuracyM:        command.AccuracyM,
+		FixTimeRFC:       fixTime,
+		Protocol:         command.Protocol,
+		Alarm:            command.Alarm,
+		SignalStrength:   command.SignalStrength,
+		BatteryLevel:     command.BatteryLevel,
+		FuelLevel:        FuelPercent(command.FuelLevel),
+		OdometerM:        command.OdometerM,
+		VendorPositionID: command.VendorPositionID,
+		ReceivedAt:       receivedAt,
 	})
 	if err != nil {
 		return IngestLocationResult{}, fmt.Errorf("build location event: %w", err)

@@ -111,7 +111,7 @@ var publishedSubjects = []string{
 	"tm.t1.job.offer.created", "tm.t1.driver.job.instruction", "tm.t1.message.delivery.updated",
 	"tm.system.dlq.tm.t1.notification.send", "tm.system.messaging.message.created",
 	"tm.t1.vehicle.location.updated", "tm.t1.device.heartbeat.received", "tm.t1.vehicle.road.matched",
-	"tm.system.messaging.send.requested", "tm.t1.fleet.device.updated",
+	"tm.system.messaging.send.requested", "tm.t1.fleet.device.updated", "tm.t1.vehicle.alarm.raised",
 }
 
 func TestSplitMainSubjectsCoverEverythingButNotifications(t *testing.T) {

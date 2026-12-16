@@ -444,3 +444,23 @@ func TestIngest_UnknownIMEIIsKeptUnmapped(t *testing.T) {
 		t.Fatalf("unknown IMEI's sample must be kept unmapped, got %+v", store.samples)
 	}
 }
+
+func TestIngestGate_RefusedTenantRaisesNoAlarm(t *testing.T) {
+	clock := &gateClock{now: time.Date(2026, 10, 5, 8, 0, 0, 0, time.UTC)}
+	gate := NewIngestGate(&fakeSeen{}, &fakeGateMetrics{blocked: map[string]int{}}, clock, logger.New("test"))
+	gate.MarkTenant("t1", true)
+	publisher := &alarmTrackingPublisher{}
+	ingest := NewIngestLocationUseCase(publisher, &fakeLatestLocationRepository{}, clock,
+		fixedTrackingIDGenerator{value: "evt-1"}, "default", &fakeLocationHistoryRepository{},
+		TelemetryConfig{}, nil, nil).WithGate(gate)
+
+	r, err := ingest.Execute(context.Background(), IngestLocationCommand{
+		TenantID: "t1", VehicleID: "v1", DeviceID: "d1", Latitude: 6.5, Longitude: 3.4, NoFix: true, Alarm: "sos",
+	})
+	if err != nil || r.SkipReason != SkipTenantSuspended {
+		t.Fatalf("expected %s, got %+v err=%v", SkipTenantSuspended, r, err)
+	}
+	if len(publisher.alarms) != 0 {
+		t.Fatal("a refused tenant's alarm must not be raised")
+	}
+}
