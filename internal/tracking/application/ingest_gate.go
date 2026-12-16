@@ -20,7 +20,7 @@ const (
 type SuspensionSnapshot struct {
 	Tenants map[string]struct{}
 	IMEIs   map[string]struct{}
-	// OwnerOperators are tenants whose GPS is never held, suspended or not.
+	// OwnerOperators are tenants whose device holds are ignored; a suspended tenant is still refused.
 	OwnerOperators map[string]struct{}
 }
 
@@ -164,11 +164,11 @@ func (g *IngestGate) Evaluate(tenantID string, identity *DeviceIdentity, imei st
 func (g *IngestGate) decide(tenantID string, identity *DeviceIdentity, imei string) string {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
-	if _, owner := g.owners[tenantID]; owner {
-		return ""
-	}
 	if _, blocked := g.tenants[tenantID]; blocked {
 		return SkipTenantSuspended
+	}
+	if _, owner := g.owners[tenantID]; owner {
+		return ""
 	}
 	if imei == "" {
 		return ""

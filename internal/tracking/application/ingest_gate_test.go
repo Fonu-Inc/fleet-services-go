@@ -336,19 +336,19 @@ func TestIngestGate_NilGateAndDisabledPassThrough(t *testing.T) {
 	}
 }
 
-func TestIngestGate_OwnerOperatorIsNeverHeld(t *testing.T) {
+func TestIngestGate_OwnerOperatorDeviceHoldIsIgnored(t *testing.T) {
 	const imei = "359779090012345"
 	h := newGateHarness()
 	store := &fakeTelemetryStore{}
 	h.ingest.telemetryStore = store
 	_ = h.resolver.Upsert(DeviceIdentity{IMEI: imei, TenantID: "oo", VehicleUUID: "v1", DeviceID: "d1", Suspended: true})
 	_ = h.resolver.Upsert(DeviceIdentity{IMEI: "222", TenantID: "ent", DeviceID: "d2", Suspended: true})
-	snapshot := snapshotOf([]string{"oo", "ent"}, []string{imei, "222"})
+	snapshot := snapshotOf([]string{"ent"}, []string{imei, "222"})
 	snapshot.OwnerOperators = map[string]struct{}{"oo": {}}
 	h.gate.Replace(snapshot, h.clock.now)
 
 	if r := h.send(IngestLocationCommand{IMEI: imei}); !r.Published {
-		t.Fatalf("a suspended owner operator's device must report, got %+v", r)
+		t.Fatalf("a held owner operator's device must report, got %+v", r)
 	}
 	late := h.clock.now.Add(-time.Hour).Format(time.RFC3339)
 	if r := h.send(IngestLocationCommand{IMEI: imei, FixTime: late}); r.SkipReason != "out_of_order" {
@@ -367,6 +367,24 @@ func TestIngestGate_OwnerOperatorIsNeverHeld(t *testing.T) {
 	}
 	if len(store.samples) != 2 {
 		t.Fatal("a held enterprise sample must not be stored")
+	}
+}
+
+func TestIngestGate_SuspendedOwnerOperatorIsRefused(t *testing.T) {
+	const imei = "359779090012345"
+	h := newGateHarness()
+	store := &fakeTelemetryStore{}
+	h.ingest.telemetryStore = store
+	_ = h.resolver.Upsert(DeviceIdentity{IMEI: imei, TenantID: "oo", VehicleUUID: "v1", DeviceID: "d1"})
+	snapshot := snapshotOf([]string{"oo"}, nil)
+	snapshot.OwnerOperators = map[string]struct{}{"oo": {}}
+	h.gate.Replace(snapshot, h.clock.now)
+
+	if r := h.send(IngestLocationCommand{IMEI: imei}); r.SkipReason != SkipTenantSuspended {
+		t.Fatalf("an owner operator paused for non-payment must be refused, got %+v", r)
+	}
+	if len(store.samples) != 0 {
+		t.Fatal("a refused sample must not be stored")
 	}
 }
 
