@@ -107,7 +107,7 @@ func (g *IngestGate) BlockedDevices() BlockedDevicesReport {
 }
 
 func blockedBy(reason string) string {
-	if reason == SkipTenantSuspended {
+	if reason == SkipTenantSuspended || reason == SkipTenantUnlicensed {
 		return BlockedByTenant
 	}
 	return BlockedByDevice

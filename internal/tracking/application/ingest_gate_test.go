@@ -336,19 +336,19 @@ func TestIngestGate_NilGateAndDisabledPassThrough(t *testing.T) {
 	}
 }
 
-func TestIngestGate_OwnerOperatorDeviceHoldIsIgnored(t *testing.T) {
+func TestIngestGate_OwnerOperatorDeviceHoldApplies(t *testing.T) {
 	const imei = "359779090012345"
 	h := newGateHarness()
 	store := &fakeTelemetryStore{}
 	h.ingest.telemetryStore = store
-	_ = h.resolver.Upsert(DeviceIdentity{IMEI: imei, TenantID: "oo", VehicleUUID: "v1", DeviceID: "d1", Suspended: true})
-	_ = h.resolver.Upsert(DeviceIdentity{IMEI: "222", TenantID: "ent", DeviceID: "d2", Suspended: true})
-	snapshot := snapshotOf([]string{"ent"}, []string{imei, "222"})
+	_ = h.resolver.Upsert(DeviceIdentity{IMEI: imei, TenantID: "oo", VehicleUUID: "v1", DeviceID: "d1"})
+	_ = h.resolver.Upsert(DeviceIdentity{IMEI: "222", TenantID: "oo", DeviceID: "d2", Suspended: true})
+	snapshot := snapshotOf(nil, []string{"222"})
 	snapshot.OwnerOperators = map[string]struct{}{"oo": {}}
 	h.gate.Replace(snapshot, h.clock.now)
 
 	if r := h.send(IngestLocationCommand{IMEI: imei}); !r.Published {
-		t.Fatalf("a held owner operator's device must report, got %+v", r)
+		t.Fatalf("an open owner operator device must report, got %+v", r)
 	}
 	late := h.clock.now.Add(-time.Hour).Format(time.RFC3339)
 	if r := h.send(IngestLocationCommand{IMEI: imei, FixTime: late}); r.SkipReason != "out_of_order" {
@@ -362,11 +362,54 @@ func TestIngestGate_OwnerOperatorDeviceHoldIsIgnored(t *testing.T) {
 		t.Fatalf("late fix must be stored as the owner operator's position, got %+v", kept)
 	}
 
-	if r := h.send(IngestLocationCommand{IMEI: "222"}); r.SkipReason != SkipTenantSuspended {
-		t.Fatalf("enterprise holds are unchanged, got %+v", r)
+	if r := h.send(IngestLocationCommand{IMEI: "222"}); r.SkipReason != SkipDeviceSuspended {
+		t.Fatalf("an owner operator's held device must be refused, got %+v", r)
 	}
 	if len(store.samples) != 2 {
-		t.Fatal("a held enterprise sample must not be stored")
+		t.Fatal("a held sample must not be stored")
+	}
+}
+
+func TestIngestGate_UnlicensedTenantIsRefusedExceptDevicesBeingFitted(t *testing.T) {
+	h := newGateHarness()
+	store := &fakeTelemetryStore{}
+	h.ingest.telemetryStore = store
+	for _, id := range []DeviceIdentity{
+		{IMEI: "111", TenantID: "oo", DeviceID: "d1"},
+		{IMEI: "222", TenantID: "oo", DeviceID: "d2"},
+		{IMEI: "333", TenantID: "ent", DeviceID: "d3"},
+		{IMEI: "444", TenantID: "paid", DeviceID: "d4"},
+	} {
+		_ = h.resolver.Upsert(id)
+	}
+	snapshot := snapshotOf(nil, nil)
+	snapshot.OwnerOperators = map[string]struct{}{"oo": {}}
+	snapshot.Unlicensed = map[string]struct{}{"oo": {}, "ent": {}}
+	snapshot.InstallingIMEIs = map[string]struct{}{"222": {}}
+	h.reload(snapshot)
+
+	for _, imei := range []string{"111", "333"} {
+		if r := h.send(IngestLocationCommand{IMEI: imei}); r.SkipReason != SkipTenantUnlicensed {
+			t.Fatalf("%s: an unpaid tenant must be refused, got %+v", imei, r)
+		}
+	}
+	if h.metrics.blocked[SkipTenantUnlicensed] != 2 {
+		t.Fatalf("blocked counter, got %v", h.metrics.blocked)
+	}
+	if r := h.send(IngestLocationCommand{IMEI: "222"}); !r.Published {
+		t.Fatalf("a device on an open installation job must report, got %+v", r)
+	}
+	if r := h.send(IngestLocationCommand{IMEI: "444"}); !r.Published {
+		t.Fatalf("a licensed tenant must report, got %+v", r)
+	}
+	if len(store.samples) != 2 {
+		t.Fatalf("only the fitted and licensed samples are stored, got %d", len(store.samples))
+	}
+
+	snapshot.Unlicensed = map[string]struct{}{}
+	h.reload(snapshot)
+	if r := h.send(IngestLocationCommand{IMEI: "111"}); !r.Published {
+		t.Fatalf("paying reopens ingest on the next reload, got %+v", r)
 	}
 }
 

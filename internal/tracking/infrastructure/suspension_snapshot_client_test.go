@@ -23,7 +23,7 @@ func snapshotCaller(t *testing.T) *identity.Caller {
 
 func TestSuspensionSnapshotClient_LoadsTenantsAndPagedDevices(t *testing.T) {
 	auth := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = fmt.Fprint(w, `{"data":{"tenants":[{"tenantId":"t1"},{"tenantId":"t2"}]}}`)
+		_, _ = fmt.Fprint(w, `{"data":{"tenants":[{"tenantId":"t1"},{"tenantId":"t2"}],"ownerOperatorTenants":["oo"],"unlicensedTenants":["oo"," "],"installingImeis":["555"]}}`)
 	}))
 	defer auth.Close()
 	fleet := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -43,7 +43,8 @@ func TestSuspensionSnapshotClient_LoadsTenantsAndPagedDevices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(snapshot.Tenants) != 2 || len(snapshot.IMEIs) != 2 {
+	if len(snapshot.Tenants) != 2 || len(snapshot.IMEIs) != 2 || len(snapshot.OwnerOperators) != 1 ||
+		len(snapshot.Unlicensed) != 1 || len(snapshot.InstallingIMEIs) != 1 {
 		t.Fatalf("got %+v", snapshot)
 	}
 }

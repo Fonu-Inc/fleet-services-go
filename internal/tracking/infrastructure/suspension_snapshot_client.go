@@ -32,7 +32,7 @@ func NewSuspensionSnapshotClient(authURL, fleetURL string, caller *identity.Call
 }
 
 func (c *SuspensionSnapshotClient) Load(ctx context.Context) (application.SuspensionSnapshot, error) {
-	tenants, owners, err := c.loadTenants(ctx)
+	tenants, err := c.loadTenants(ctx)
 	if err != nil {
 		return application.SuspensionSnapshot{}, fmt.Errorf("suspended tenants: %w", err)
 	}
@@ -40,28 +40,32 @@ func (c *SuspensionSnapshotClient) Load(ctx context.Context) (application.Suspen
 	if err != nil {
 		return application.SuspensionSnapshot{}, fmt.Errorf("suspended devices: %w", err)
 	}
-	return application.SuspensionSnapshot{Tenants: tenants, IMEIs: imeis, OwnerOperators: owners}, nil
+	tenants.IMEIs = imeis
+	return tenants, nil
 }
 
-func (c *SuspensionSnapshotClient) loadTenants(ctx context.Context) (tenants, owners map[string]struct{}, err error) {
+func (c *SuspensionSnapshotClient) loadTenants(ctx context.Context) (application.SuspensionSnapshot, error) {
 	var page struct {
 		Tenants []struct {
 			TenantID string `json:"tenantId"`
 		} `json:"tenants"`
 		OwnerOperatorTenants []string `json:"ownerOperatorTenants"`
+		UnlicensedTenants    []string `json:"unlicensedTenants"`
+		InstallingIMEIs      []string `json:"installingImeis"`
 	}
 	if err := c.getter.get(ctx, c.authURL+"/auth/internal/suspensions", "auth", &page); err != nil {
-		return nil, nil, err
+		return application.SuspensionSnapshot{}, err
 	}
-	tenants = make(map[string]struct{}, len(page.Tenants))
+	tenants := make(map[string]struct{}, len(page.Tenants))
 	for _, tenant := range page.Tenants {
 		addTrimmed(tenants, tenant.TenantID)
 	}
-	owners = make(map[string]struct{}, len(page.OwnerOperatorTenants))
-	for _, id := range page.OwnerOperatorTenants {
-		addTrimmed(owners, id)
-	}
-	return tenants, owners, nil
+	return application.SuspensionSnapshot{
+		Tenants:         tenants,
+		OwnerOperators:  trimmedSet(page.OwnerOperatorTenants),
+		Unlicensed:      trimmedSet(page.UnlicensedTenants),
+		InstallingIMEIs: trimmedSet(page.InstallingIMEIs),
+	}, nil
 }
 
 func (c *SuspensionSnapshotClient) loadDevices(ctx context.Context) (map[string]struct{}, error) {
@@ -87,6 +91,14 @@ func (c *SuspensionSnapshotClient) loadDevices(ctx context.Context) (map[string]
 		cursor = *page.NextCursor
 	}
 	return nil, fmt.Errorf("more than %d pages", snapshotMaxPages)
+}
+
+func trimmedSet(values []string) map[string]struct{} {
+	set := make(map[string]struct{}, len(values))
+	for _, value := range values {
+		addTrimmed(set, value)
+	}
+	return set
 }
 
 func addTrimmed(set map[string]struct{}, value string) {

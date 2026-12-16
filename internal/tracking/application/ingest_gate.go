@@ -8,20 +8,23 @@ import (
 )
 
 const (
-	SkipTenantSuspended = "tenant_suspended"
-	SkipDeviceSuspended = "device_suspended"
-	SkipUnknownDevice   = "unknown_device"
-	SkipBlocked         = "blocked"
+	SkipTenantSuspended  = "tenant_suspended"
+	SkipTenantUnlicensed = "tenant_unlicensed"
+	SkipDeviceSuspended  = "device_suspended"
+	SkipUnknownDevice    = "unknown_device"
+	SkipBlocked          = "blocked"
 
 	blockedLogEvery = 5 * time.Minute
 	seenWriteEvery  = time.Minute
 )
 
 type SuspensionSnapshot struct {
-	Tenants map[string]struct{}
-	IMEIs   map[string]struct{}
-	// OwnerOperators are tenants whose device holds are ignored; a suspended tenant is still refused.
+	Tenants        map[string]struct{}
+	IMEIs          map[string]struct{}
 	OwnerOperators map[string]struct{}
+	// Unlicensed tenants have no paid licence in date; only their InstallingIMEIs get through.
+	Unlicensed      map[string]struct{}
+	InstallingIMEIs map[string]struct{}
 }
 
 type GateMetrics interface {
@@ -49,6 +52,8 @@ type IngestGate struct {
 	tenants map[string]struct{}
 	imeis   map[string]struct{}
 	owners  map[string]struct{}
+	unpaid  map[string]struct{}
+	fitting map[string]struct{}
 	marks   []tenantMark
 	loaded  bool
 
@@ -66,6 +71,8 @@ func NewIngestGate(seen SuspendedSeenStore, metrics GateMetrics, clock Clock, lo
 		tenants:   map[string]struct{}{},
 		imeis:     map[string]struct{}{},
 		owners:    map[string]struct{}{},
+		unpaid:    map[string]struct{}{},
+		fitting:   map[string]struct{}{},
 		stats:     newGateStats(clock.Now()),
 		logLimit:  newRateLimiter(blockedLogEvery),
 		seenLimit: newRateLimiter(seenWriteEvery),
@@ -111,6 +118,8 @@ func (g *IngestGate) Replace(snapshot SuspensionSnapshot, startedAt time.Time) {
 	g.tenants = copySet(snapshot.Tenants)
 	g.imeis = copySet(snapshot.IMEIs)
 	g.owners = copySet(snapshot.OwnerOperators)
+	g.unpaid = copySet(snapshot.Unlicensed)
+	g.fitting = copySet(snapshot.InstallingIMEIs)
 	kept := g.marks[:0]
 	for _, mark := range g.marks {
 		if mark.at.Before(startedAt) {
@@ -167,8 +176,10 @@ func (g *IngestGate) decide(tenantID string, identity *DeviceIdentity, imei stri
 	if _, blocked := g.tenants[tenantID]; blocked {
 		return SkipTenantSuspended
 	}
-	if _, owner := g.owners[tenantID]; owner {
-		return ""
+	if _, unpaid := g.unpaid[tenantID]; unpaid {
+		if _, fitting := g.fitting[imei]; !fitting {
+			return SkipTenantUnlicensed
+		}
 	}
 	if imei == "" {
 		return ""
