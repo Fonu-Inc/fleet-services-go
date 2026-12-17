@@ -482,3 +482,18 @@ func TestSupportTicketPushNeedsTheReporterAndSkipsTheirOwnChange(t *testing.T) {
 		t.Fatalf("expected no pushes, got %+v", h.provider.sent)
 	}
 }
+
+func TestDeviceInsightsPushOpensThatDaysSummary(t *testing.T) {
+	h := newPushHarness([]PushRecipient{{ID: "u1", Role: "ENTERPRISE_ADMIN"}}, stubScope{wholeTenant: true})
+	event := envelope("e1", "device.insights.ready", map[string]any{"digest_id": "dig-1", "day": "2026-12-16", "body": "1 of 1 trackers online"})
+	if err := h.fanout.HandleDeviceInsights(context.Background(), event); err != nil {
+		t.Fatal(err)
+	}
+	if len(h.provider.sent) != 1 {
+		t.Fatalf("want one push, got %d", len(h.provider.sent))
+	}
+	got := h.provider.sent[0].message
+	if got.Kind != domain.PushKindDeviceDigest || got.ID != "dig-1" || got.Link != "/device-insights?day=2026-12-16" {
+		t.Fatalf("unexpected push %+v", got)
+	}
+}

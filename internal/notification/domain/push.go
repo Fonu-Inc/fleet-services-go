@@ -52,4 +52,5 @@ type PushMessage struct {
 	CollapseKey string `json:"collapseKey"`
 	Category    string `json:"category"`
 	DeliveryID  string `json:"deliveryId,omitempty"`
+	Link        string `json:"link,omitempty"`
 }

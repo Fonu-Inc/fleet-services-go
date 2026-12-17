@@ -248,13 +248,17 @@ func fcmMessage(token string, message domain.PushMessage) map[string]any {
 		"collapse_key": collapse,
 		"priority":     "HIGH",
 	}
+	data := map[string]string{"kind": message.Kind, "id": message.ID}
+	if message.Link != "" {
+		data["link"] = message.Link
+	}
 	if message.Category == "digest" {
 		android["notification"] = map[string]string{"tag": collapse}
 	}
 	return map[string]any{
 		"token":        token,
 		"notification": map[string]string{"title": message.Title, "body": message.Body},
-		"data":         map[string]string{"kind": message.Kind, "id": message.ID},
+		"data":         data,
 		"android":      android,
 		"apns": map[string]any{
 			"headers": map[string]string{"apns-collapse-id": collapse, "apns-priority": "10"},

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/truckmoov/services-go/internal/notification/domain"
@@ -270,19 +271,25 @@ func (f *PushFanout) HandleDeviceInsights(ctx context.Context, envelope eventbus
 	if title == "" {
 		title = "Today's device insights"
 	}
+	day := dataString(envelope, "day")
+	link := dataString(envelope, "link")
+	if link == "" && day != "" {
+		link = "/device-insights?day=" + url.QueryEscape(day)
+	}
 	return f.deliver(ctx, pushEvent{
 		tenantID:    envelope.TenantID,
 		eventID:     envelope.ID,
 		audience:    audienceAccount,
 		permission:  "tenant.alerts.read",
 		preference:  "deviceInsights",
-		coalesceKey: "device-insights:" + dataString(envelope, "day"),
+		coalesceKey: "device-insights:" + day,
 		message: domain.PushMessage{
 			Title:    title,
 			Body:     truncate(dataString(envelope, "body"), 140),
 			Kind:     domain.PushKindDeviceDigest,
 			ID:       digestID,
 			Category: "device_insights",
+			Link:     link,
 		},
 	})
 }

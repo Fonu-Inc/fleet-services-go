@@ -148,6 +148,14 @@ func TestFCMProviderSendsTheContractPayloadToEveryDevice(t *testing.T) {
 	}
 }
 
+func TestFCMProviderSendsTheLinkWhenSet(t *testing.T) {
+	message := fcmMessage("tok", domain.PushMessage{Kind: domain.PushKindDeviceDigest, ID: "dig-1", Link: "/device-insights?day=2026-12-16"})
+	data := message["data"].(map[string]string)
+	if data["link"] != "/device-insights?day=2026-12-16" || data["kind"] != domain.PushKindDeviceDigest || data["id"] != "dig-1" {
+		t.Fatalf("link missing from data: %v", data)
+	}
+}
+
 func TestFCMProviderCachesTheAccessTokenUntilNearExpiry(t *testing.T) {
 	f := newFakeFCM(t)
 	provider := newTestFCMProvider(t, f, &memoryPushDevices{tokens: []string{"tok"}})
