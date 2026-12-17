@@ -11,6 +11,8 @@ import (
 type TripPlace struct {
 	Lat float64 `json:"lat"`
 	Lng float64 `json:"lng"`
+	// Place is the nearest named street and state, once looked up.
+	Place *string `json:"place,omitempty"`
 }
 
 // VehicleTrip is one journey worked out from a vehicle's fixes, with the same
@@ -67,6 +69,7 @@ func (u *VehicleTraceUseCase) Trips(ctx context.Context, tenantID string, vehicl
 		}
 		out.Trips = append(out.Trips, FindTrips(vehicleID, points, now)...)
 	}
+	u.namePlaces(ctx, out.Trips)
 	return out, nil
 }
 

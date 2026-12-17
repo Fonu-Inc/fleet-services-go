@@ -31,6 +31,8 @@ import (
 const (
 	identityWarmupTimeout = 30 * time.Second
 	identityRefreshEvery  = 30 * time.Minute
+	placeLookupTimeout    = 5 * time.Second
+	placeSweepIdle        = 5 * time.Second
 )
 
 func fatal(log *slog.Logger, event string, err error) {
@@ -131,6 +133,10 @@ func main() {
 		roadMatch := newRoadMatchService(cfg, historyStore, eventPublisher, clock, idGenerator, log).
 			WithMetrics(infrastructure.NewPrometheusRoadMatchMetrics(gateMetrics.Registry()))
 		ingestLocation.WithRoadMatching(roadMatch)
+	}
+	if stores.places != nil {
+		locator := infrastructure.NewValhallaPlaceLocator(valhalla.NewClient(cfg.ValhallaURL, &http.Client{Timeout: placeLookupTimeout}))
+		go application.NewPlaceNameSweep(stores.places, locator, log).Run(ctx, placeSweepIdle)
 	}
 	publishAlert := application.NewPublishAlertUseCase(eventPublisher, clock, idGenerator, cfg.DefaultTenant)
 

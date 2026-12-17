@@ -35,6 +35,8 @@ ALTER TABLE telemetry_samples ADD COLUMN IF NOT EXISTS iccid TEXT NOT NULL DEFAU
 ALTER TABLE telemetry_samples ADD COLUMN IF NOT EXISTS alarm TEXT NOT NULL DEFAULT '';
 ALTER TABLE telemetry_samples ADD COLUMN IF NOT EXISTS no_fix BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE telemetry_samples ADD COLUMN IF NOT EXISTS satellites DOUBLE PRECISION NULL;
+ALTER TABLE telemetry_samples ADD COLUMN IF NOT EXISTS distance_m DOUBLE PRECISION NULL;
+ALTER TABLE telemetry_samples ADD COLUMN IF NOT EXISTS external_power BOOLEAN NULL;
 
 CREATE INDEX IF NOT EXISTS idx_telemetry_device_time
     ON telemetry_samples (tenant_id, device_id, observed_at DESC);

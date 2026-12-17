@@ -19,6 +19,7 @@ type telemetryStores struct {
 	trace      *application.VehicleTraceUseCase
 	tracks     application.VehicleTracksReader
 	quarantine application.QuarantineStore
+	places     application.PlaceNameStore
 	close      func()
 }
 
@@ -44,7 +45,8 @@ func openTimescale(ctx context.Context, cfg config.Config, clock application.Clo
 
 	repo := infrastructure.NewTimescaleTelemetryRepository(db, log, cfg.TelemetryRetentionDays)
 	quarantineRepo := infrastructure.NewPostgresQuarantineRepository(db)
-	repoReady := false
+	placeRepo := infrastructure.NewPostgresPlaceNameRepository(db)
+	repoReady, placesReady := false, false
 	ensureSchema := func(ctx context.Context) {
 		if err := repo.EnsureSchema(ctx); err != nil {
 			log.Warn("timescale_schema_failed", "error", err.Error())
@@ -55,6 +57,11 @@ func openTimescale(ctx context.Context, cfg config.Config, clock application.Clo
 			log.Warn("quarantine_schema_failed", "error", err.Error(), "detail", "unknown devices are listed from memory only")
 		} else {
 			stores.quarantine = quarantineRepo
+		}
+		if err := placeRepo.EnsureSchema(ctx); err != nil {
+			log.Warn("place_names_schema_failed", "error", err.Error(), "detail", "trip ends show coordinates only")
+		} else {
+			placesReady = true
 		}
 	}
 
@@ -83,6 +90,10 @@ func openTimescale(ctx context.Context, cfg config.Config, clock application.Clo
 		stores.telemetry = infrastructure.NewAsyncTelemetryStore(repo, cfg.TelemetryAsyncInflight, log)
 		stores.tripStats = application.NewTripStatsUseCase(repo, clock)
 		stores.trace = application.NewVehicleTraceUseCase(repo, repo).WithPlayback(repo)
+		if placesReady {
+			stores.places = placeRepo
+			stores.trace.WithPlaceNames(placeRepo, log)
+		}
 		stores.tracks = repo
 		log.Info("telemetry_store_ready")
 	}

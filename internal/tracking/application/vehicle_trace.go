@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"strings"
 	"time"
@@ -116,6 +117,8 @@ type VehicleTraceUseCase struct {
 	store    VehicleTraceStore
 	state    VehicleStateStore
 	playback VehiclePlaybackStore
+	places   PlaceNameStore
+	log      *slog.Logger
 }
 
 func NewVehicleTraceUseCase(store VehicleTraceStore, state VehicleStateStore) *VehicleTraceUseCase {

@@ -84,19 +84,23 @@ func (c *Client) TraceAttributes(ctx context.Context, trace []TracePoint) (Trace
 }
 
 func (c *Client) traceAttributes(ctx context.Context, request map[string]any, out any) error {
+	return c.post(ctx, "trace_attributes", request, out)
+}
+
+func (c *Client) post(ctx context.Context, action string, request any, out any) error {
 	body, err := json.Marshal(request)
 	if err != nil {
-		return fmt.Errorf("marshal trace_attributes request: %w", err)
+		return fmt.Errorf("marshal %s request: %w", action, err)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/trace_attributes", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/"+action, bytes.NewReader(body))
 	if err != nil {
-		return fmt.Errorf("create trace_attributes request: %w", err)
+		return fmt.Errorf("create %s request: %w", action, err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("call valhalla trace_attributes: %w", err)
+		return fmt.Errorf("call valhalla %s: %w", action, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode >= 400 && resp.StatusCode < 500 {
@@ -104,10 +108,10 @@ func (c *Client) traceAttributes(ctx context.Context, request map[string]any, ou
 		return fmt.Errorf("%w: status %s", ErrNoMatch, resp.Status)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("valhalla trace_attributes returned status %s", resp.Status)
+		return fmt.Errorf("valhalla %s returned status %s", action, resp.Status)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
-		return fmt.Errorf("decode trace_attributes response: %w", err)
+		return fmt.Errorf("decode %s response: %w", action, err)
 	}
 	return nil
 }
