@@ -340,7 +340,7 @@ func TestIngestGate_OwnerOperatorDeviceHoldApplies(t *testing.T) {
 	const imei = "359779090012345"
 	h := newGateHarness()
 	store := &fakeTelemetryStore{}
-	h.ingest.telemetryStore = store
+	h.ingest.UseTelemetryStore(store)
 	_ = h.resolver.Upsert(DeviceIdentity{IMEI: imei, TenantID: "oo", VehicleUUID: "v1", DeviceID: "d1"})
 	_ = h.resolver.Upsert(DeviceIdentity{IMEI: "222", TenantID: "oo", DeviceID: "d2", Suspended: true})
 	snapshot := snapshotOf(nil, []string{"222"})
@@ -373,7 +373,7 @@ func TestIngestGate_OwnerOperatorDeviceHoldApplies(t *testing.T) {
 func TestIngestGate_UnlicensedTenantIsRefusedExceptDevicesBeingFitted(t *testing.T) {
 	h := newGateHarness()
 	store := &fakeTelemetryStore{}
-	h.ingest.telemetryStore = store
+	h.ingest.UseTelemetryStore(store)
 	for _, id := range []DeviceIdentity{
 		{IMEI: "111", TenantID: "oo", DeviceID: "d1"},
 		{IMEI: "222", TenantID: "oo", DeviceID: "d2"},
@@ -417,7 +417,7 @@ func TestIngestGate_SuspendedOwnerOperatorIsRefused(t *testing.T) {
 	const imei = "359779090012345"
 	h := newGateHarness()
 	store := &fakeTelemetryStore{}
-	h.ingest.telemetryStore = store
+	h.ingest.UseTelemetryStore(store)
 	_ = h.resolver.Upsert(DeviceIdentity{IMEI: imei, TenantID: "oo", VehicleUUID: "v1", DeviceID: "d1"})
 	snapshot := snapshotOf([]string{"oo"}, nil)
 	snapshot.OwnerOperators = map[string]struct{}{"oo": {}}
@@ -434,7 +434,7 @@ func TestIngestGate_SuspendedOwnerOperatorIsRefused(t *testing.T) {
 func TestIngest_UnknownIMEIIsKeptUnmapped(t *testing.T) {
 	h := newGateHarness()
 	store := &fakeTelemetryStore{}
-	h.ingest.telemetryStore = store
+	h.ingest.UseTelemetryStore(store)
 	h.gate.Replace(snapshotOf(nil, nil), h.clock.now)
 
 	if r := h.send(IngestLocationCommand{IMEI: "999"}); r.SkipReason != SkipUnknownDevice {

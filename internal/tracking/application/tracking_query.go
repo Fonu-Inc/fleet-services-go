@@ -9,7 +9,7 @@ import (
 type TrackingQueryUseCase struct {
 	latestReader  LatestLocationReader
 	historyRepo   LocationHistoryRepository
-	tracks        VehicleTracksReader
+	tracks        swap[VehicleTracksReader]
 	defaultTenant string
 }
 
@@ -18,7 +18,7 @@ type VehicleTracksReader interface {
 }
 
 func (u *TrackingQueryUseCase) UseRecordedTracks(tracks VehicleTracksReader) {
-	u.tracks = tracks
+	u.tracks.set(tracks)
 }
 
 func NewTrackingQueryUseCase(
@@ -64,8 +64,8 @@ func (u *TrackingQueryUseCase) VehicleHistory(_ context.Context, tenantID, vehic
 // VehicleHistorySince falls back to the capped live trail without recorded tracks, so a busy tracker's trail can start later.
 func (u *TrackingQueryUseCase) VehicleHistorySince(ctx context.Context, tenantID string, vehicleIDs []string, since time.Time) (map[string][]LatestLocation, error) {
 	resolvedTenant := u.resolveTenant(tenantID)
-	if u.tracks != nil {
-		return u.recordedTrails(ctx, resolvedTenant, vehicleIDs, since)
+	if reader := u.tracks.get(); reader != nil {
+		return u.recordedTrails(ctx, reader, resolvedTenant, vehicleIDs, since)
 	}
 	trails := make(map[string][]LatestLocation, len(vehicleIDs))
 	for _, vehicleID := range vehicleIDs {
@@ -95,14 +95,14 @@ func (u *TrackingQueryUseCase) resolveTenant(tenantID string) string {
 	return u.defaultTenant
 }
 
-func (u *TrackingQueryUseCase) recordedTrails(ctx context.Context, tenantID string, vehicleIDs []string, since time.Time) (map[string][]LatestLocation, error) {
+func (u *TrackingQueryUseCase) recordedTrails(ctx context.Context, reader VehicleTracksReader, tenantID string, vehicleIDs []string, since time.Time) (map[string][]LatestLocation, error) {
 	clean := make([]string, 0, len(vehicleIDs))
 	for _, id := range vehicleIDs {
 		if id = strings.TrimSpace(id); id != "" {
 			clean = append(clean, id)
 		}
 	}
-	tracks, err := u.tracks.VehicleTracks(ctx, tenantID, clean, since)
+	tracks, err := reader.VehicleTracks(ctx, tenantID, clean, since)
 	if err != nil {
 		return nil, err
 	}

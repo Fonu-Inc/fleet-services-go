@@ -24,9 +24,9 @@ type Handler struct {
 	ingestLocationUseCase       *application.IngestLocationUseCase
 	publishAlertUseCase         *application.PublishAlertUseCase
 	trackingQueryUseCase        *application.TrackingQueryUseCase
-	deviceTelemetryQueryUseCase *application.DeviceTelemetryQueryUseCase
-	tripStats                   *application.TripStatsUseCase
-	vehicleTrace                *application.VehicleTraceUseCase
+	deviceTelemetryQueryUseCase atomic.Pointer[application.DeviceTelemetryQueryUseCase]
+	tripStats                   atomic.Pointer[application.TripStatsUseCase]
+	vehicleTrace                atomic.Pointer[application.VehicleTraceUseCase]
 	gpsAPIKey                   string
 	activityPublisher           activityPublisher
 	wsBridge                    *trackingws.Bridge
@@ -47,15 +47,21 @@ func NewHandler(
 	userTokens *identity.UserTokenVerifier,
 	ap activityPublisher,
 ) *Handler {
-	return &Handler{
-		ingestLocationUseCase:       ingestLocationUseCase,
-		publishAlertUseCase:         publishAlertUseCase,
-		trackingQueryUseCase:        trackingQueryUseCase,
-		deviceTelemetryQueryUseCase: deviceTelemetryQueryUseCase,
-		gpsAPIKey:                   gpsAPIKey,
-		activityPublisher:           ap,
-		wsBridge:                    trackingws.NewBridge(ingestLocationUseCase, publishAlertUseCase, userTokens),
+	h := &Handler{
+		ingestLocationUseCase: ingestLocationUseCase,
+		publishAlertUseCase:   publishAlertUseCase,
+		trackingQueryUseCase:  trackingQueryUseCase,
+		gpsAPIKey:             gpsAPIKey,
+		activityPublisher:     ap,
+		wsBridge:              trackingws.NewBridge(ingestLocationUseCase, publishAlertUseCase, userTokens),
 	}
+	return h.WithDeviceTelemetryQuery(deviceTelemetryQueryUseCase)
+}
+
+// The telemetry With* setters are safe to call while serving, so Timescale can be wired in once it is reachable.
+func (h *Handler) WithDeviceTelemetryQuery(query *application.DeviceTelemetryQueryUseCase) *Handler {
+	h.deviceTelemetryQueryUseCase.Store(query)
+	return h
 }
 
 func (h *Handler) WithQuarantine(quarantine *application.Quarantine) *Handler {
@@ -70,12 +76,12 @@ func (h *Handler) WithOpenIngest(allow bool) *Handler {
 }
 
 func (h *Handler) WithVehicleTrace(trace *application.VehicleTraceUseCase) *Handler {
-	h.vehicleTrace = trace
+	h.vehicleTrace.Store(trace)
 	return h
 }
 
 func (h *Handler) WithTripStats(tripStats *application.TripStatsUseCase) *Handler {
-	h.tripStats = tripStats
+	h.tripStats.Store(tripStats)
 	return h
 }
 

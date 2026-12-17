@@ -67,7 +67,7 @@ type hourWindow struct {
 // Quarantine records senders whose IMEI nobody registered, batched per IMEI
 // so a chatty unknown device costs one upsert per flush window.
 type Quarantine struct {
-	store   QuarantineStore
+	store   swap[QuarantineStore]
 	clock   Clock
 	alerter QuarantineAlerter
 	log     *slog.Logger
@@ -78,13 +78,20 @@ type Quarantine struct {
 }
 
 func NewQuarantine(store QuarantineStore, clock Clock) *Quarantine {
-	return &Quarantine{
-		store:   store,
+	q := &Quarantine{
 		clock:   clock,
 		pending: map[string]*pendingQuarantine{},
 		hourly:  map[string]*hourWindow{},
 		blocked: map[string]struct{}{},
 	}
+	q.store.set(store)
+	return q
+}
+
+// UseStore swaps the store in, e.g. Postgres once Timescale is reachable, and reloads the block list from it.
+func (q *Quarantine) UseStore(ctx context.Context, store QuarantineStore) {
+	q.store.set(store)
+	q.reloadLogged(ctx)
 }
 
 func (q *Quarantine) WithAlerter(alerter QuarantineAlerter) *Quarantine {
@@ -99,7 +106,7 @@ func (q *Quarantine) WithLogger(log *slog.Logger) *Quarantine {
 
 func (q *Quarantine) Observe(ctx context.Context, imei string) {
 	imei = strings.TrimSpace(imei)
-	if q == nil || q.store == nil || imei == "" || len(imei) > quarantineMaxIMEILen {
+	if q == nil || q.store.get() == nil || imei == "" || len(imei) > quarantineMaxIMEILen {
 		return
 	}
 	now := q.clock.Now()
@@ -110,7 +117,7 @@ func (q *Quarantine) Observe(ctx context.Context, imei string) {
 	if !due {
 		return
 	}
-	if err := q.store.Record(ctx, imei, count, now); err != nil {
+	if err := q.store.get().Record(ctx, imei, count, now); err != nil {
 		q.giveBack(imei, count)
 		q.warn("quarantine_record_failed", imei, err)
 	}
@@ -177,10 +184,10 @@ func (q *Quarantine) giveBack(imei string, count int) {
 }
 
 func (q *Quarantine) List(ctx context.Context) ([]QuarantinedDevice, error) {
-	if q == nil || q.store == nil {
+	if q == nil || q.store.get() == nil {
 		return []QuarantinedDevice{}, nil
 	}
-	devices, err := q.store.List(ctx, QuarantineListLimit)
+	devices, err := q.store.get().List(ctx, QuarantineListLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -192,7 +199,7 @@ func (q *Quarantine) List(ctx context.Context) ([]QuarantinedDevice, error) {
 
 func (q *Quarantine) Clear(ctx context.Context, imei string) {
 	imei = strings.TrimSpace(imei)
-	if q == nil || q.store == nil || imei == "" {
+	if q == nil || q.store.get() == nil || imei == "" {
 		return
 	}
 	q.mu.Lock()
@@ -200,7 +207,7 @@ func (q *Quarantine) Clear(ctx context.Context, imei string) {
 	delete(q.hourly, imei)
 	delete(q.blocked, imei)
 	q.mu.Unlock()
-	if err := q.store.Remove(ctx, imei); err != nil {
+	if err := q.store.get().Remove(ctx, imei); err != nil {
 		q.warn("quarantine_clear_failed", imei, err)
 	}
 }
@@ -239,10 +246,10 @@ func (q *Quarantine) Unblock(ctx context.Context, imei string) error {
 
 func (q *Quarantine) setStatus(ctx context.Context, imei, status string) error {
 	imei = strings.TrimSpace(imei)
-	if q == nil || q.store == nil || imei == "" || len(imei) > quarantineMaxIMEILen {
+	if q == nil || q.store.get() == nil || imei == "" || len(imei) > quarantineMaxIMEILen {
 		return ErrQuarantineNotFound
 	}
-	if err := q.store.SetStatus(ctx, imei, status, q.clock.Now()); err != nil {
+	if err := q.store.get().SetStatus(ctx, imei, status, q.clock.Now()); err != nil {
 		return err
 	}
 	q.mu.Lock()
@@ -256,10 +263,10 @@ func (q *Quarantine) setStatus(ctx context.Context, imei, status string) error {
 }
 
 func (q *Quarantine) Reload(ctx context.Context) error {
-	if q == nil || q.store == nil {
+	if q == nil || q.store.get() == nil {
 		return nil
 	}
-	imeis, err := q.store.BlockedIMEIs(ctx)
+	imeis, err := q.store.get().BlockedIMEIs(ctx)
 	if err != nil {
 		return err
 	}
@@ -275,14 +282,14 @@ func (q *Quarantine) Reload(ctx context.Context) error {
 
 // Prune keeps blocked rows, since deleting one would lift the block.
 func (q *Quarantine) Prune(ctx context.Context) (int, error) {
-	if q == nil || q.store == nil {
+	if q == nil || q.store.get() == nil {
 		return 0, nil
 	}
-	return q.store.Prune(ctx, q.clock.Now().Add(-QuarantineRetention))
+	return q.store.get().Prune(ctx, q.clock.Now().Add(-QuarantineRetention))
 }
 
 func (q *Quarantine) Run(ctx context.Context) {
-	if q == nil || q.store == nil {
+	if q == nil || q.store.get() == nil {
 		return
 	}
 	q.reloadLogged(ctx)

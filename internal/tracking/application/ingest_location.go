@@ -73,7 +73,7 @@ type IngestLocationUseCase struct {
 	historyStore   LocationHistoryRepository
 	telemetry      TelemetryConfig
 	resolver       IMEIResolver
-	telemetryStore TelemetryStore
+	telemetryStore swap[TelemetryStore]
 	gate           *IngestGate
 	rate           *MessageRate
 	quarantine     *Quarantine
@@ -95,17 +95,22 @@ func NewIngestLocationUseCase(
 	resolver IMEIResolver,
 	telemetryStore TelemetryStore,
 ) *IngestLocationUseCase {
-	return &IngestLocationUseCase{
-		publisher:      publisher,
-		locationStore:  locationStore,
-		clock:          clock,
-		idGenerator:    idGenerator,
-		defaultTenant:  defaultTenant,
-		historyStore:   historyStore,
-		telemetry:      telemetry,
-		resolver:       resolver,
-		telemetryStore: telemetryStore,
+	u := &IngestLocationUseCase{
+		publisher:     publisher,
+		locationStore: locationStore,
+		clock:         clock,
+		idGenerator:   idGenerator,
+		defaultTenant: defaultTenant,
+		historyStore:  historyStore,
+		telemetry:     telemetry,
+		resolver:      resolver,
 	}
+	u.UseTelemetryStore(telemetryStore)
+	return u
+}
+
+func (u *IngestLocationUseCase) UseTelemetryStore(store TelemetryStore) {
+	u.telemetryStore.set(store)
 }
 
 func (u *IngestLocationUseCase) WithGate(gate *IngestGate) *IngestLocationUseCase {

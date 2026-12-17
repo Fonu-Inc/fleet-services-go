@@ -99,7 +99,7 @@ func main() {
 	identityResolver := application.NewReadThroughResolver(imeiResolver, identitySource, gate, clock, identityMetrics, log)
 	identitySync := application.NewIdentitySync(identitySource, imeiResolver, gate, warmup, identityMetrics, log)
 
-	quarantine := application.NewQuarantine(stores.quarantine, clock).
+	quarantine := application.NewQuarantine(infrastructure.NewInMemoryQuarantineRepository(), clock).
 		WithAlerter(infrastructure.NewQuarantineAlerter(bus, log)).WithLogger(log)
 	go quarantine.Run(ctx)
 
@@ -127,35 +127,38 @@ func main() {
 		historyStore,
 		application.TelemetryConfig{MaxAccuracyM: cfg.MaxAccuracyM, MaxSpeedKPH: cfg.MaxSpeedKPH},
 		identityResolver,
-		stores.telemetry,
+		nil,
 	).WithGate(gate).WithMessageRate(messageRate).WithQuarantine(quarantine).WithWarmup(warmup).WithIdentityMetrics(identityMetrics)
 	if cfg.RoadMatchEnabled {
 		roadMatch := newRoadMatchService(cfg, historyStore, eventPublisher, clock, idGenerator, log).
 			WithMetrics(infrastructure.NewPrometheusRoadMatchMetrics(gateMetrics.Registry()))
 		ingestLocation.WithRoadMatching(roadMatch)
 	}
-	if stores.places != nil {
-		locator := infrastructure.NewValhallaPlaceLocator(valhalla.NewClient(cfg.ValhallaURL, &http.Client{Timeout: placeLookupTimeout}))
-		go application.NewPlaceNameSweep(stores.places, locator, log).Run(ctx, placeSweepIdle)
-	}
+	stores.onReady(func(ready telemetryStores) {
+		if ready.places != nil {
+			locator := infrastructure.NewValhallaPlaceLocator(valhalla.NewClient(cfg.ValhallaURL, &http.Client{Timeout: placeLookupTimeout}))
+			go application.NewPlaceNameSweep(ready.places, locator, log).Run(ctx, placeSweepIdle)
+		}
+	})
 	publishAlert := application.NewPublishAlertUseCase(eventPublisher, clock, idGenerator, cfg.DefaultTenant)
 
 	trackingQuery := application.NewTrackingQueryUseCase(latestLocationStore, historyStore, cfg.DefaultTenant)
-	if stores.tracks != nil {
-		trackingQuery.UseRecordedTracks(stores.tracks)
-	}
-
-	// Left nil without Timescale so device-detail endpoints answer 503 rather than an empty 200.
-	var deviceTelemetryQuery *application.DeviceTelemetryQueryUseCase
-	if stores.telemetry != nil {
-		deviceTelemetryQuery = application.NewDeviceTelemetryQueryUseCase(stores.telemetry, clock, cfg.StatusTimeoutSeconds, simResolver)
-	}
 
 	openIngest := os.Getenv("ALLOW_UNAUTHENTICATED_INGEST") == "true"
 	warnIfIngestUnguarded(cfg, openIngest, log)
-	handler := trackinghttp.NewHandler(ingestLocation, publishAlert, trackingQuery, deviceTelemetryQuery, cfg.GPSAPIKey, userTokens, activitylog.NewPublisher(bus)).
-		WithGate(gate).WithMessageRate(messageRate).WithQuarantine(quarantine).WithTripStats(stores.tripStats).WithVehicleTrace(stores.trace).WithOpenIngest(openIngest && !cfg.IsProduction()).
+	// Telemetry queries stay nil, answering 503 rather than an empty 200, until Timescale is wired in.
+	handler := trackinghttp.NewHandler(ingestLocation, publishAlert, trackingQuery, nil, cfg.GPSAPIKey, userTokens, activitylog.NewPublisher(bus)).
+		WithGate(gate).WithMessageRate(messageRate).WithQuarantine(quarantine).WithOpenIngest(openIngest && !cfg.IsProduction()).
 		WithVehicleScope(infrastructure.NewFleetLiveScopeClient(cfg.FleetServiceURL, serviceCaller))
+	stores.whenReady(ctx, telemetryConsumers{
+		ingest:     ingestLocation,
+		quarantine: quarantine,
+		query:      trackingQuery,
+		handler:    handler,
+		deviceQuery: func(store application.TelemetryStore) *application.DeviceTelemetryQueryUseCase {
+			return application.NewDeviceTelemetryQueryUseCase(store, clock, cfg.StatusTimeoutSeconds, simResolver)
+		},
+	}.wire(ctx))
 	accessClient := identity.NewAccessClient(cfg.AuthServiceURL, serviceCaller)
 	events.accessChanged(accessClient)
 

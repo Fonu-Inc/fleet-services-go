@@ -19,19 +19,21 @@ type tripStatsRequest struct {
 	Trips []application.TripWindow `json:"trips"`
 }
 
-func (h *Handler) tripQuery(w http.ResponseWriter, r *http.Request, method string) (string, bool) {
-	if h.tripStats == nil {
+func (h *Handler) tripQuery(w http.ResponseWriter, r *http.Request, method string) (*application.TripStatsUseCase, string, bool) {
+	tripStats := h.tripStats.Load()
+	if tripStats == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "telemetry query is not configured")
-		return "", false
+		return nil, "", false
 	}
 	if !allowMethod(w, r, method) {
-		return "", false
+		return nil, "", false
 	}
-	return requireTenant(w, r)
+	tenantID, ok := requireTenant(w, r)
+	return tripStats, tenantID, ok
 }
 
 func (h *Handler) dailyDrivingHandler(w http.ResponseWriter, r *http.Request) {
-	tenantID, ok := h.tripQuery(w, r, http.MethodGet)
+	tripStats, tenantID, ok := h.tripQuery(w, r, http.MethodGet)
 	if !ok {
 		return
 	}
@@ -49,7 +51,7 @@ func (h *Handler) dailyDrivingHandler(w http.ResponseWriter, r *http.Request) {
 		httpx.NotFound(w, r)
 		return
 	}
-	rows, err := h.tripStats.Daily(r.Context(), tenantID, vehicleIDs, days, requestLocation(r.URL.Query().Get("tz")))
+	rows, err := tripStats.Daily(r.Context(), tenantID, vehicleIDs, days, requestLocation(r.URL.Query().Get("tz")))
 	if errors.Is(err, application.ErrInvalidDailyRequest) {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -62,7 +64,7 @@ func (h *Handler) dailyDrivingHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) tripStatsHandler(w http.ResponseWriter, r *http.Request) {
-	tenantID, ok := h.tripQuery(w, r, http.MethodPost)
+	tripStats, tenantID, ok := h.tripQuery(w, r, http.MethodPost)
 	if !ok {
 		return
 	}
@@ -85,7 +87,7 @@ func (h *Handler) tripStatsHandler(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	stats, err := h.tripStats.Stats(r.Context(), tenantID, req.Trips)
+	stats, err := tripStats.Stats(r.Context(), tenantID, req.Trips)
 	if errors.Is(err, application.ErrInvalidTripWindow) {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return

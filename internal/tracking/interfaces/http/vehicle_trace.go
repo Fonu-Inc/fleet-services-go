@@ -47,24 +47,25 @@ type vehicleState struct {
 	Protocol          string   `json:"protocol,omitempty"`
 }
 
-func (h *Handler) traceQuery(w http.ResponseWriter, r *http.Request) (string, bool) {
-	if h.vehicleTrace == nil {
+func (h *Handler) traceQuery(w http.ResponseWriter, r *http.Request) (*application.VehicleTraceUseCase, string, bool) {
+	traces := h.vehicleTrace.Load()
+	if traces == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "telemetry query is not configured")
-		return "", false
+		return nil, "", false
 	}
 	if !allowMethod(w, r, http.MethodGet) {
-		return "", false
+		return nil, "", false
 	}
 	tenantID, ok := requireTenant(w, r)
 	if !ok || rejectClientTenantQuery(w, r) {
-		return "", false
+		return nil, "", false
 	}
-	return tenantID, true
+	return traces, tenantID, true
 }
 
 // vehicleTraceHandler is GET /tracking/vehicles/{id}/trace?from=&to= (RFC 3339, at most 31 days).
 func (h *Handler) vehicleTraceHandler(w http.ResponseWriter, r *http.Request, vehicleID string) {
-	tenantID, ok := h.traceQuery(w, r)
+	traces, tenantID, ok := h.traceQuery(w, r)
 	if !ok {
 		return
 	}
@@ -78,7 +79,7 @@ func (h *Handler) vehicleTraceHandler(w http.ResponseWriter, r *http.Request, ve
 		httpx.WriteError(w, http.StatusBadRequest, "from and to must be RFC 3339 times")
 		return
 	}
-	trace, err := h.vehicleTrace.Trace(r.Context(), tenantID, vehicleID, from, to)
+	trace, err := traces.Trace(r.Context(), tenantID, vehicleID, from, to)
 	if errors.Is(err, application.ErrInvalidTraceRange) {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -93,7 +94,7 @@ func (h *Handler) vehicleTraceHandler(w http.ResponseWriter, r *http.Request, ve
 // vehiclePlaybackHandler is GET /tracking/vehicles/{id}/playback?from=&to=&cursor= (RFC 3339, at most 7 days):
 // every stored sample, a page at a time, with the range's events on the first page.
 func (h *Handler) vehiclePlaybackHandler(w http.ResponseWriter, r *http.Request, vehicleID string) {
-	tenantID, ok := h.traceQuery(w, r)
+	traces, tenantID, ok := h.traceQuery(w, r)
 	if !ok {
 		return
 	}
@@ -108,7 +109,7 @@ func (h *Handler) vehiclePlaybackHandler(w http.ResponseWriter, r *http.Request,
 		httpx.WriteError(w, http.StatusBadRequest, "from and to must be RFC 3339 times")
 		return
 	}
-	playback, err := h.vehicleTrace.Playback(r.Context(), tenantID, vehicleID, from, to, q.Get("cursor"))
+	playback, err := traces.Playback(r.Context(), tenantID, vehicleID, from, to, q.Get("cursor"))
 	if errors.Is(err, application.ErrInvalidPlaybackRange) || errors.Is(err, application.ErrInvalidPlaybackCursor) {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return
@@ -122,7 +123,7 @@ func (h *Handler) vehiclePlaybackHandler(w http.ResponseWriter, r *http.Request,
 
 // vehicleStateHandler is GET /tracking/vehicles/state?vehicle_ids=a,b: each vehicle's newest report in the last 30 days, with the last known partial readings of the last 24 hours.
 func (h *Handler) vehicleStateHandler(w http.ResponseWriter, r *http.Request) {
-	tenantID, ok := h.traceQuery(w, r)
+	traces, tenantID, ok := h.traceQuery(w, r)
 	if !ok {
 		return
 	}
@@ -146,7 +147,7 @@ func (h *Handler) vehicleStateHandler(w http.ResponseWriter, r *http.Request) {
 		vehicleIDs = owned
 	}
 	now := time.Now()
-	states, err := h.vehicleTrace.LatestState(r.Context(), tenantID, vehicleIDs, now.Add(-stateLookback), now.Add(-readingLookback))
+	states, err := traces.LatestState(r.Context(), tenantID, vehicleIDs, now.Add(-stateLookback), now.Add(-readingLookback))
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "could not read vehicle state")
 		return
@@ -197,7 +198,7 @@ func knownValue[T any](k *application.Known[T]) (*T, string) {
 
 // vehicleTripsHandler is GET /tracking/vehicles/trips?vehicle_ids=a,b&from=&to=: the journeys found in each vehicle's fixes, newest first.
 func (h *Handler) vehicleTripsHandler(w http.ResponseWriter, r *http.Request) {
-	tenantID, ok := h.traceQuery(w, r)
+	traces, tenantID, ok := h.traceQuery(w, r)
 	if !ok {
 		return
 	}
@@ -217,7 +218,7 @@ func (h *Handler) vehicleTripsHandler(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "from and to must be RFC 3339 times")
 		return
 	}
-	trips, err := h.vehicleTrace.Trips(r.Context(), tenantID, vehicleIDs, from, to, time.Now())
+	trips, err := traces.Trips(r.Context(), tenantID, vehicleIDs, from, to, time.Now())
 	if errors.Is(err, application.ErrInvalidTripsRequest) {
 		httpx.WriteError(w, http.StatusBadRequest, err.Error())
 		return

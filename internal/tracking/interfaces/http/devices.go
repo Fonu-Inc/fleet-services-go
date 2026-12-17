@@ -9,7 +9,8 @@ import (
 )
 
 func (h *Handler) deviceResource(w http.ResponseWriter, r *http.Request) {
-	if h.deviceTelemetryQueryUseCase == nil {
+	query := h.deviceTelemetryQueryUseCase.Load()
+	if query == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "telemetry query is not configured")
 		return
 	}
@@ -27,7 +28,6 @@ func (h *Handler) deviceResource(w http.ResponseWriter, r *http.Request) {
 	}
 	deviceID, tab := parts[0], parts[1]
 	ctx := r.Context()
-	query := h.deviceTelemetryQueryUseCase
 
 	if scope := h.vehicleScope(r, tenantID); scope != nil {
 		vehicleID, found, err := query.VehicleOf(ctx, tenantID, deviceID)

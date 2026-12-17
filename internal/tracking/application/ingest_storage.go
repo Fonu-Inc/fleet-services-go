@@ -88,10 +88,11 @@ func (u *IngestLocationUseCase) beginPublish(ctx context.Context, event domain.L
 
 // saveSample is best-effort: Redis and the bus are the source of truth.
 func (u *IngestLocationUseCase) saveSample(ctx context.Context, command IngestLocationCommand, resolved resolvedIdentity, fix, observed time.Time, eventID string) {
-	if u.telemetryStore == nil {
+	store := u.telemetryStore.get()
+	if store == nil {
 		return
 	}
-	err := u.telemetryStore.SaveSample(ctx, TelemetrySample{
+	err := store.SaveSample(ctx, TelemetrySample{
 		TenantID:        resolved.tenantID,
 		DeviceID:        resolved.deviceID,
 		VehicleID:       resolved.vehicleID,
