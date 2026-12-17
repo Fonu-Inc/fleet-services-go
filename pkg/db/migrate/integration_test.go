@@ -1009,8 +1009,8 @@ WHERE hypertable_name = 'telemetry_samples' AND is_compressed`).Scan(&compressed
 
 	mustMigrate(ctx, t, db, "tracking", migrations.Tracking(), migrate.LockIDTimescale)
 
-	if got := ledgerVersions(ctx, t, db, "schema_migrations_tracking"); fmt.Sprint(got) != fmt.Sprint([]int64{0, 1, 2, 3, 4, 5}) {
-		t.Errorf("tracking ledger = %v, want [0 1 2 3 4 5]", got)
+	if got := ledgerVersions(ctx, t, db, "schema_migrations_tracking"); fmt.Sprint(got) != fmt.Sprint([]int64{0, 1, 2, 3, 4, 5, 6}) {
+		t.Errorf("tracking ledger = %v, want [0 1 2 3 4 5 6]", got)
 	}
 
 	var compressionEnabled bool

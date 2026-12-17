@@ -81,7 +81,8 @@ func (l Location) State() string {
 		if node.Administrative == nil {
 			continue
 		}
-		if state := strings.TrimSpace(node.Administrative.State); state != "" {
+		// Tiles built without admin data report the state as "None".
+		if state := strings.TrimSpace(node.Administrative.State); state != "" && state != "None" {
 			return state
 		}
 	}

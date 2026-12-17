@@ -40,7 +40,7 @@ func TestPlaceNamesSweep(t *testing.T) {
 	db := openDB(t, newScratchDatabase(t, base, ""))
 	mustExec(ctx, t, db, `CREATE EXTENSION IF NOT EXISTS timescaledb`)
 	mustMigrate(ctx, t, db, "tracking", migrations.Tracking(), migrate.LockIDTimescale)
-	if got := ledgerVersions(ctx, t, db, "schema_migrations_tracking"); fmt.Sprint(got) != fmt.Sprint([]int64{0, 1, 2, 3, 4, 5}) {
+	if got := ledgerVersions(ctx, t, db, "schema_migrations_tracking"); fmt.Sprint(got) != fmt.Sprint([]int64{0, 1, 2, 3, 4, 5, 6}) {
 		t.Fatalf("tracking ledger = %v", got)
 	}
 

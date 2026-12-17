@@ -16,6 +16,10 @@ func lagos() []LocateNode {
 	return []LocateNode{{Administrative: &Administrative{Country: "Nigeria", State: "Lagos", ISO3166_2: "NG-LA"}}}
 }
 
+func noAdmins() []LocateNode {
+	return []LocateNode{{Administrative: &Administrative{Country: "None", State: "None"}}}
+}
+
 func TestPlaceLabelPicking(t *testing.T) {
 	cases := []struct {
 		name string
@@ -27,6 +31,8 @@ func TestPlaceLabelPicking(t *testing.T) {
 		{"no edges", Location{}, ""},
 		{"no named edge gives the state", Location{Edges: []LocateEdge{named(3), named(8)}, Nodes: lagos()}, "Lagos"},
 		{"street without a state", Location{Edges: []LocateEdge{named(3, "Acme Road")}}, "Acme Road"},
+		{"tiles without admin data", Location{Edges: []LocateEdge{named(3, "Allen Avenue")}, Nodes: noAdmins()}, "Allen Avenue"},
+		{"unnamed road without admin data", Location{Edges: []LocateEdge{named(3)}, Nodes: noAdmins()}, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
