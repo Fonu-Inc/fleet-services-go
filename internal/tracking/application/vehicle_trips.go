@@ -42,7 +42,7 @@ type VehicleTrips struct {
 const (
 	TripBreak       = 10 * time.Minute
 	MaxTripVehicles = 50
-	minTripKM       = 0.2
+	MinTripKM       = 0.2
 )
 
 var ErrInvalidTripsRequest = errors.New("ask for 1 to 50 vehicles, from before to, at most 31 days apart")
@@ -86,7 +86,7 @@ func FindTrips(vehicleID string, points []TracePoint, now time.Time) []VehicleTr
 		if cur == nil {
 			return
 		}
-		if cur.DistanceKM >= minTripKM {
+		if cur.DistanceKM >= MinTripKM {
 			cur.DistanceKM = round1(cur.DistanceKM)
 			started, _ := time.Parse(time.RFC3339, cur.StartedAt)
 			ended, _ := time.Parse(time.RFC3339, cur.EndedAt)

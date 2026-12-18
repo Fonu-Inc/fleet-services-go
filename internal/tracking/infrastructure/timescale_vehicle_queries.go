@@ -62,11 +62,11 @@ func (r *TimescaleTelemetryRepository) VehicleTracks(ctx context.Context, tenant
 	return tracks, rows.Err()
 }
 
-// DailyDriving sums each vehicle's fixes per calendar day in timeZone with the same hop rules as
-// the trace (application.DrivingMaxHop, DrivingJumpKPH, DrivingMovingKPH): moving
-// adds distance and driving time, stopped with the engine on adds idle time, and a
-// fix without a reported speed takes its hop's speed. A trip starts at a moving fix
-// with no moving fix in the 10 minutes before it; a night trip starts between 22:00
+// DailyDriving sums each vehicle's fixes per calendar day in timeZone. Trips and driving
+// time follow application.FindTrips, so they match the Trips screen: all time inside a
+// trip is driving, traffic and short stops included, and a trip crossing midnight is
+// split at the day boundary. Distance is the moving hops (application.DrivingMovingKPH);
+// idle is a stop outside any trip with the engine on. A night trip starts between 22:00
 // and 05:00 local time.
 func (r *TimescaleTelemetryRepository) DailyDriving(ctx context.Context, tenantID string, vehicleIDs []string, from, to time.Time, timeZone string) ([]application.DailyDriving, error) {
 	rows, err := r.db.QueryContext(ctx, `
@@ -77,39 +77,71 @@ WITH base AS (
    WHERE tenant_id = $1 AND vehicle_id = ANY($2) AND observed_at >= $3 AND observed_at < $4 AND NOT no_fix
   WINDOW w AS (PARTITION BY vehicle_id ORDER BY observed_at)
 ), legs AS (
-  SELECT vehicle_id, observed_at, speed_kph, engine,
+  SELECT vehicle_id, observed_at, pat, speed_kph, engine,
          EXTRACT(EPOCH FROM observed_at - pat) / 60 AS dmin,
          CASE WHEN plat IS NULL THEN 0 ELSE 2 * 6371 * asin(sqrt(
            power(sin(radians(latitude - plat) / 2), 2) +
            cos(radians(plat)) * cos(radians(latitude)) * power(sin(radians(longitude - plng) / 2), 2))) END AS km
     FROM base
-), hops AS (
-  SELECT vehicle_id, observed_at, engine, dmin, km,
-         COALESCE(speed_kph, CASE WHEN dmin > 0 THEN km / (dmin / 60) ELSE 0 END) AS spd,
-         (dmin > 0 AND dmin <= $5 AND km / (dmin / 60) <= $6) AS counted
+), counted AS (
+  SELECT vehicle_id, observed_at, pat, engine, dmin, km,
+         COALESCE(dmin > 0 AND dmin <= $5 AND km / (dmin / 60) <= $6, false) AS counted,
+         COALESCE(speed_kph, CASE WHEN dmin > 0 THEN km / (dmin / 60) ELSE 0 END) AS spd
     FROM legs
-), usage AS (
-  SELECT vehicle_id, (observed_at AT TIME ZONE $8)::date AS day,
-         SUM(CASE WHEN counted AND spd >= $7 THEN km ELSE 0 END) AS km,
-         SUM(CASE WHEN counted AND spd >= $7 THEN dmin ELSE 0 END) AS driving,
-         SUM(CASE WHEN counted AND spd < $7 AND engine THEN dmin ELSE 0 END) AS idle
-    FROM hops GROUP BY 1, 2
-), moving AS (
-  SELECT vehicle_id, observed_at, lag(observed_at) OVER (PARTITION BY vehicle_id ORDER BY observed_at) AS pmove
-    FROM hops WHERE spd >= $7
+), hops AS (
+  SELECT *, counted AND spd >= $7 AS moving,
+         -- A trip's slow tail ends at the first uncounted hop, as in FindTrips.
+         SUM(CASE WHEN dmin > 0 AND NOT counted THEN 1 ELSE 0 END) OVER (PARTITION BY vehicle_id ORDER BY observed_at) AS run
+    FROM counted
+), moves AS (
+  SELECT vehicle_id, observed_at, pat, km, run,
+         CASE WHEN observed_at - lag(observed_at) OVER (PARTITION BY vehicle_id ORDER BY observed_at) <= $9 * interval '1 minute'
+              THEN 0 ELSE 1 END AS starts
+    FROM hops WHERE moving
+), numbered AS (
+  SELECT *, SUM(starts) OVER (PARTITION BY vehicle_id ORDER BY observed_at) AS trip FROM moves
+), moved AS (
+  SELECT vehicle_id, trip, MIN(pat) AS started, MAX(observed_at) AS last_move, SUM(km) AS km,
+         (array_agg(run ORDER BY observed_at DESC))[1] AS run
+    FROM numbered GROUP BY 1, 2 HAVING SUM(km) >= $10
 ), trips AS (
-  SELECT vehicle_id, (observed_at AT TIME ZONE $8)::date AS day, COUNT(*) AS trips,
-         COUNT(*) FILTER (WHERE EXTRACT(HOUR FROM observed_at AT TIME ZONE $8) >= 22
-                             OR EXTRACT(HOUR FROM observed_at AT TIME ZONE $8) < 5) AS night
-    FROM moving WHERE pmove IS NULL OR observed_at - pmove > interval '10 minutes'
-   GROUP BY 1, 2
+  SELECT m.vehicle_id, m.started, COALESCE(MAX(h.observed_at), m.last_move) AS ended
+    FROM moved m
+    LEFT JOIN hops h ON h.vehicle_id = m.vehicle_id AND h.run = m.run AND h.counted
+     AND h.observed_at > m.last_move AND h.observed_at <= m.last_move + $9 * interval '1 minute'
+   GROUP BY m.vehicle_id, m.trip, m.started, m.last_move
+), trip_days AS (
+  SELECT t.vehicle_id, d::date AS day, (d = date_trunc('day', t.started AT TIME ZONE $8)) AS first_day,
+         EXTRACT(HOUR FROM t.started AT TIME ZONE $8) AS start_hour,
+         EXTRACT(EPOCH FROM LEAST(t.ended, (d + interval '1 day') AT TIME ZONE $8) - GREATEST(t.started, d AT TIME ZONE $8)) / 60 AS mins
+    FROM trips t,
+         generate_series(date_trunc('day', t.started AT TIME ZONE $8), date_trunc('day', t.ended AT TIME ZONE $8), interval '1 day') d
+), driving AS (
+  SELECT vehicle_id, day, SUM(mins) AS driving, COUNT(*) FILTER (WHERE first_day) AS trips,
+         COUNT(*) FILTER (WHERE first_day AND (start_hour >= 22 OR start_hour < 5)) AS night
+    FROM trip_days GROUP BY 1, 2
+), stops AS (
+  -- Stopped hops with the engine on, and the trips in one ordered pass: a stop inside a trip is driving.
+  SELECT vehicle_id, at, dmin, max(ended) OVER (PARTITION BY vehicle_id ORDER BY at, kind) AS reach, kind
+    FROM (SELECT vehicle_id, observed_at AS at, dmin, NULL::timestamptz AS ended, 0 AS kind
+            FROM hops WHERE counted AND NOT moving AND engine
+          UNION ALL
+          SELECT vehicle_id, started, NULL, ended, 1 FROM trips) e
+), idle AS (
+  SELECT vehicle_id, (at AT TIME ZONE $8)::date AS day, SUM(dmin) AS idle
+    FROM stops WHERE kind = 0 AND (reach IS NULL OR reach < at) GROUP BY 1, 2
+), usage AS (
+  SELECT vehicle_id, (observed_at AT TIME ZONE $8)::date AS day, SUM(CASE WHEN moving THEN km ELSE 0 END) AS km
+    FROM hops GROUP BY 1, 2
 )
-SELECT u.vehicle_id, to_char(u.day, 'YYYY-MM-DD'), round(u.km::numeric, 1)::float8, round(u.driving::numeric, 1)::float8,
-       round(u.idle::numeric, 1)::float8, COALESCE(t.trips, 0), COALESCE(t.night, 0)
-  FROM usage u LEFT JOIN trips t ON t.vehicle_id = u.vehicle_id AND t.day = u.day
+SELECT u.vehicle_id, to_char(u.day, 'YYYY-MM-DD'), round(u.km::numeric, 1)::float8, round(COALESCE(d.driving, 0)::numeric, 1)::float8,
+       round(COALESCE(i.idle, 0)::numeric, 1)::float8, COALESCE(d.trips, 0), COALESCE(d.night, 0)
+  FROM usage u LEFT JOIN driving d ON d.vehicle_id = u.vehicle_id AND d.day = u.day
+  LEFT JOIN idle i ON i.vehicle_id = u.vehicle_id AND i.day = u.day
  ORDER BY u.vehicle_id, u.day`,
 		tenantID, vehicleIDs, from, to,
-		application.DrivingMaxHop.Minutes(), float64(application.DrivingJumpKPH), float64(application.DrivingMovingKPH), timeZone)
+		application.DrivingMaxHop.Minutes(), float64(application.DrivingJumpKPH), float64(application.DrivingMovingKPH), timeZone,
+		application.TripBreak.Minutes(), application.MinTripKM)
 	if err != nil {
 		return nil, err
 	}
