@@ -406,3 +406,26 @@ func TestConsumeDeviceIdentity_StockAllocationRequiresFleetConfirmation(t *testi
 		})
 	}
 }
+
+func TestIngestLocation_RepeatedFixStillCountsAsContact(t *testing.T) {
+	resolver := newFakeIMEIResolver()
+	_ = resolver.Upsert(DeviceIdentity{IMEI: "359779090012345", TenantID: "tenant-9", VehicleUUID: "vehicle-uuid-9", DeviceID: "device-uuid-9"})
+	publisher := &heartbeatTrackingPublisher{}
+	useCase := NewIngestLocationUseCase(publisher, &fakeLatestLocationRepository{},
+		fixedTrackingClock{now: time.Date(2026, 2, 2, 11, 0, 0, 0, time.UTC)},
+		fixedTrackingIDGenerator{value: "evt-1"}, "default", &fakeLocationHistoryRepository{},
+		TelemetryConfig{}, resolver, &fakeTelemetryStore{})
+	fix := IngestLocationCommand{IMEI: "359779090012345", Latitude: 6.5, Longitude: 3.4, FixTime: "2026-02-02T10:55:00Z", Protocol: "gt06"}
+
+	if _, err := useCase.Execute(context.Background(), fix); err != nil {
+		t.Fatalf("first fix: %v", err)
+	}
+	fix.VendorReceivedAt = "2026-02-02T10:59:58Z"
+	result, err := useCase.Execute(context.Background(), fix)
+	if err != nil || !result.Skipped {
+		t.Fatalf("expected the repeated fix to be skipped, got %+v %v", result, err)
+	}
+	if len(publisher.heartbeats) != 1 || publisher.heartbeats[0].ReceivedAt.Format(time.RFC3339) != "2026-02-02T10:59:58Z" {
+		t.Fatalf("expected the repeated fix to publish a heartbeat, got %+v", publisher.heartbeats)
+	}
+}

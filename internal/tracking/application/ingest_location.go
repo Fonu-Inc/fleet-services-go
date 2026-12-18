@@ -194,6 +194,9 @@ func (u *IngestLocationUseCase) Execute(ctx context.Context, command IngestLocat
 	lastKey := resolved.tenantID + "|" + resolved.vehicleID
 	prev, outOfOrder := u.previousFix(command, resolved, lastKey, parsedFix)
 	if outOfOrder {
+		if err := u.publishHeartbeat(ctx, command, resolved); err != nil {
+			return IngestLocationResult{}, err
+		}
 		if err := u.raiseSkippedAlarm(ctx, command, resolved); err != nil {
 			return IngestLocationResult{}, err
 		}
@@ -207,6 +210,10 @@ func (u *IngestLocationUseCase) Execute(ctx context.Context, command IngestLocat
 	}
 	if r := applyTelemetryFilter(u.telemetry, prev, command, parsedFix); r.skip {
 		slog.Debug("ingest_filtered", "reason", r.reason, "tenant", resolved.tenantID, "device", resolved.deviceID)
+		// A packet we refuse as a position still proves the tracker is connected.
+		if err := u.publishHeartbeat(ctx, command, resolved); err != nil {
+			return IngestLocationResult{}, err
+		}
 		if err := u.raiseSkippedAlarm(ctx, command, resolved); err != nil {
 			return IngestLocationResult{}, err
 		}
