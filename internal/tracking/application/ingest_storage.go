@@ -30,6 +30,7 @@ func (u *IngestLocationUseCase) publishHeartbeat(ctx context.Context, command In
 	heartbeat := domain.DeviceHeartbeat{
 		EventID: u.idGenerator.New("evt"), TenantID: resolved.tenantID, DeviceID: resolved.deviceID,
 		IMEI: command.IMEI, Protocol: command.Protocol, ReceivedAt: receivedAt,
+		VehicleID:      resolved.known.VehicleUUID,
 		SignalStrength: command.SignalStrength, BatteryLevel: command.BatteryLevel,
 	}
 	if err := publisher.PublishDeviceHeartbeat(ctx, heartbeat); err != nil {

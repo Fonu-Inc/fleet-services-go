@@ -110,7 +110,7 @@ func TestIngestLocation_NoFixKeepsTelemetryButNotLocation(t *testing.T) {
 	if !result.Skipped || result.SkipReason != "no_gps_fix" {
 		t.Fatalf("expected no_gps_fix skip, got %+v", result)
 	}
-	if len(publisher.heartbeats) != 1 || publisher.heartbeats[0].DeviceID != "device-uuid-9" ||
+	if len(publisher.heartbeats) != 1 || publisher.heartbeats[0].DeviceID != "device-uuid-9" || publisher.heartbeats[0].VehicleID != "vehicle-uuid-9" ||
 		publisher.heartbeats[0].TenantID != "tenant-9" || publisher.heartbeats[0].IMEI != "359779090012345" ||
 		publisher.heartbeats[0].ReceivedAt.Format(time.RFC3339) != "2026-02-02T10:59:58Z" {
 		t.Fatalf("expected a scoped heartbeat with gateway timestamp, got %+v", publisher.heartbeats)

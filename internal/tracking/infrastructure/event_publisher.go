@@ -161,6 +161,9 @@ func (p *EventPublisher) PublishAlarmRaised(ctx context.Context, event domain.Al
 
 func (p *EventPublisher) PublishDeviceHeartbeat(ctx context.Context, heartbeat domain.DeviceHeartbeat) error {
 	data := map[string]any{"device_id": heartbeat.DeviceID, "imei": heartbeat.IMEI, "protocol": heartbeat.Protocol}
+	if heartbeat.VehicleID != "" {
+		data["vehicle_id"] = heartbeat.VehicleID
+	}
 	putDeviceHealth(data, heartbeat.SignalStrength, heartbeat.BatteryLevel)
 	return p.bus.Publish(ctx, "tm."+heartbeat.TenantID+".device.heartbeat.received", eventbus.EventEnvelope{
 		ID: heartbeat.EventID, TenantID: heartbeat.TenantID, Version: 1,
