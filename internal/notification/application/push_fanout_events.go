@@ -21,7 +21,9 @@ func (f *PushFanout) HandleAlert(ctx context.Context, envelope eventbus.EventEnv
 	}
 	id := envelope.ID
 	preference := "incidentAlerts"
-	if strings.HasPrefix(alertType, "geofence_") {
+	if alertType == "tracker_offline" {
+		preference = "deviceOffline"
+	} else if strings.HasPrefix(alertType, "geofence_") {
 		preference = "geofenceAlerts"
 	} else if strings.HasPrefix(alertType, "fuel_") {
 		preference = "fuelAlerts"

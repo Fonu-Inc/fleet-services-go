@@ -183,6 +183,9 @@ func TestPushHonoursEachPreference(t *testing.T) {
 		{"incidentAlerts", func(f *PushFanout) error {
 			return f.HandleAlert(ctx, alertEnvelope("e1", "route_deviation", "high", "v"))
 		}},
+		{"deviceOffline", func(f *PushFanout) error {
+			return f.HandleAlert(ctx, alertEnvelope("e1", "tracker_offline", "medium", "v"))
+		}},
 		{"jobAssignment", func(f *PushFanout) error {
 			return f.HandleJobStatus(ctx, envelope("e1", "job.status.changed", map[string]any{"job_id": "j", "new_status": "assigned"}))
 		}},
