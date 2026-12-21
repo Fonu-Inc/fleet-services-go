@@ -79,12 +79,18 @@ func (b *natsEventBus) publishAsync(subject string, envelope EventEnvelope) (nat
 	return future, nil
 }
 
+// publishAckTimeout stays well under the 30s consumer ack wait: a refused publish never gets an ack,
+// and a handler stuck waiting for one is redelivered and repeats its side effects.
+var publishAckTimeout = 10 * time.Second
+
 func awaitAck(future nats.PubAckFuture) error {
 	select {
 	case <-future.Ok():
 		return nil
 	case err := <-future.Err():
 		return fmt.Errorf("publish event: %w", err)
+	case <-time.After(publishAckTimeout):
+		return fmt.Errorf("publish event: %w", nats.ErrTimeout)
 	}
 }
 
