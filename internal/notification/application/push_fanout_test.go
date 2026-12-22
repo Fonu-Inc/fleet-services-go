@@ -500,3 +500,21 @@ func TestDeviceInsightsPushOpensThatDaysSummary(t *testing.T) {
 		t.Fatalf("unexpected push %+v", got)
 	}
 }
+
+func TestDeviceNoticesOpenTheVehicleWhenLiveAndTheDeviceBefore(t *testing.T) {
+	h := newPushHarness([]PushRecipient{{ID: "u1", Role: "ENTERPRISE_ADMIN"}}, stubScope{wholeTenant: true})
+	ctx := context.Background()
+	_ = h.fanout.HandleDeviceNotice(ctx, envelope("e1", "device.communicating", map[string]any{"device_id": "dev-1", "plate": "LSD-123-AB"}))
+	_ = h.fanout.HandleDeviceNotice(ctx, envelope("e2", "device.live", map[string]any{"vehicle_id": "veh-1", "plate": "LSD-123-AB"}))
+	_ = h.fanout.HandleDeviceNotice(ctx, envelope("e3", "device.live", map[string]any{"plate": "LSD-123-AB"}))
+	if len(h.provider.sent) != 2 {
+		t.Fatalf("want two pushes, got %+v", h.provider.sent)
+	}
+	communicating, live := h.provider.sent[0].message, h.provider.sent[1].message
+	if communicating.Kind != domain.PushKindDevice || communicating.ID != "dev-1" {
+		t.Fatalf("unexpected communicating push %+v", communicating)
+	}
+	if live.Kind != domain.PushKindVehicle || live.ID != "veh-1" {
+		t.Fatalf("unexpected live push %+v", live)
+	}
+}

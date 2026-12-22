@@ -295,3 +295,39 @@ func (f *PushFanout) HandleDeviceInsights(ctx context.Context, envelope eventbus
 		},
 	})
 }
+
+// HandleDeviceNotice pushes the installation notices: a tracker first sending data, then going live on its vehicle.
+func (f *PushFanout) HandleDeviceNotice(ctx context.Context, envelope eventbus.EventEnvelope) error {
+	plate := dataString(envelope, "plate")
+	if plate == "" {
+		plate = "your vehicle"
+	}
+	event := pushEvent{
+		tenantID:   envelope.TenantID,
+		eventID:    envelope.ID,
+		audience:   audienceMessaging,
+		permission: "tenant.alerts.read",
+	}
+	if envelope.Type == "device.live" {
+		vehicleID := dataString(envelope, "vehicle_id")
+		if vehicleID == "" {
+			return nil
+		}
+		event.audience, event.vehicleID, event.coalesceKey = audienceOps, vehicleID, "device-live:"+vehicleID
+		event.message = domain.PushMessage{
+			Title: "Your tracker on " + plate + " is live", Body: "It is connected and sending its location.",
+			Kind: domain.PushKindVehicle, ID: vehicleID, Category: "devices",
+		}
+		return f.deliver(ctx, event)
+	}
+	deviceID := dataString(envelope, "device_id")
+	if deviceID == "" {
+		return nil
+	}
+	event.coalesceKey = "device-communicating:" + deviceID
+	event.message = domain.PushMessage{
+		Title: "Your tracker on " + plate + " is communicating", Body: "The installer is finishing the setup. We will tell you when it is live.",
+		Kind: domain.PushKindDevice, ID: deviceID, Category: "devices",
+	}
+	return f.deliver(ctx, event)
+}
