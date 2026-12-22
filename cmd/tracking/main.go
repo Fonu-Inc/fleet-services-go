@@ -140,6 +140,13 @@ func main() {
 			go application.NewPlaceNameSweep(ready.places, locator, log).Run(ctx, placeSweepIdle)
 		}
 	})
+	if strings.TrimSpace(cfg.AuthServiceURL) != "" {
+		stores.onReady(func(ready telemetryStores) {
+			if ready.usage != nil {
+				go application.NewServersUsage(ready.usage, infrastructure.NewAuthUsageEventClient(cfg.AuthServiceURL, serviceCaller), clock, log).Run(ctx)
+			}
+		})
+	}
 	publishAlert := application.NewPublishAlertUseCase(eventPublisher, clock, idGenerator, cfg.DefaultTenant)
 
 	trackingQuery := application.NewTrackingQueryUseCase(latestLocationStore, historyStore, cfg.DefaultTenant)

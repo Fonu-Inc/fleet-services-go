@@ -105,8 +105,10 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 		claims:     infrastructure.NewRedisEventClaims(redisClient),
 	}
 	w.charger = infrastructure.NewAuthUsageCharger(cfg.AuthServiceURL, w.caller, nil)
-	w.smsUsage = infrastructure.NewSMSUsageEventPublisher(bus, w.ids)
-	providers.sms.WithUsagePublisher(w.smsUsage)
+	w.usage = infrastructure.NewMessageUsageEventPublisher(bus, w.ids)
+	providers.sms.WithUsagePublisher(w.usage)
+	providers.whatsApp.WithUsagePublisher(w.usage)
+	providers.email.WithUsagePublisher(w.usage)
 	w.verified = func(handler eventbus.Handler) eventbus.Handler {
 		return eventbus.Verified(handler, cfg.EventSigningSecret, eventbus.VerifyOptions{AcceptUnsigned: cfg.EventAcceptUnsigned}, log)
 	}

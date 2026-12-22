@@ -70,7 +70,7 @@ func (u *PlatformTemplateSendUseCase) Execute(ctx context.Context, command Platf
 	u.notifier.MessageCreated(ctx, queued)
 	u.notifier.ConversationUpdated(ctx, conversation)
 
-	result, sendErr := u.sender.SendTemplate(ctx, domain.WhatsAppTemplateMessageRequest{
+	result, sendErr := u.sender.SendTemplate(domain.WithMessageUsage(ctx, domain.MessageUsage{Purpose: "platform_message", MessageID: queued.ID, ActorID: queued.SenderSubject}), domain.WhatsAppTemplateMessageRequest{
 		TenantID:   identity.SystemTenantID,
 		Recipient:  conversation.DriverPhone,
 		Name:       template.Name,

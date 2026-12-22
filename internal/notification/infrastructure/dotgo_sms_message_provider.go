@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -42,7 +41,7 @@ type DotgoSMSMessageProvider struct {
 	config     DotgoSMSConfig
 	httpClient *http.Client
 	requestID  func() (string, error)
-	usage      application.SMSUsagePublisher
+	usage      application.MessageUsagePublisher
 	now        func() time.Time
 }
 
@@ -60,7 +59,7 @@ func NewDotgoSMSMessageProvider(config DotgoSMSConfig, httpClient *http.Client) 
 	return &DotgoSMSMessageProvider{config: config, httpClient: httpClient, requestID: dotgoRequestID, now: time.Now}
 }
 
-func (p *DotgoSMSMessageProvider) WithUsagePublisher(usage application.SMSUsagePublisher) *DotgoSMSMessageProvider {
+func (p *DotgoSMSMessageProvider) WithUsagePublisher(usage application.MessageUsagePublisher) *DotgoSMSMessageProvider {
 	p.usage = usage
 	return p
 }
@@ -136,35 +135,16 @@ func (p *DotgoSMSMessageProvider) SendTracked(ctx context.Context, tenantID, cha
 }
 
 func (p *DotgoSMSMessageProvider) recordUsage(ctx context.Context, tenantID, recipient, reference, responseID string, parts int, outcome string) {
-	if p.usage == nil {
-		return
-	}
-	usage := domain.SMSUsageFrom(ctx)
-	tenant := strings.TrimSpace(usage.TenantID)
-	if tenant == "" {
-		tenant = strings.TrimSpace(tenantID)
-	}
-	purpose := strings.TrimSpace(usage.Purpose)
-	if purpose == "" {
-		purpose = domain.NotificationTypeGeneric
-	}
-	err := p.usage.PublishSMSUsage(ctx, domain.SMSUsageRecorded{
+	publishUsage(ctx, p.usage, tenantID, domain.MessageUsageRecorded{
+		Channel:            "sms",
+		Provider:           "dotgo",
 		Reference:          reference,
 		ProviderResponseID: responseID,
-		MessageID:          usage.MessageID,
-		TenantID:           tenant,
-		Purpose:            purpose,
-		SubjectType:        usage.SubjectType,
-		SubjectID:          usage.SubjectID,
 		Parts:              parts,
 		RecipientNetwork:   domain.RecipientNetwork(recipient),
 		Outcome:            outcome,
-		Retry:              usage.Retry,
 		OccurredAt:         p.now().UTC(),
 	})
-	if err != nil {
-		slog.Warn("sms_usage_publish_failed", "reference", reference, "error", err.Error())
-	}
 }
 
 var dotgoResponseIDKeys = []string{"message_id", "messageId", "msg_id", "sid", "uuid", "id", "reference"}

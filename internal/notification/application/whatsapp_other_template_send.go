@@ -118,7 +118,8 @@ func (u *SendOtherTemplateUseCase) Execute(ctx context.Context, command SendOthe
 		return message, fmt.Errorf("usage charge failed: %w", err)
 	}
 
-	result, sendErr := u.messageProvider.SendTemplate(ctx, domain.WhatsAppTemplateMessageRequest{
+	usageCtx := domain.WithMessageUsage(ctx, domain.MessageUsage{Purpose: "whatsapp_template", TenantID: usageTenant(tenantID, ""), MessageID: message.ID})
+	result, sendErr := u.messageProvider.SendTemplate(usageCtx, domain.WhatsAppTemplateMessageRequest{
 		TenantID:   tenantID,
 		Recipient:  strings.TrimSpace(command.Recipient),
 		Name:       template.Name,

@@ -12,28 +12,32 @@ const (
 	SMSOutcomeRejected = "rejected"
 )
 
-// SMSUsage says why an SMS is sent and on whose behalf; tenant and subject may be empty.
-type SMSUsage struct {
+// MessageUsage says why a message is sent and on whose behalf; every field may be empty.
+type MessageUsage struct {
 	Purpose     string
 	TenantID    string
 	SubjectType string
 	SubjectID   string
-	MessageID   string
-	Retry       bool
+	// MessageID is the reference the wallet was charged under.
+	MessageID string
+	ActorID   string
+	Retry     bool
 }
 
-type smsUsageKey struct{}
+type messageUsageKey struct{}
 
-func WithSMSUsage(ctx context.Context, usage SMSUsage) context.Context {
-	return context.WithValue(ctx, smsUsageKey{}, usage)
+func WithMessageUsage(ctx context.Context, usage MessageUsage) context.Context {
+	return context.WithValue(ctx, messageUsageKey{}, usage)
 }
 
-func SMSUsageFrom(ctx context.Context) SMSUsage {
-	usage, _ := ctx.Value(smsUsageKey{}).(SMSUsage)
+func MessageUsageFrom(ctx context.Context) MessageUsage {
+	usage, _ := ctx.Value(messageUsageKey{}).(MessageUsage)
 	return usage
 }
 
-type SMSUsageRecorded struct {
+type MessageUsageRecorded struct {
+	Channel            string
+	Provider           string
 	Reference          string
 	ProviderResponseID string
 	MessageID          string
@@ -45,10 +49,15 @@ type SMSUsageRecorded struct {
 	RecipientNetwork   string
 	Outcome            string
 	Retry              bool
+	ActorID            string
+	MessageType        string
+	TemplateName       string
 	OccurredAt         time.Time
 }
 
-type SMSUsageOutcome struct {
+type MessageUsageOutcome struct {
+	Channel    string
+	Provider   string
 	Reference  string
 	TenantID   string
 	Outcome    string

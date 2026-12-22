@@ -28,7 +28,7 @@ type wiring struct {
 	outbox     *infrastructure.RedisOutboxRepository
 	activity   *activitylog.Publisher
 	deliveries *infrastructure.DeliveryEventPublisher
-	smsUsage   *infrastructure.SMSUsageEventPublisher
+	usage      *infrastructure.MessageUsageEventPublisher
 	claims     *infrastructure.RedisEventClaims
 	charger    *infrastructure.AuthUsageCharger
 	verified   func(eventbus.Handler) eventbus.Handler
@@ -84,6 +84,7 @@ func (w *wiring) messaging() *messaging {
 		w.clock,
 		w.ids,
 	).WithCharger(w.charger).
+		WithUsagePublisher(w.usage).
 		WithCampaignReceipts(application.NewApplyCampaignReceiptUseCase(repos.campaigns, w.clock)).
 		WithAccountRefresher(m.connector).
 		WithWaybillCapture(p.whatsApp, infrastructure.NewFleetWaybillClient(cfg.FleetServiceURL, w.caller, nil))

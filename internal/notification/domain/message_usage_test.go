@@ -46,12 +46,12 @@ func TestRecipientNetwork(t *testing.T) {
 	}
 }
 
-func TestSMSUsageRoundTripsThroughContext(t *testing.T) {
-	ctx := WithSMSUsage(context.Background(), SMSUsage{Purpose: "otp", SubjectID: "app-1"})
-	if got := SMSUsageFrom(ctx); got.Purpose != "otp" || got.SubjectID != "app-1" {
+func TestMessageUsageRoundTripsThroughContext(t *testing.T) {
+	ctx := WithMessageUsage(context.Background(), MessageUsage{Purpose: "otp", SubjectID: "app-1"})
+	if got := MessageUsageFrom(ctx); got.Purpose != "otp" || got.SubjectID != "app-1" {
 		t.Fatalf("unexpected usage %+v", got)
 	}
-	if got := SMSUsageFrom(context.Background()); got != (SMSUsage{}) {
+	if got := MessageUsageFrom(context.Background()); got != (MessageUsage{}) {
 		t.Fatalf("expected empty usage, got %+v", got)
 	}
 }

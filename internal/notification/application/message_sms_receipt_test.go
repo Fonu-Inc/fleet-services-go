@@ -177,11 +177,13 @@ func TestProviderWithoutAnIDStillSends(t *testing.T) {
 	}
 }
 
-type usageOutcomes struct{ outcomes []domain.SMSUsageOutcome }
+type usageOutcomes struct{ outcomes []domain.MessageUsageOutcome }
 
-func (u *usageOutcomes) PublishSMSUsage(context.Context, domain.SMSUsageRecorded) error { return nil }
+func (u *usageOutcomes) PublishMessageUsage(context.Context, domain.MessageUsageRecorded) error {
+	return nil
+}
 
-func (u *usageOutcomes) PublishSMSOutcome(_ context.Context, outcome domain.SMSUsageOutcome) error {
+func (u *usageOutcomes) PublishMessageOutcome(_ context.Context, outcome domain.MessageUsageOutcome) error {
 	u.outcomes = append(u.outcomes, outcome)
 	return nil
 }

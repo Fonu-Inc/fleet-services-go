@@ -89,9 +89,9 @@ type DeliveryEventPublisher interface {
 	PublishDeliveryUpdated(ctx context.Context, event domain.MessageDeliveryUpdated) error
 }
 
-type SMSUsagePublisher interface {
-	PublishSMSUsage(ctx context.Context, usage domain.SMSUsageRecorded) error
-	PublishSMSOutcome(ctx context.Context, outcome domain.SMSUsageOutcome) error
+type MessageUsagePublisher interface {
+	PublishMessageUsage(ctx context.Context, usage domain.MessageUsageRecorded) error
+	PublishMessageOutcome(ctx context.Context, outcome domain.MessageUsageOutcome) error
 }
 
 type WhatsAppMediaDownloader interface {

@@ -140,7 +140,7 @@ func (u *SendMessageUseCase) Execute(ctx context.Context, command SendMessageCom
 	}
 
 	providerCtx := domain.WithImageLink(domain.WithAttachments(domain.WithContentType(ctx, message.ContentType), command.Attachments), command.ImageLink)
-	providerCtx = domain.WithSMSUsage(providerCtx, domain.SMSUsage{
+	providerCtx = domain.WithMessageUsage(providerCtx, domain.MessageUsage{
 		Purpose:     smsPurpose(command.NotificationType),
 		TenantID:    usageTenant(message.TenantID, command.UsageTenantID),
 		SubjectType: strings.TrimSpace(command.SubjectType),

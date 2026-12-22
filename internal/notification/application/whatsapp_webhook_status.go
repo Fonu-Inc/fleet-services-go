@@ -32,6 +32,11 @@ func (u *HandleWhatsAppWebhookUseCase) applyWebhookStatus(ctx context.Context, s
 	handled := false
 	receivedAt := parseWebhookTimestamp(status.Timestamp, u.clock.Now())
 	normalizedStatus := normalizeWebhookDeliveryStatus(status.Status)
+	if u.usage != nil {
+		warnOnError("message_usage_outcome_publish_failed", u.usage.PublishMessageOutcome(ctx, domain.MessageUsageOutcome{
+			Channel: "whatsapp", Provider: "meta", Reference: providerMessageID, Outcome: normalizedStatus, OccurredAt: receivedAt,
+		}))
+	}
 
 	if u.campaignReceipts != nil {
 		if state := campaignRecipientState(status.Status); state != "" {

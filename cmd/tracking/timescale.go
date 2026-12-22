@@ -25,6 +25,7 @@ type telemetryStores struct {
 	quarantine application.QuarantineStore
 	places     application.PlaceNameStore
 	close      func()
+	usage      application.TelemetryUsageReader
 }
 
 const (
@@ -242,6 +243,7 @@ func connectTimescale(ctx context.Context, cfg config.Config, clock application.
 			stores.trace.WithPlaceNames(placeRepo, log)
 		}
 		stores.tracks = repo
+		stores.usage = repo
 		log.Info("telemetry_store_ready")
 	}
 	if !repoReady {

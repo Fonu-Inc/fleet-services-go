@@ -112,7 +112,7 @@ func (u *PlatformMediaSendUseCase) sendUploaded(ctx context.Context, conversatio
 	u.notifier.MessageCreated(ctx, queued)
 	u.notifier.ConversationUpdated(ctx, conversation)
 
-	result, sendErr := u.media.SendMedia(ctx, domain.WhatsAppMediaMessageRequest{
+	result, sendErr := u.media.SendMedia(domain.WithMessageUsage(ctx, domain.MessageUsage{Purpose: "platform_message", MessageID: queued.ID, ActorID: queued.SenderSubject}), domain.WhatsAppMediaMessageRequest{
 		TenantID:  conversation.TenantID,
 		Recipient: conversation.DriverPhone,
 		MediaType: kind,

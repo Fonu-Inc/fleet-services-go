@@ -19,7 +19,7 @@ type HandleSMSDeliveryReceiptUseCase struct {
 	eventPublisher DeliveryEventPublisher
 	clock          Clock
 	idGenerator    IDGenerator
-	usage          SMSUsagePublisher
+	usage          MessageUsagePublisher
 }
 
 func NewHandleSMSDeliveryReceiptUseCase(
@@ -38,7 +38,7 @@ func NewHandleSMSDeliveryReceiptUseCase(
 	}
 }
 
-func (u *HandleSMSDeliveryReceiptUseCase) WithUsagePublisher(usage SMSUsagePublisher) *HandleSMSDeliveryReceiptUseCase {
+func (u *HandleSMSDeliveryReceiptUseCase) WithUsagePublisher(usage MessageUsagePublisher) *HandleSMSDeliveryReceiptUseCase {
 	u.usage = usage
 	return u
 }
@@ -67,8 +67,8 @@ func (u *HandleSMSDeliveryReceiptUseCase) Execute(ctx context.Context, receipt S
 			if found {
 				tenant = usageTenant(message.TenantID, "")
 			}
-			warnOnError("sms_usage_outcome_publish_failed", u.usage.PublishSMSOutcome(ctx, domain.SMSUsageOutcome{
-				Reference: providerMessageID, TenantID: tenant, Outcome: status, OccurredAt: now,
+			warnOnError("message_usage_outcome_publish_failed", u.usage.PublishMessageOutcome(ctx, domain.MessageUsageOutcome{
+				Channel: "sms", Provider: "dotgo", Reference: providerMessageID, TenantID: tenant, Outcome: status, OccurredAt: now,
 			}))
 		}
 	}()

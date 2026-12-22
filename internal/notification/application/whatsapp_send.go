@@ -75,7 +75,7 @@ func (u *SendWhatsAppTextMessageUseCase) Execute(ctx context.Context, command Se
 	if err != nil {
 		return domain.OutboxMessage{}, domain.WhatsAppConversation{}, domain.WhatsAppConversationMessage{}, err
 	}
-	delivery, err := u.deliver(ctx, tenantID, outboxMessage, command.Recipient, command.Message)
+	delivery, err := u.deliver(ctx, tenantID, outboxMessage, command.Recipient, command.Message, "")
 	if err != nil {
 		return domain.OutboxMessage{}, domain.WhatsAppConversation{}, domain.WhatsAppConversationMessage{}, err
 	}
@@ -132,8 +132,9 @@ type textDelivery struct {
 	SendErr error
 }
 
-func (u *SendWhatsAppTextMessageUseCase) deliver(ctx context.Context, tenantID string, outboxMessage domain.OutboxMessage, recipient, message string) (textDelivery, error) {
-	result, sendErr := u.provider.SendText(ctx, tenantID, recipient, message)
+func (u *SendWhatsAppTextMessageUseCase) deliver(ctx context.Context, tenantID string, outboxMessage domain.OutboxMessage, recipient, message, actorID string) (textDelivery, error) {
+	usageCtx := domain.WithMessageUsage(ctx, domain.MessageUsage{Purpose: "whatsapp_reply", TenantID: usageTenant(tenantID, ""), MessageID: outboxMessage.ID, ActorID: actorID})
+	result, sendErr := u.provider.SendText(usageCtx, tenantID, recipient, message)
 	if sendErr != nil {
 		outboxMessage = outboxMessage.MarkFailed(u.clock.Now())
 	} else {
@@ -190,7 +191,8 @@ func (u *SendWhatsAppMediaMessageUseCase) Execute(ctx context.Context, command S
 		return domain.OutboxMessage{}, domain.WhatsAppConversation{}, domain.WhatsAppConversationMessage{}, fmt.Errorf("save queued outbox message: %w", err)
 	}
 
-	result, sendErr := u.provider.SendMedia(ctx, domain.WhatsAppMediaMessageRequest{
+	usageCtx := domain.WithMessageUsage(ctx, domain.MessageUsage{Purpose: "whatsapp_reply", TenantID: usageTenant(tenantID, ""), MessageID: outboxMessage.ID})
+	result, sendErr := u.provider.SendMedia(usageCtx, domain.WhatsAppMediaMessageRequest{
 		TenantID:  tenantID,
 		Recipient: command.Recipient,
 		MediaType: mediaType,

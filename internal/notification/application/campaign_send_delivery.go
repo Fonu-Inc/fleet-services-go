@@ -189,11 +189,15 @@ func (u *SendCampaignUseCase) send(
 	campaign domain.Campaign,
 	recipient domain.CampaignRecipient,
 ) (string, error) {
+	usageCtx := domain.WithMessageUsage(ctx, domain.MessageUsage{
+		Purpose: domain.NotificationTypeCampaign, TenantID: usageTenant(campaign.TenantID, ""), SubjectType: "campaign", SubjectID: campaign.ID,
+		MessageID: campaignChargeReference(campaign.ID, recipient),
+	})
 	if recipient.Channel == "whatsapp" {
 		if u.templateProvider == nil {
 			return "", errors.New("no whatsapp template provider is configured")
 		}
-		result, err := u.templateProvider.SendTemplate(ctx, domain.WhatsAppTemplateMessageRequest{
+		result, err := u.templateProvider.SendTemplate(usageCtx, domain.WhatsAppTemplateMessageRequest{
 			TenantID:  campaign.TenantID,
 			Recipient: recipient.Destination,
 			Name:      campaign.TemplateName,
@@ -206,9 +210,6 @@ func (u *SendCampaignUseCase) send(
 	}
 
 	body := campaign.Bodies[recipient.Channel]
-	usageCtx := domain.WithSMSUsage(ctx, domain.SMSUsage{
-		Purpose: domain.NotificationTypeCampaign, TenantID: usageTenant(campaign.TenantID, ""), SubjectType: "campaign", SubjectID: campaign.ID,
-	})
 	if _, err := u.provider.Send(usageCtx, campaign.TenantID, recipient.Channel, recipient.Destination, body); err != nil {
 		return "", err
 	}

@@ -71,7 +71,7 @@ func (u *PlatformRetryUseCase) retryInPlace(ctx context.Context, message domain.
 
 func (u *PlatformRetryUseCase) resendMedia(ctx context.Context, message domain.WhatsAppConversationMessage, conversation domain.WhatsAppConversation) error {
 	filename, _ := message.Payload["filename"].(string)
-	result, sendErr := u.media.media.SendMedia(ctx, domain.WhatsAppMediaMessageRequest{
+	result, sendErr := u.media.media.SendMedia(domain.WithMessageUsage(ctx, domain.MessageUsage{Purpose: "platform_message", MessageID: message.ID, ActorID: message.SenderSubject, Retry: true}), domain.WhatsAppMediaMessageRequest{
 		TenantID:  conversation.TenantID,
 		Recipient: conversation.DriverPhone,
 		MediaType: message.MediaType,

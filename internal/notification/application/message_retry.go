@@ -55,7 +55,7 @@ func (u *RetryMessageUseCase) Execute(ctx context.Context, tenantID, id string) 
 		return message, fmt.Errorf("usage charge failed: %w", err)
 	}
 
-	retryCtx := domain.WithSMSUsage(domain.WithContentType(ctx, message.ContentType), domain.SMSUsage{
+	retryCtx := domain.WithMessageUsage(domain.WithContentType(ctx, message.ContentType), domain.MessageUsage{
 		Purpose: "retry", TenantID: usageTenant(message.TenantID, ""), MessageID: message.ID, Retry: true,
 	})
 	sent, sendErr := sendViaProvider(retryCtx, u.provider, message.TenantID, message.Channel, message.Recipient, message.Content)

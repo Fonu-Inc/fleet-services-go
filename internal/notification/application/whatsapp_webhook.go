@@ -37,6 +37,12 @@ type HandleWhatsAppWebhookUseCase struct {
 	mediaDownloader           WhatsAppMediaDownloader
 	waybillClient             WaybillCaptureClient
 	charger                   UsageCharger
+	usage                     MessageUsagePublisher
+}
+
+func (u *HandleWhatsAppWebhookUseCase) WithUsagePublisher(usage MessageUsagePublisher) *HandleWhatsAppWebhookUseCase {
+	u.usage = usage
+	return u
 }
 
 func (u *HandleWhatsAppWebhookUseCase) WithCharger(charger UsageCharger) *HandleWhatsAppWebhookUseCase {

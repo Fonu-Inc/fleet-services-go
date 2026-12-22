@@ -110,7 +110,7 @@ func (u *PlatformSMSTemplates) Test(ctx context.Context, test SMSTemplateTest) (
 	if len(missing) > 0 {
 		return SMSTemplateTestResult{}, InboxInputError("give a value for " + strings.Join(missing, ", "))
 	}
-	usageCtx := domain.WithSMSUsage(ctx, domain.SMSUsage{Purpose: "platform_sms_template_test"})
+	usageCtx := domain.WithMessageUsage(ctx, domain.MessageUsage{Purpose: "platform_sms_template_test"})
 	if _, err := u.provider.Send(usageCtx, identity.SystemTenantID, "sms", to, rendered); err != nil {
 		return SMSTemplateTestResult{}, err
 	}

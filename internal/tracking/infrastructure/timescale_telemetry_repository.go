@@ -127,3 +127,25 @@ func floatPtr(v sql.NullFloat64) *float64 {
 	}
 	return &v.Float64
 }
+
+// TenantUsage counts each tenant's positions and reporting devices in [from, to).
+func (r *TimescaleTelemetryRepository) TenantUsage(ctx context.Context, from, to time.Time) ([]application.TenantDayUsage, error) {
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT tenant_id, COUNT(*), COUNT(DISTINCT device_id)
+		   FROM telemetry_samples
+		  WHERE observed_at >= $1 AND observed_at < $2
+		  GROUP BY tenant_id`, from, to)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var usage []application.TenantDayUsage
+	for rows.Next() {
+		var tenant application.TenantDayUsage
+		if err := rows.Scan(&tenant.TenantID, &tenant.Positions, &tenant.ActiveDevices); err != nil {
+			return nil, err
+		}
+		usage = append(usage, tenant)
+	}
+	return usage, rows.Err()
+}

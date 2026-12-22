@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/truckmoov/services-go/internal/notification/application"
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
@@ -30,6 +31,12 @@ type SMTPEmailMessageProvider struct {
 	fromAddress string
 	fromName    string
 	sender      SMTPSender
+	usage       application.MessageUsagePublisher
+}
+
+func (p *SMTPEmailMessageProvider) WithUsagePublisher(usage application.MessageUsagePublisher) *SMTPEmailMessageProvider {
+	p.usage = usage
+	return p
 }
 
 func NewSMTPEmailMessageProvider(host string, port int, username, password, fromAddress, fromName string) *SMTPEmailMessageProvider {
@@ -64,7 +71,7 @@ func NewSMTPEmailMessageProviderWithSender(host string, port int, username, pass
 	}
 }
 
-func (p *SMTPEmailMessageProvider) Send(ctx context.Context, _ string, channel, recipient, content string) (string, error) {
+func (p *SMTPEmailMessageProvider) Send(ctx context.Context, tenantID string, channel, recipient, content string) (string, error) {
 	trimmedChannel := strings.TrimSpace(channel)
 	if trimmedChannel != "" && !strings.EqualFold(trimmedChannel, "email") {
 		return domain.StatusFailed, fmt.Errorf("unsupported notification channel: %s", channel)
@@ -91,6 +98,9 @@ func (p *SMTPEmailMessageProvider) Send(ctx context.Context, _ string, channel, 
 	if err := p.sender.Send(ctx, p.fromAddress, []string{address.Address}, message); err != nil {
 		return domain.StatusFailed, fmt.Errorf("send email: %w", err)
 	}
+	publishUsage(ctx, p.usage, tenantID, domain.MessageUsageRecorded{
+		Channel: "email", Provider: "smtp", Parts: 1, Outcome: domain.SMSOutcomeAccepted, OccurredAt: time.Now().UTC(),
+	})
 	return domain.StatusSent, nil
 }
 

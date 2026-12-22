@@ -110,17 +110,17 @@ func TestNormalizeDotgoRecipient(t *testing.T) {
 	}
 }
 
-type recordedSMSUsage struct {
-	usage    []domain.SMSUsageRecorded
-	outcomes []domain.SMSUsageOutcome
+type recordedUsage struct {
+	usage    []domain.MessageUsageRecorded
+	outcomes []domain.MessageUsageOutcome
 }
 
-func (r *recordedSMSUsage) PublishSMSUsage(_ context.Context, usage domain.SMSUsageRecorded) error {
+func (r *recordedUsage) PublishMessageUsage(_ context.Context, usage domain.MessageUsageRecorded) error {
 	r.usage = append(r.usage, usage)
 	return nil
 }
 
-func (r *recordedSMSUsage) PublishSMSOutcome(_ context.Context, outcome domain.SMSUsageOutcome) error {
+func (r *recordedUsage) PublishMessageOutcome(_ context.Context, outcome domain.MessageUsageOutcome) error {
 	r.outcomes = append(r.outcomes, outcome)
 	return nil
 }
@@ -131,10 +131,10 @@ func TestDotgoRecordsUsageWithPartsNetworkAndResponseID(t *testing.T) {
 		_, _ = w.Write([]byte(`{"data":{"message_id":"dg-77"}}`))
 	}))
 	t.Cleanup(server.Close)
-	recorded := &recordedSMSUsage{}
+	recorded := &recordedUsage{}
 	provider := testDotgoProvider(server.URL).WithUsagePublisher(recorded)
 
-	ctx := domain.WithSMSUsage(context.Background(), domain.SMSUsage{Purpose: "onboarding_verification_code", SubjectType: "application", SubjectID: "app-1", MessageID: "msg-1"})
+	ctx := domain.WithMessageUsage(context.Background(), domain.MessageUsage{Purpose: "onboarding_verification_code", SubjectType: "application", SubjectID: "app-1", MessageID: "msg-1"})
 	result, err := provider.SendTracked(ctx, "system", "sms", "08031234567", strings.Repeat("a", 161))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -155,7 +155,7 @@ func TestDotgoRecordsUsageWithPartsNetworkAndResponseID(t *testing.T) {
 func TestDotgoRecordsRejectedUsage(t *testing.T) {
 	var captured dotgoRequest
 	server := dotgoServer(t, http.StatusBadRequest, &captured)
-	recorded := &recordedSMSUsage{}
+	recorded := &recordedUsage{}
 	_, err := testDotgoProvider(server.URL).WithUsagePublisher(recorded).SendTracked(context.Background(), "tenant-a", "sms", "08051234567", "Hi")
 	if err == nil || len(recorded.usage) != 1 || recorded.usage[0].Outcome != domain.SMSOutcomeRejected || recorded.usage[0].Purpose != domain.NotificationTypeGeneric {
 		t.Fatalf("expected a rejected usage record, got %+v %v", recorded.usage, err)
@@ -177,3 +177,43 @@ func TestDotgoResponseID(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatsAppAndEmailRecordAcceptedSendsOnly(t *testing.T) {
+	status := http.StatusOK
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(`{"messages":[{"id":"wamid.1"}]}`))
+	}))
+	t.Cleanup(server.Close)
+	recorded := &recordedUsage{}
+	whatsApp := NewMetaWhatsAppMessageProvider(server.URL, nil, nil, "phone-1", "token").WithUsagePublisher(recorded)
+	ctx := domain.WithMessageUsage(context.Background(), domain.MessageUsage{Purpose: "job_assignment", TenantID: "tenant-a", MessageID: "msg-1", ActorID: "user-1"})
+	template := domain.WhatsAppTemplateMessageRequest{TenantID: "system", Recipient: "2348031234567", Name: "job_offer"}
+	if _, err := whatsApp.SendTemplate(ctx, template); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	status = http.StatusBadRequest
+	if _, err := whatsApp.SendTemplate(ctx, template); err == nil {
+		t.Fatal("expected Meta's refusal")
+	}
+	email := NewSMTPEmailMessageProviderWithSender("smtp.test", 587, "", "", "from@example.com", "", acceptingSMTP{}).WithUsagePublisher(recorded)
+	if _, err := email.Send(context.Background(), "tenant-b", "email", "to@example.com", "Subject\n\nBody"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(recorded.usage) != 2 {
+		t.Fatalf("expected one record per accepted send, got %+v", recorded.usage)
+	}
+	sent := recorded.usage[0]
+	if sent.Channel != "whatsapp" || sent.Provider != "meta" || sent.Reference != "wamid.1" || sent.TenantID != "tenant-a" || sent.MessageType != "template" ||
+		sent.TemplateName != "job_offer" || sent.ActorID != "user-1" || sent.MessageID != "msg-1" || sent.Parts != 1 {
+		t.Fatalf("unexpected whatsapp usage %+v", sent)
+	}
+	if mailed := recorded.usage[1]; mailed.Channel != "email" || mailed.TenantID != "tenant-b" || mailed.Parts != 1 {
+		t.Fatalf("unexpected email usage %+v", mailed)
+	}
+}
+
+type acceptingSMTP struct{}
+
+func (acceptingSMTP) Send(context.Context, string, []string, []byte) error { return nil }

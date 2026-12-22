@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/truckmoov/services-go/internal/notification/application"
 	"github.com/truckmoov/services-go/internal/notification/domain"
 )
 
@@ -36,6 +37,12 @@ type MetaWhatsAppMessageProvider struct {
 	legacyPhoneNumberID string
 	legacyAccessToken   string
 	client              *http.Client
+	usage               application.MessageUsagePublisher
+}
+
+func (p *MetaWhatsAppMessageProvider) WithUsagePublisher(usage application.MessageUsagePublisher) *MetaWhatsAppMessageProvider {
+	p.usage = usage
+	return p
 }
 
 type SMSMessageProvider interface {
@@ -322,6 +329,16 @@ func (p *MetaWhatsAppMessageProvider) sendTracked(ctx context.Context, tenantID,
 	result, err := p.send(ctx, phoneNumberID, accessToken, payload)
 	if apiErr, ok := domain.AsWhatsAppAPIError(err); ok && apiErr.IsTokenInvalid() {
 		p.markTokenInvalid(ctx, tenantID)
+	}
+	if err == nil {
+		record := domain.MessageUsageRecorded{
+			Channel: "whatsapp", Provider: "meta", Reference: result.MessageID, Parts: 1, Outcome: domain.SMSOutcomeAccepted, OccurredAt: time.Now().UTC(),
+		}
+		record.MessageType, _ = payload["type"].(string)
+		if template, ok := payload["template"].(map[string]any); ok {
+			record.TemplateName, _ = template["name"].(string)
+		}
+		publishUsage(ctx, p.usage, tenantID, record)
 	}
 	return result, err
 }

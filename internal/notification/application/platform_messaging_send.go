@@ -88,7 +88,7 @@ func (u *PlatformMessagingSendUseCase) deliverText(ctx context.Context, message 
 	if err != nil {
 		return u.markFailed(ctx, message, conversation, err)
 	}
-	delivery, err := u.text.deliver(ctx, conversation.TenantID, outbox, conversation.DriverPhone, message.Text)
+	delivery, err := u.text.deliver(ctx, conversation.TenantID, outbox, conversation.DriverPhone, message.Text, message.SenderSubject)
 	if err != nil || delivery.SendErr != nil {
 		return u.markFailed(ctx, message, conversation, errors.Join(err, delivery.SendErr))
 	}

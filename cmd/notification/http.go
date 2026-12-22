@@ -42,7 +42,7 @@ func (w *wiring) handler(ctx context.Context, m *messaging) *notificationhttp.Ha
 		WithWhatsAppConnector(m.connector).
 		WithPlatformOutreach(m.platformTemplate, application.NewDeleteWhatsAppTemplateUseCase(p.template)).
 		WithSMSReceipts(
-			application.NewHandleSMSDeliveryReceiptUseCase(w.outbox, repos.deliveryLog, w.deliveries, w.clock, w.ids).WithUsagePublisher(w.smsUsage),
+			application.NewHandleSMSDeliveryReceiptUseCase(w.outbox, repos.deliveryLog, w.deliveries, w.clock, w.ids).WithUsagePublisher(w.usage),
 			cfg.DotgoWebhookSecret,
 		).
 		WithInternalSend(application.NewInternalSendUseCase(

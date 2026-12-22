@@ -143,7 +143,10 @@ func (u *SendJobInstructionUseCase) Execute(ctx context.Context, command SendJob
 		return message, err
 	}
 
-	result, sendErr := u.messageProvider.SendTemplate(ctx, domain.WhatsAppTemplateMessageRequest{
+	usageCtx := domain.WithMessageUsage(ctx, domain.MessageUsage{
+		Purpose: domain.NotificationTypeJobAssignment, TenantID: usageTenant(tenantID, ""), SubjectType: "job", SubjectID: strings.TrimSpace(command.JobID), MessageID: message.ID,
+	})
+	result, sendErr := u.messageProvider.SendTemplate(usageCtx, domain.WhatsAppTemplateMessageRequest{
 		TenantID:   tenantID,
 		Recipient:  strings.TrimSpace(command.Recipient),
 		Name:       prepared.template.Name,
