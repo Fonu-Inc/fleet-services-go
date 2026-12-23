@@ -69,3 +69,27 @@ func TestPushDevicesBindTheTokenToTheSignedInUser(t *testing.T) {
 		t.Fatalf("unregister: %d %v", code, repository.devices)
 	}
 }
+
+func TestInstallersRegisterForPushUnderTheEnforcedRouteTable(t *testing.T) {
+	repository := &memoryPushDevices{devices: map[string]domain.PushDevice{}}
+	mux := http.NewServeMux()
+	(&Handler{}).WithPushDevices(application.NewPushDevicesUseCase(repository, inboxClock{time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)})).
+		RegisterRoutes(httpx.NewRoutes(mux, true, nil, nil).EnforcePermissions(true))
+	server := httpx.WithAuthContext(mux, identity.SharedSecretVerifier("replace-me"))
+	call := func(role string) int {
+		recorder := httptest.NewRecorder()
+		server.ServeHTTP(recorder, makeNotificationAuthRequestWithRole(http.MethodPut, "/notify/devices",
+			[]byte(`{"token":"tok-`+role+`","platform":"android"}`), identity.SystemTenantID, role))
+		return recorder.Code
+	}
+
+	if code := call(identity.RoleInstaller); code != http.StatusOK {
+		t.Fatalf("installer register: %d", code)
+	}
+	if device := repository.devices["tok-INSTALLER"]; device.UserID != "user-1" || device.TenantID != identity.SystemTenantID {
+		t.Fatalf("device bound to %+v", device)
+	}
+	if code := call("PLATFORM_ADMIN"); code != http.StatusNotFound {
+		t.Fatalf("back-office staff must stay refused, got %d", code)
+	}
+}
