@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -42,7 +44,31 @@ func LimitBody(w http.ResponseWriter, r *http.Request, limit int64) {
 	}
 }
 
+const defaultTLSPort = "8443"
+
+// Run serves plain HTTP on addr. With TLS_DIR set it serves HTTPS with that certificate on
+// TLS_PORT instead, and keeps the plain address open only while PLAIN_HTTP is true.
 func Run(ctx context.Context, addr string, handler http.Handler, log *slog.Logger) error {
+	dir := os.Getenv("TLS_DIR")
+	if dir == "" {
+		return serveOn(ctx, addr, "", handler, log)
+	}
+	port := os.Getenv("TLS_PORT")
+	if port == "" {
+		port = defaultTLSPort
+	}
+	// shortcut: only for the move to TLS, while some callers still use the plain port; delete afterwards.
+	if os.Getenv("PLAIN_HTTP") == "true" {
+		go func() {
+			if err := serveOn(ctx, addr, "", handler, log); err != nil {
+				log.Error("plain_http_server_failed", "error", err.Error())
+			}
+		}()
+	}
+	return serveOn(ctx, ":"+port, dir, handler, log)
+}
+
+func serveOn(ctx context.Context, addr, tlsDir string, handler http.Handler, log *slog.Logger) error {
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           withMaxBodyBytes(handler, defaultMaxBodyBytes),
@@ -51,7 +77,10 @@ func Run(ctx context.Context, addr string, handler http.Handler, log *slog.Logge
 		WriteTimeout:      defaultWriteTimeout,
 		IdleTimeout:       defaultIdleTimeout,
 		MaxHeaderBytes:    defaultMaxHeaderBytes,
+		Protocols:         new(http.Protocols),
 	}
+	// HTTP/2 would hold every request from a caller on one connection, so on one pod.
+	server.Protocols.SetHTTP1(true)
 
 	drained := make(chan struct{})
 	go func() {
@@ -64,8 +93,14 @@ func Run(ctx context.Context, addr string, handler http.Handler, log *slog.Logge
 		}
 	}()
 
-	log.Info("http_server_starting", "addr", addr)
-	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	log.Info("http_server_starting", "addr", addr, "tls", tlsDir != "")
+	listen := server.ListenAndServe
+	if tlsDir != "" {
+		listen = func() error {
+			return server.ListenAndServeTLS(filepath.Join(tlsDir, "tls.crt"), filepath.Join(tlsDir, "tls.key"))
+		}
+	}
+	if err := listen(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("serve http on %s: %w", addr, err)
 	}
 

@@ -77,7 +77,7 @@ func main() {
 		}
 	}()
 
-	redisClient := redisstore.NewStore(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
+	redisClient := redisstore.NewStore(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB).WithTLS(cfg.RedisTLS)
 	eventPublisher := infrastructure.NewEventPublisher(bus)
 	clock := clock.System{}
 	idGenerator := ids.Prefixed{}

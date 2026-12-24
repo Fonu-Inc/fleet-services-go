@@ -11,6 +11,7 @@ type Store struct {
 	addr     string
 	password string
 	db       string
+	useTLS   bool
 	timeout  time.Duration
 	idle     chan *pooledConn
 }
@@ -23,6 +24,12 @@ func NewStore(addr, password, db string) *Store {
 		timeout:  3 * time.Second,
 		idle:     make(chan *pooledConn, maxIdleConns),
 	}
+}
+
+// WithTLS makes every connection use TLS and check the server's certificate.
+func (s *Store) WithTLS(on bool) *Store {
+	s.useTLS = on
+	return s
 }
 
 func (s *Store) Ping() error {

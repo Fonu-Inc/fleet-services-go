@@ -83,7 +83,7 @@ func run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 	}
 	defer func() { _ = bus.Close() }()
 
-	redisClient := redisstore.NewStore(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
+	redisClient := redisstore.NewStore(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB).WithTLS(cfg.RedisTLS)
 	providers, err := newProviders(cfg, log, repos, redisClient)
 	if err != nil {
 		return err

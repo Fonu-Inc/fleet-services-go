@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 
 	solverv1 "github.com/truckmoov/services-go/api/proto/gen/proto/solver/v1"
@@ -93,7 +94,11 @@ func dialRouteSolver(cfg config.Config, log *slog.Logger) (*grpc.ClientConn, err
 		log.Warn("route_solver_disabled", "detail", "ROUTE_SOLVER_ADDR is empty; route optimization falls back to a straight-line planner with no turn-by-turn geometry or alternate routes")
 		return nil, nil
 	}
-	conn, err := grpc.NewClient(cfg.RouteSolverAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	creds := insecure.NewCredentials()
+	if cfg.RouteSolverTLS {
+		creds = credentials.NewTLS(nil)
+	}
+	conn, err := grpc.NewClient(cfg.RouteSolverAddr, grpc.WithTransportCredentials(creds))
 	if err != nil {
 		return nil, err
 	}

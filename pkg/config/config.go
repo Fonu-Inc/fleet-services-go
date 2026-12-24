@@ -51,6 +51,7 @@ type Config struct {
 	RedisAddr             string
 	RedisPassword         string
 	RedisDB               string
+	RedisTLS              bool
 	CORSOrigins           []string
 	// Off when deployed: Kong answers CORS, and two Allow-Origin values make browsers reject the response.
 	CORSEnabled                  bool
@@ -96,6 +97,7 @@ type Config struct {
 	SMTPFromAddress              string
 	SMTPFromName                 string
 	RouteSolverAddr              string
+	RouteSolverTLS               bool
 	RouteSolverAuthToken         string
 	ValhallaURL                  string
 	ActiveJobsMapCacheSeconds    int
@@ -162,6 +164,7 @@ func Load(serviceName, defaultPort string) Config {
 		RedisAddr:                      getEnv("REDIS_ADDR", "localhost:6380"),
 		RedisPassword:                  getEnv("REDIS_PASSWORD", ""),
 		RedisDB:                        getEnv("REDIS_DB", "0"),
+		RedisTLS:                       getEnvBoolStrict("REDIS_TLS", false),
 		MaxAccuracyM:                   getEnvFloat("TELEMETRY_MAX_ACCURACY_M", 500.0),
 		MaxSpeedKPH:                    getEnvFloat("TELEMETRY_MAX_SPEED_KPH", 250.0),
 		TelemetryAsyncInflight:         getEnvInt("TELEMETRY_ASYNC_INFLIGHT", 8),
@@ -212,6 +215,7 @@ func Load(serviceName, defaultPort string) Config {
 		SMTPFromAddress:           getFirstEnv([]string{"MAIL_FROM", "SMTP_FROM_ADDRESS"}, ""),
 		SMTPFromName:              getEnv("SMTP_FROM_NAME", "FleetPro"),
 		RouteSolverAddr:           getEnv("ROUTE_SOLVER_ADDR", ""),
+		RouteSolverTLS:            getEnvBoolStrict("ROUTE_SOLVER_TLS", false),
 		RouteSolverAuthToken:      getEnv("ROUTE_SOLVER_AUTH_TOKEN", ""),
 		ValhallaURL:               getEnv("VALHALLA_URL", "http://valhalla:8002"),
 		ActiveJobsMapCacheSeconds: getEnvInt("ACTIVE_JOBS_MAP_CACHE_SECONDS", 300),

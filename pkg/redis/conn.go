@@ -2,6 +2,7 @@ package redis
 
 import (
 	"bufio"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -103,7 +104,14 @@ func (s *Store) release(pc *pooledConn, healthy bool) {
 }
 
 func (s *Store) dial() (*pooledConn, error) {
-	conn, err := net.DialTimeout("tcp", s.addr, s.timeout)
+	dialer := &net.Dialer{Timeout: s.timeout}
+	var conn net.Conn
+	var err error
+	if s.useTLS {
+		conn, err = tls.DialWithDialer(dialer, "tcp", s.addr, nil)
+	} else {
+		conn, err = dialer.Dial("tcp", s.addr)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("dial redis: %w", err)
 	}
